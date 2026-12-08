@@ -1,0 +1,153 @@
+# XamlA11y — 給接手的人
+
+一句話：**不開 App，就找出鍵盤按不到、螢幕閱讀器念不出來的地方。** WPF 的事實在 `docs/WPF實測.md`。
+這份只記**東西在哪、踩過的坑、不要「修正」的設計**，每一條都有實查來源。開工前的規畫書在 `docs/歸檔/`（過時了，只留著看當初怎麼想）。
+
+## 東西在哪
+
+| 要做什麼 | 在哪 |
+|---|---|
+| 改一種問題的標題、說明、修法、嚴重度、準則、分組 | `data/findings.json`（一種一列，中英文在一起；主控台、報告、`rules`、SARIF 都讀它）。README ×2 與 `docs/standards.md`、`標準對照.md` 的表、`docs/fixes.md`、`修法.md` 的順序由測試核對 |
+| 改某一種怎麼判 | `src/XamlA11y.Core/Rules/`，一個檔一項；名稱怎麼算在 `Analysis/NameResolver.cs` |
+| 加一種問題 | 見下面「加一種問題」 |
+| 每一筆訊息的中文 | `Report/Zh.cs`（照英文句型翻） |
+| 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
+| 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
+| 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
+| Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
+| 能不能信（exit 3） | `Report/Trust.cs` |
+| 第三方控制項與佈景 | `data/known-controls.json` |
+| 測試 | `tests/XamlA11y.Tests/`，一個主題一個檔；共用的在 `Kit.cs` |
+| 跟真的 WPF、NVDA 比 | `prototype/UiaOracle/` |
+
+**名字只有一套**：一種問題一個 slug（`missing-name`…，15 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
+統計與可解析率另外分「檢查」（`control-names`…，見 `findings.json` 的 `checks`，`gate` 的四項才算可解析率）。**沒有 R1、R2 這種編號**，不要加回來。
+
+## 憲法
+
+1. **靜態分析 + 全量掃描 + CI 退出碼。**（三件套同一條）
+2. **「工具沒看到」與「看到了沒問題」分得開。** 讀不出來 = `Blocked`（進可解析率分母）；靜態不可能知道 = `NotJudged`（不進分母、但要數）。
+3. **每條規則都拿真的 WPF 對照過。** 加規則、改規則之前先在 `prototype/UiaOracle/facts/` 加案例。
+4. **永遠開火的閘門會被關掉。** 預設只擋確定的；哪些擋、哪些警告看 `findings.json` 的 severity。
+
+### 加一種問題
+
+1. `data/findings.json` 加一列（同一組裡先嚴重的）；要新的統計就在 `checks` 也加一項。
+2. `Kinds.cs`：`Kinds` 一行，新的檢查再加 `Checks` 一行。
+3. 規則寫在 `Rules/`，**在 `Auditor.Run` 接一行（沒接不會報錯）**。先在 `facts/` 加案例。
+4. 訊息的中文加進 `Zh.cs`（`ChineseTests` 會擋）。
+5. 用到新的準則：`Standards.cs` 的 `Criteria`、`En3`／`En4`／`S508`，與兩份標準文件的條號表。
+6. 文件：README ×2 的表、`standards.md`／`標準對照.md` 的表、`fixes.md`／`修法.md` 一節（順序跟表一樣，範例由測試跑）、issue 表單、CHANGELOG 與 README 的數字（`FindingsTableTests` 會擋）。
+7. `samples/demo` 與 `verify-demo.sh`，然後 `verify-readme-sample.sh --update`。
+8. 測試裡寫死的：`Kit.Everything`、`FindingsTableTests` 的 fail／info／空名稱清單與修法範例、`StandardsTests` 的 `missing` 與準則、`CliTests` 的分組筆數。
+
+## 改規則的流程
+
+1. 在 `prototype/UiaOracle/facts/*.txt` 加案例（項目名稱 `items.txt`、沒聲音的停留點 `silent.txt` 用 `check-items` 單獨跑；走訪 `walk.txt`、畫面的字 `labels.txt` 用 `check-walk`）（一行一案，引號寫單引號）。
+2. `dotnet build prototype/UiaOracle -c Release`，跑 `uiaoracle check`（約 4 分鐘，會在螢幕左上角開小視窗、搶焦點）。**任何一個 WRONG 都不能放過。**
+3. `uiaoracle check-corpus <專案資料夾…>`：真實專案的形狀。`uiaoracle check-windows <專案資料夾…>`：整個檔案連樣式、資源載進真的 WPF（視窗在螢幕外，不搶焦點；49 個專案約 40 分鐘，開四個平行約 15 分鐘）。
+   別人的 XAML 一律過 `SafeMarkup`（白名單）才交給 XamlReader；改它之後跑 `uiaoracle check-hostile`。
+   名稱的規則大改之後，用真的 NVDA 再走一次：`node prototype/UiaOracle/nvda.mjs … zh_TW` 與 `… en`（各約 4 分鐘，會出聲、搶焦點，先講；只在自己的視窗是前景時按鍵），`nvda-merge.mjs` 合成 `nvda-facts.json`。走訪的另外跑：最後加 `nvda-walk.txt`（各約 3 分鐘），`nvda-merge.mjs --walk` 合成 `nvda-walk-facts.json`。
+4. `uiaoracle record tests/XamlA11y.Tests/uia-facts.json`：把 WPF 的答案錄給跨平台的測試。**只錄真值，不錄工具的答案。**
+5. `scripts/corpus-fetch.sh` 抓語料（`docs/corpus.tsv`，commit 釘死），`scripts/corpus-run.sh <輸出資料夾>` 前後各一次，`node scripts/corpus-diff.mjs 前 後` 逐類抽樣看原始碼，`node scripts/docs-corpus.mjs <輸出> --update` 重貼 `docs/verification.md`、`驗證.md` 的表。Oracle 抓規則想錯，語料抓規則想漏 —— 兩個都要。
+
+## 不要「修正」的設計
+
+- **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
+- **範本裡的文字不算名稱**，所以「範本被換掉」不影響名稱的判定。不要為了「保守」把它改成不知道，那會讓可解析率掉一大截而且是錯的。
+- **看不到焦點報在樣式的 Setter，不報在每個用到的元素**：修的地方只有一個。
+- **`DataBound` 不進分母**：`Content="{Binding}"` 專案改不了「靜態看不到」。
+- **C# 的 `class X : Button` 會自動跟**，但只要那個檔案提到 `AutomationProperties` 或 `OnCreateAutomationPeer` 就整個算不知道。
+- **訊息裡的文字一律當不可信輸入**：console 走 `Text.Safe`、Markdown 走 `Code`、HTML 走 `H`。新增輸出點時照做。
+- baseline 的鍵不含行號，也不含語言與標準。
+- **中文是照英文訊息的句型翻的**（`Zh.cs`）：規則只寫英文。新增或改一句訊息，`Zh.cs` 要跟著加，ChineseTests 會擋。JSON、SARIF、MSBuild 一律英文。
+- **台灣的檢測碼不標**：那是給網頁的。EN 301 549 與 508 的條號在 `Standards.cs`，照標準原文查的，文件的表由測試守。EN 301 549 V4.1.1 刊登歐盟公報之後（Deque 預期 2027-01-22）要改兩份標準文件那一列。
+
+## 實查踩過的坑
+
+| # | 坑 | 後果 | 來源 |
+|---|---|---|---|
+| 1 | 在行程內直接建 AutomationPeer 讀名稱 | `LabeledBy` 與項目容器的答案不對（沒有 client 走過樹，標籤的 peer 還不存在）。要從**另一條執行緒的 UIA client** 讀 | net48 比對 12 案不同 |
+| 2 | 模擬按鍵不會讓 WPF 認為「最後的輸入是鍵盤」 | 焦點框根本沒畫，整組量測是 0 —— 連預設的 Button 也是。要打開 `KeyboardNavigation.AlwaysShowFocusVisual`。**沒有正向對照的量測不能用** | focus 第一輪 |
+| 3 | Axe-Windows 刻意不掃自己的行程 | 例外訊息是「desktopElements 不能是空的」，看不出原因。開子行程掃 | names --axe |
+| 4 | 內容是圖示的 Button 有 `Command=ApplicationCommands.Copy` | 名稱是命令的文字。第一版報 missing-name | Oracle（手寫難例） |
+| 5 | TextBox 當 Button 的內容 | 它的 Text 是純文字、會變名稱 | 窮舉 |
+| 6 | 只有 InlineUIContainer 的 TextBlock／Hyperlink | 名稱是**一個空白**，不是空的 —— 所以命令的文字也不會補上 | 窮舉 |
+| 7 | 項目容器（TabItem、ListBoxItem、TreeViewItem）沒文字 | 名稱是 `ToString()` 的型別名，UIA 的 Name **不是空的** | names |
+| 8 | 附加屬性截成最後一段（`hc:IconElement.Height` → `Height`） | 166 筆「按鈕 12 高」誤報。擁有者不是元素自己的基底型別就要整個留著。**XamlFit 的 StyleIndex 也有這個問題** | HandyControl |
+| 9 | 「讀不出來」當成「有設」 | 樣式在專案外時 `Resolve` 對任何屬性都回 Unreadable；880 個輸入框因此被當成有 MaterialDesign 的 Hint。要看 `Origin` 是不是 null | NETworkManager |
+| 10 | 佈景底下，專案自己的樣式沒寫 BasedOn | 佈景的隱含樣式**整個被取代**，用的是 WPF 內建範本，不是佈景的 | Oracle（check-theme-focus） |
+| 11 | 焦點畫在範本引用的另一個範本裡 | MaterialDesign Slider 的光圈在 Thumb 的範本、用 DataTrigger 綁祖先的 IsFocused | focus-themes |
+| 12 | `<Hyperlink.Inlines>`、`<FrameworkElement.Style>`、`<ContentControl.Content>` | 屬性元素的擁有者不一定跟元素同名 | Playnite、ILSpy |
+| 13 | 互相引用的資源別名 | 堆疊溢位。遞迴的地方都要有深度上限 | CliTests |
+| 14 | 佈景的焦點常是動畫 | 拍照前要等（`SettleMilliseconds`），不然看起來沒變 | focus-themes |
+| 15 | Bash 的 heredoc 會吃反斜線、指令太長會被截斷 | 寫程式碼檔用 Write 工具；改既有檔案寫一支 `.js` 找錨點取代，找不到要丟例外 | 這一輪踩了四次 |
+| 16 | PowerShell 5.1 把沒有 BOM 的檔案當 Big5 讀 | 中文註解吃掉下一行的 `param`。`net48.ps1` 只能用 ASCII | net48.ps1 |
+| 17 | XamlContrast 1.8.3 與 XamlFit 0.12.0 以前只認最近的那個 ignore 註解 | 兩支疊在同一個元素上，遠的那個失效。1.9.0、0.13.0（與 XamlKeys 0.4.0）起四支同一條規則、不挑順序，見第 32 條與 docs/four-tools.md | 四支實跑 |
+| 18 | 設計期屬性（`d:Content`）、別的 XAML 前綴（`xaml:Null`） | 屬性只比區域名稱就會把設計期的當真。載入時統一處理（`SafeXml.Normalize`） | 獨立審查 |
+| 19 | 樣式的型別只比區域名稱 | `TargetType="ui:Button"` 套到 WPF 的 Button。一律用 `Markup.TypeId` | 獨立審查 |
+| 20 | 沒人合併的資源字典 | 裡面的隱含樣式套不到任何人。`Project.Link` 算合併關係，程式碼提到檔名的當成看得到 | 獨立審查 |
+| 21 | `ElementName` 看進別的範本、指到沒有 peer 的元素 | 名稱範圍一層一層往外找；`Wpf.HasPeer` | 獨立審查 |
+| 22 | 內容只在觸發器裡設 | 觸發器沒成立時是空的，基底狀態要一起算 | 獨立審查 |
+| 23 | 專案自己的 `local:ApplicationCommands`（Prism 慣例） | 不是 WPF 的命令，要看前綴的命名空間 | 獨立審查 |
+| 24 | 焦點規則只看樣式不看用它的元素 | 元素可能換了範本、加回焦點框、不能聚焦。現在逐一看使用者，找不到使用者才看樣式自己 | 獨立審查 |
+| 25 | 深度有上限、分支沒有 | 600 位元組的 XAML 跑不完。`NameResolver.MaxSteps` | 獨立審查 |
+| 26 | 每個控制項都自動通過 Tab 順序 | 可解析率被灌水，名稱 75% 看不到還是過。Tab 順序只算有設屬性的；可解析率只看會擋的四項 | 獨立審查 |
+| 27 | 讀 code-behind 沒去掉註解與字串、分不出讀和寫 | 註解掉的程式也算。`CSharp.Strip` + 要有 `=`（不是 `==`） | 獨立審查 |
+| 28 | 降過級的 finding 變嚴重了，baseline 還是蓋住 | 鍵加「~」 | 獨立審查 |
+| 29 | MaterialDesign 的 Hint 名稱來自**樣式** | 樣式被換掉、佈景沒合併就沒有。光看套件版本不夠 | 獨立審查 → Oracle 確認 |
+| 30 | 疊在按鈕上的 TextBlock 做同一個動作 | 鍵盤本來就有路。同檔有鍵盤控制項綁同一個命令／處理器就不報 | MAA |
+| 31 | xunit 的字串 Assert 預設用文化比對 | 軟連字號是可忽略字元，`DoesNotContain` 永遠失敗。要 `StringComparison.Ordinal` | 獨立審查 |
+| 32 | 被註解掉的元素在 XML 裡也是註解 | 「註解都跳過、元素才停」會讓前面的 ignore 改壓下一個元素。註解以 `<` 開頭就停，文字也停（處理指令跳過），而且要警告（四件套一致，使用者 2026-11-24 定） | 四支對照實跑 |
+| 33 | ToolBar 把直接子元素的隱含樣式換掉 | 隱含樣式給的名稱在工具列裡沒有 —— 偏偏圖示按鈕都在那裡（假通過） | 第二輪審查 → Oracle 確認 |
+| 34 | `ItemContainerStyle` 沒算 | 名稱寫在那裡的 TabItem、ListBoxItem 被報「念不出來」 | 第二輪審查 → Oracle 確認 |
+| 35 | 樣式觸發器的 Content 壓過本地內容 | 本地值才是贏的 | panuon 語料 |
+| 36 | Run 一起判 | 每個 Run 有自己的字型、可以是綁定、文字可以來自它的樣式 | 第二輪審查、check-windows（NuGet Package Explorer） |
+| 37 | 「Content = x」就是類別設自己的內容 | 物件初始設定式 `new ToolTip { Content = x, }` 也長這樣；看等號後面先遇到 `;` 還是 `,`／`}` | Playnite |
+| 38 | 測試全綠 ≠ 有人守 | 變異測試第一次 120 處只抓到 60；補齊案例之後全新抽樣 150 處抓到 118（剩下多是迴圈上限、防呆這種改了也一樣的）。多數是清單少一項：一項一個案例。`scripts/mutate.mjs` | 變異測試 |
+| 42 | 沒人直接用的基底樣式 | 衍生樣式把焦點框加回來了，基底還是被單獨判、報 fail。只要有樣式以它為底、沒有元素直接用它，就不單獨判 | 補測試時發現 |
+| 39 | 深度有上限、沒記住答案 | 同名類別互相當基底，142 KB 的 .cs 跑不完。`DerivedFrom` 有記憶 | 第二輪審查 |
+| 40 | LINQ to XML 的 `PreviousNode` 是從頭數 | 三萬個兄弟元素 39 秒。用 `Markup.Previous` | 第二輪審查 |
+| 41 | XamlReader 會建立 XAML 指名的任何型別 | Oracle 讀的是別人的 XAML。`SafeMarkup` 是白名單、不看清理做了什麼，自己從頭檢查 | 自動安全審查 |
+| 43 | 條文對應憑印象寫 | 「輸入框沒名稱」列了 3.3.2（那條要的是看得到的標籤）、「移出 Tab」列了 2.4.3（那條管順序），「畫面有字」漏了 2.5.3。現在等級與名稱跟 W3C 的 JSON 核對，README 與兩份標準文件的表由 `StandardsTests` 守（照 Ramp 的 test:docs） | 2026-11-24 查證 |
+| 44 | 說「螢幕閱讀器只念得出按鈕」 | 有 ToolTip 時 NVDA 會把 HelpText 當描述念出來。名稱還是空的（4.1.2、Axe 都算），但話不能說滿 | NVDA 原始碼 → NVDA 2026.2 實跑確認 |
+| 45 | Guidepup 的 `press` 預設只收第一句 | 清單項目、頁籤的名字在第二句，看起來像沒念。要 `{ capture: true }` | NVDA 實跑 |
+| 46 | 繪圖物件（EllipseGeometry、漸層筆刷、Color）當內容 | 名稱是型別名或色碼，不是空的；第一版說沒有名稱 | NVDA 實跑 → Oracle 確認 |
+| 47 | 「關掉的規則不算可解析率」做成 gate 空了就 100 | 全部關掉變成通過。一條都沒開就是 exit 3；輸入框的要連亂碼、只有符號的名稱都關了才算關（它們也算在 `input-names`） | 獨立審查 |
+| 48 | NVDA 的念法照控制項型別寫 | RichTextBox 念「文件」不是「編輯區」，有欄位的 ListView 念「資料格」，AccessText 還會念快速鍵。沒跑過的一律不寫（自己的類別、停用的、提示裡有符號的） | 獨立審查、NVDA 實跑 |
+| 49 | 報告只說「這支查不到的 17 件」 | 讀起來像其餘都查過了。清單是最常出問題的，要寫明不是 WCAG 剩下的全部 | 獨立審查 |
+| 50 | 訊息從尾巴截斷 | 中文照英文的句型翻，尾巴不見就翻不到。`CutMiddle` 截中間 | 獨立審查 |
+| 51 | 看不見的字元一個 char 一個 char 看 | BMP 外的標籤字元（U+E00xx）漏掉。用 Rune | 獨立審查 |
+| 52 | `DisplayMemberPath` 會給項目名稱 | 不會。名稱是 ToString()，畫面上的字跟它無關；收起來的 ComboBox 也一樣 | Oracle、NVDA 實跑 |
+| 53 | 基底型別的 ToString 就是項目念的 | 集合宣告的是基底，裡面放的是子類別：有一個子類別覆寫就不能說「每一項」 | 獨立審查（Flow.Launcher） |
+| 54 | 讀 C# 沒記住答案、每一層重掃內容 | 40 KB 跑 95 秒、1 MB 28 秒。集合型別記憶、標記一次掃完配到最裡面的型別 | 獨立審查 |
+| 55 | 「有設」用 `IsSet` | 第 9 條又踩一次：24 筆訊息說「ToolTip 不是名稱」，專案裡根本沒有 ToolTip；39 筆說有 DisplayMemberPath。要 `Origin: not null` | 第一次用的人、獨立審查 |
+| 56 | 修法文件的範例沒編過 | `MouseLeftButtonUp` 的處理器接不上 `Click`、`ButtonAutomationPeer` 只收 Button、GridView 的 ListView 用 `{x:Type ListViewItem}` 會當。現在「原本／改成」由測試跑，peer 的範例在 Oracle 裡編 | 第一次用的人、獨立審查 |
+| 57 | 一個類別報一次，鍵用檔名 | 多一個用它的檔案就變新的。`Finding.KeyFile` | 獨立審查 |
+| 58 | 「前面那段字可以當標籤」照著接就看不到問題 | 實際遇到「暫無資料！」「右鍵刪除…」。不像標籤的不提，提的時候說「如果是」 | 第一次用的人 |
+| 59 | 同一件事好幾套名字（slug、R 編號、英文標題散在 C#、中文在 Zh.cs） | 加一種要改五個地方，報告、文件、程式各講各的。現在一張表（`findings.json`），照 Ramp 的 rules-map | 2026-11-24 整理 |
+| 60 | 整理（搬檔、改名）也會改壞 | 每一步都有對照：52 個專案 11,946 筆逐筆逐欄比、測試案例逐一比、搬測試時字串逐一比（抓到把字串裡的 `Note` 也改名） | 2026-11-24 整理 |
+| 61 | OpenACR 草稿做了又拿掉 | 55 條只填得了 8 條，格式用的人極少，而且合規聲明寫錯的代價在使用者身上。條號 JSON、SARIF、HTML 都有，夠用 | 2026-11-24 整理 |
+
+| 62 | 「藏起來、停用」就降一級 | 65 筆裡 36 筆同一個檔案就有觸發器會打開：有問題的專案過關。`Project.ChangesLater`：範本觸發器、動畫、程式碼提到名字（連字串）都算會；沒名字的改不到 | 第三次審查 |
+| 63 | 教人「重寫一次 baseline」 | 新的問題一起變成已知。`--prune-baseline` 只拿掉沒有的；沒看到不等於修好（關掉的種類、讀不懂的檔案、不可信都不動） | 第三次審查 |
+| 64 | 百分比旁邊印別的數字 | 可解析率只算四項，括號印了十項的：93.8% 旁邊寫 24 與 1。`GateJudged`／`GateBlocked` | 第三次審查 |
+| 65 | 標的準則只查了一半 | 2.5.3 寫著有查，其實只查名稱是空的。補 `name-differs` | 第三次審查 |
+| 66 | 字在面板裡的頁籤報成「圖示字元」 | 條文標成 1.1.1。名稱不是空的（型別名、空白）也是 `text-not-in-name`，但 `NameIsEmpty` 是 false（11.5.2.5 不標） | 第三次審查 |
+| 67 | 自動修只看「改了會有名稱」 | 整句的說明當名稱、專案自己的控制項裡取 x:Name 會 MC3093、跟 code-behind 的欄位撞名、範本裡外是兩個名稱範圍。改完在記憶體裡重新稽核，真的專案改完建置過。**接錯比沒名稱糟**（閘門變綠，以後查不出來）：不確定的一律不接 | QuillNest、Kindling、6 個公開專案、對抗式審查 |
+| 70 | 重新稽核過了就當修好 | 「變成看資料」也會讓問題消失。綁定的要 `--guess`，而且印「執行時才知道」 | 對抗式審查 |
+| 71 | 寫檔只驗字串 | 宣告 us-ascii 的檔案加中文變「??」。寫之前把位元組解回來比（`XamlSource.ToBytes`） | 對抗式審查 |
+| 72 | 記憶路徑只限深度 | 控制項包自己 40 次，843 位元組跑不完。記住走在哪些檔案裡，站數也有上限 | 對抗式審查 |
+| 73 | 讀 `.git` 也是讀別人的檔案 | `gitdir: \\\\server\\share` 會替他連線、`ref: ../../x` 讀到外面。只認 refs/、不碰網路、只讀一小段 | 對抗式審查 |
+| 74 | 資源比值 | 好幾種語言的資源，看到的只是其中一份。`SameNameRule` 早就寫了，`name-differs` 又犯 | 對抗式審查 |
+| 75 | 沒名稱的控制項直接放在 `ItemsControl` 裡 | 名稱不是空的，是型別名；NVDA 念「資料項目」不念「按鈕」。`NameResolver.IsDirectItem`。清單、選單、狀態列另外包一層，不算 | NVDA 走訪 → Oracle 確認 |
+| 76 | 走訪只用 `MoveFocus` 驗過 | 真的 Tab 鍵與 NVDA 沒跑過，念法就有一條說錯。`nvda.mjs … nvda-walk.txt` | NVDA 走訪 |
+| 68 | 文件裡手寫的「幾種、幾條」沒人守 | 加一種要改的地方漏一半。`The_numbers_in_the_documents_are_right`、`Links_lead_somewhere` | 第三次審查 |
+| 69 | README 的相對連結 | nuget.org 不解析。README.md 一律寫完整網址（測試守） | 第三次審查 |
+
+## 沒做的、知道的
+
+- `ItemsControl` 沒有名稱：Axe 會報，這支不判（多半只是排版）。`ProgressBar`、`Calendar`（警告）、`Menu`、`ToolBar`（info）是 `widget-no-name`。清單、表格、樹是 `list-no-name`，警告、不進可解析率（49 個公開專案與 3 個 App 共 697 筆）。2026-11-24 實跑 QuillNest：Axe 在真的畫面上報的按鈕、輸入框名稱全部對得上，多出來的就是清單（後來做成 `list-no-name`）與「兄弟同名」兩類（後來做成 `same-name`，info）。Kindling、Cornea 同一天用複製品（資料夾改指暫存區）也對過，一樣一個不漏。
+- 高度引擎：`small-target` 只用明寫的大小與固定的 Grid 格子。沒設大小的是平台預設，WCAG 2.5.8 有例外，所以不需要算預設高度。
+- PresentationFramework.Fluent（.NET 9+ 的 ThemeMode）量過了（`focus-themes`），但沒有套件版本可比對，所以當沒量過。
+- `.vb` 的類別繼承不跟（code-behind 的 `.vb` 有讀）。
