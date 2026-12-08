@@ -1,0 +1,6 @@
+# case|expected focus after Tab from Close|expected Apply outcome (blank means no keyboard activation attempted)
+normal|primary|true
+missing-name|primary|true
+unreachable|cancel|
+activation-failed|primary|false
+wrong-return|primary|true

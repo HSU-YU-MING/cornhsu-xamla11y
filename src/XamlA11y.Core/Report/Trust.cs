@@ -1,11 +1,21 @@
 using System.Globalization;
 using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Recording;
 
 namespace XamlA11y.Core.Report;
 
 /// <summary>結果能不能信（exit 3）。沒看到不能當成沒問題。</summary>
 public static class Trust
 {
+    public static string? Why(RecordingResult r, Lang lang)
+    {
+        if (r.CaptureFailed > 0)
+            return lang.T($"{r.CaptureFailed} capture failure(s) — result is not trustworthy", $"{r.CaptureFailed} 處採集失敗，結果不可信");
+        if (r.Judged == 0)
+            return lang.T("nothing was judged — result is not trustworthy", "沒有判定任何項目，結果不可信");
+        return null;
+    }
+
     /// <summary>不可信的原因；可信回 null。</summary>
     public static string? Why(AuditResult r, double minCoverage, Lang lang)
     {

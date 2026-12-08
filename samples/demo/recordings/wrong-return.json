@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scenario": "settings-dialog",
+  "fingerprint": {"commit":"0123456789abcdef0123456789abcdef01234567","exporter":"recording-demo-fixture","exporterVersion":"1","dirty":false,"tools":{"xamla11y":"0.0.0-dev","xamlcontrast":"1.11.1","xamlfit":"0.13.1","xamlkeys":"0.4.1"}},
+  "treeStatus": "captured",
+  "operationStatus": "complete",
+  "nodes": [
+    {"id":"open","role":"button","name":"Open settings","interactive":true},
+    {"id":"cancel","role":"button","name":"Close","interactive":true},
+    {"id":"primary","role":"button","name":"Apply","interactive":true},
+    {"id":"other","role":"button","name":"Other","interactive":true}
+  ],
+  "requiredNodes": [
+    "primary"
+  ],
+  "steps": [
+    {"id":"open-settings","key":"Enter","action":"open-dialog","target":"open","dialog":"settings","focusBefore":"open","focusAfter":"cancel","succeeded":true},
+    {"id":"tab-to-apply","key":"Tab","action":"navigate","target":null,"dialog":null,"focusBefore":"cancel","focusAfter":"primary","succeeded":true},
+    {"id":"press-enter","key":"Enter","action":"activate","target":"primary","dialog":null,"focusBefore":"primary","focusAfter":"primary","succeeded":true},
+    {"id":"tab-to-cancel","key":"Tab","action":"navigate","target":null,"dialog":null,"focusBefore":"primary","focusAfter":"cancel","succeeded":true},
+    {"id":"close-settings","key":"Enter","action":"close-dialog","target":"cancel","dialog":"settings","focusBefore":"cancel","focusAfter":"other","succeeded":true}
+  ],
+  "wait": {"condition":"dialog closed and UI idle","satisfied":true,"elapsedMilliseconds":250}
+}

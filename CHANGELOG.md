@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 - The package page and SARIF link to https://cornhsu.com/xaml-audit/xamla11y.
+- Add `xamla11y recording` for existing accessibility trees and keyboard traces. XamlA11y now has eighteen kinds of finding across the two entries.
+  The three recording rules warn by default. Failed or incomplete capture returns exit 3 and cannot prune a baseline.
+
+### Upgrading
+
+- Use a separate baseline for each entry. A recording also needs an independently supplied expected capture fingerprint.
 
 ## [0.1.0] - 2026-11-25
 

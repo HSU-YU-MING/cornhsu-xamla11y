@@ -1,0 +1,6 @@
+# case|expected opener|expected focus before closing|expected focus after closing
+normal|open|cancel|open
+missing-name|open|cancel|open
+unreachable|open|cancel|open
+wrong-return|open|cancel|other
+activation-failed|open|cancel|open

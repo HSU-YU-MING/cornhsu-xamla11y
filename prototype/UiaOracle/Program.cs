@@ -31,6 +31,8 @@ internal static class Program
                 case "check-corpus": return CorpusCheck.Run(args[1..]);
                 case "check-windows": return WindowCheck.Run(args[1..]);
                 case "record": Check.Record(args[1]); break;
+                case "record-dialog" when args.Length == 4: return RecordedDialog.Run(args[1], args[2], args[3]);
+                case "record-dialog": Console.Error.WriteLine("usage: uiaoracle record-dialog <case> <fingerprint.json> <new-output.json>"); return 2;
                 case "nvda-window": return NvdaWindow.Run(args[1]);
                 case "check-items": return Check.ItemCases() + Check.SilentCases();
                 case "check-walk": return Check.Walk() + Check.Labels();

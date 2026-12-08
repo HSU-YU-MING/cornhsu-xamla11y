@@ -24,7 +24,7 @@ public static class SarifReport
                             name = "XamlA11y",
                             informationUri = "https://cornhsu.com/xaml-audit/xamla11y",
                             version = toolVersion,
-                            rules = Kinds.All.Select(k => new
+                            rules = Kinds.Static.Select(k => new
                             {
                                 id = k.Slug,
                                 name = string.Concat(k.Slug.Split('-').Select(p => char.ToUpperInvariant(p[0]) + p[1..])),

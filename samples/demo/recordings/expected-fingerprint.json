@@ -1,0 +1,12 @@
+{
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "exporter": "recording-demo-fixture",
+  "exporterVersion": "1",
+  "dirty": false,
+  "tools": {
+    "xamla11y": "0.0.0-dev",
+    "xamlcontrast": "1.11.1",
+    "xamlfit": "0.13.1",
+    "xamlkeys": "0.4.1"
+  }
+}

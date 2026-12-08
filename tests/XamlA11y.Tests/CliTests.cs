@@ -6,6 +6,20 @@ namespace XamlA11y.Tests;
 public sealed class CliTests
 {
     [Fact]
+    public void Recorded_warnings_are_opt_in_as_a_gate_and_output_their_group()
+    {
+        using var p = new Folder();
+        var capture = Kit.RecordingSample("unreachable");
+        var fingerprint = Kit.RecordingSample("expected-fingerprint");
+        var run = p.Run("recording", capture, fingerprint);
+        Assert.Equal(0, run.Exit);
+        Assert.Contains("out of reach of the keyboard: 1 (task-node-unreachable 1)", run.Out, StringComparison.Ordinal);
+        Assert.Contains("warn task-node-unreachable [task-reachability]", run.Out, StringComparison.Ordinal);
+        Assert.Contains("Expected node: primary", run.Out, StringComparison.Ordinal);
+        Assert.Equal(1, p.Run("recording", capture, fingerprint, "--fail-on", "warn").Exit);
+    }
+
+    [Fact]
     public void Help_works_after_the_command()
     {
         using var p = new Folder();

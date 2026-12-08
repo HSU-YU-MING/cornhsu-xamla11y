@@ -66,7 +66,7 @@ public static class JsonReport
             unusedIgnores = r.UnusedIgnores,
             builtInCode = new { controls = r.CodeBuilt.Controls, mouseHandlers = r.CodeBuilt.MouseHandlers },
             groups = Kinds.Groups.ToDictionary(g => g.Id, g => r.Findings.Count(f => f.Kind.Group == g.Id), StringComparer.Ordinal),
-            counts = Kinds.All.ToDictionary(k => k.Slug, k => r.Findings.Count(f => f.Kind == k), StringComparer.Ordinal),
+            counts = Kinds.Static.ToDictionary(k => k.Slug, k => r.Findings.Count(f => f.Kind == k), StringComparer.Ordinal),
             severities = new
             {
                 fail = reported.Count(f => f.Severity == Severity.Fail),

@@ -40,6 +40,7 @@ xamla11y walk ./src/Views/Main.xaml                     # 按 Tab 依序停在�
 | `item-type-name` | 4.1.2 (A) | warn | 資料產生的項目念成 `MyApp.Models.Note`：類別沒覆寫 `ToString()`，容器樣式也沒設名稱。**`DisplayMemberPath` 不會給名稱。** |
 | `silent-tab-stop` | 4.1.2 (A) | warn | Tab 停得到、螢幕閱讀器沒聲音：沒設 `Focusable="False"` 的 `ContentControl`、沒有 AutomationPeer 的自訂控制項。 |
 | `name-differs` | 2.5.3 (A) | warn | 畫面寫「儲存」，名稱卻是「保留這份文件」。用說的操作的人照畫面念。 |
+| `recorded-missing-name` | 4.1.2 (A) | warn | 紀錄入口。成功讀取平台無障礙樹，但這個互動元件的名稱為空。 |
 | `symbol-name` | 1.1.1 (A) | info | 名稱只有 `×`、`…` 或表情符號。 |
 | `same-name` | 2.4.6 (AA) | info | 並排的控制項名稱一樣、做的事不同。 |
 
@@ -49,6 +50,8 @@ xamla11y walk ./src/Views/Main.xaml                     # 按 Tab 依序停在�
 |---|---|---|---|
 | `mouse-only` | 2.1.1 (A) | fail | `Border`、`Image`、`TextBlock`… 掛了點按（寫在 XAML，或在它的 code-behind 加的），鍵盤沒有路。 |
 | `not-in-tab-order` | 2.1.1 (A) | warn | `IsTabStop="False"` 或 `Focusable="False"`，又沒有存取鍵、`IsDefault`／`IsCancel` 這些看得到的入口。 |
+| `task-node-unreachable` | 2.1.1 (A) | warn | 紀錄入口。走完整個按鍵序列，焦點仍未到達任務需要的節點。 |
+| `dialog-focus-not-restored` | 2.4.3 (A) | warn | 紀錄入口。紀錄包含關閉前後的焦點，關閉後焦點沒有回到開啟對話框的控制項。 |
 
 ### 看不到焦點
 
@@ -64,7 +67,9 @@ xamla11y walk ./src/Views/Main.xaml                     # 按 Tab 依序停在�
 
 `xamla11y rules` 會印同一份清單與修法；每一種的前後寫法在 [docs/修法.md](docs/修法.md)。
 
-依據是 **WCAG 2.2 的 A 與 AA**：55 條裡的 8 條，照 [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) 的方式套到桌面軟體。
+三條紀錄規則讓總數來到 18 種，另檢查對話框焦點順序。以 `xamla11y recording <capture.json> <expected-fingerprint.json>` 讀取已匯出的紀錄。三條預設為警告，採集失敗回 exit 3。[格式、用法與範例](docs/recordings.md)
+
+依據是 **WCAG 2.2 的 A 與 AA**：兩個入口合計觸及 55 條裡的 9 條，靜態入口涵蓋其中 8 條，照 [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) 的方式套到桌面軟體。
 每一種為什麼是那一條、什麼情況不算違反、跟 EN 301 549／Section 508／台灣規範差在哪、還有什麼要人來看：[docs/標準對照.md](docs/標準對照.md)。
 `--standard` 與 `--level` 可以換一個標準（WCAG 2.1、2.0、EN 301 549、Section 508）；HTML、JSON、SARIF 報告也帶 EN 301 549 與 Section 508 的條號。
 

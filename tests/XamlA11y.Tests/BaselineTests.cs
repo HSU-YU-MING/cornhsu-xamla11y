@@ -6,6 +6,27 @@ namespace XamlA11y.Tests;
 /// <summary>baseline：鍵、已知與新的、壞掉的檔案。</summary>
 public sealed class BaselineTests
 {
+    [Fact]
+    public void An_incomplete_recording_never_prunes_existing_debt()
+    {
+        var fingerprint = Kit.RecordingSample("expected-fingerprint");
+        using var p = new Folder();
+        var baseline = p.At("known.json");
+        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("unreachable"), fingerprint, "--write-baseline", baseline).Exit);
+        var before = File.ReadAllBytes(baseline);
+        Assert.Single(Baseline.Parse(File.ReadAllText(baseline)).Known);
+
+        var partial = File.ReadAllText(Kit.RecordingSample("normal")).Replace("\"complete\"", "\"interrupted\"", StringComparison.Ordinal);
+        p.Add("half.json", partial);
+        Assert.Equal(3, p.Run("recording", p.At("half.json"), fingerprint, "--baseline", baseline, "--prune-baseline").Exit);
+        Assert.Equal(before, File.ReadAllBytes(baseline));
+        Assert.Equal(3, p.Run("recording", p.At("half.json"), fingerprint, "--write-baseline", baseline).Exit);
+        Assert.Equal(before, File.ReadAllBytes(baseline));
+
+        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("normal"), fingerprint, "--baseline", baseline, "--prune-baseline").Exit);
+        Assert.Empty(Baseline.Parse(File.ReadAllText(baseline)).Known);
+    }
+
     [Theory]
     [InlineData("{\"keyVersion\":1,\"known\":null}")]
     [InlineData("{\"keyVersion\":1,\"known\":[null]}")]

@@ -17,7 +17,10 @@
     { "id": "mouse", "en": "mouse-only elements", "zh": "只能用滑鼠", "gate": true },
     { "id": "tab-order", "en": "tab order", "zh": "Tab 順序" },
     { "id": "focus", "en": "visible focus", "zh": "焦點看得見", "gate": true },
-    { "id": "target-size", "en": "target size", "zh": "點擊範圍" }
+    { "id": "target-size", "en": "target size", "zh": "點擊範圍" },
+    { "id": "recorded-names", "en": "recorded accessible names", "zh": "紀錄中的可存取名稱", "recorded": true },
+    { "id": "task-reachability", "en": "keyboard task reachability", "zh": "鍵盤任務可達性", "recorded": true },
+    { "id": "dialog-focus", "en": "dialog focus return", "zh": "對話框焦點回復", "recorded": true }
   ],
   "findings": [
     {
@@ -138,6 +141,19 @@
       }
     },
     {
+      "slug": "recorded-missing-name", "check": "recorded-names", "group": "names", "severity": "warn", "wcag": ["4.1.2"], "emptyName": true, "recorded": true,
+      "en": {
+        "title": "Recorded interactive node has no accessible name",
+        "why": "A successful accessibility tree read returned an empty name for this interactive node.",
+        "how": "Label the control in the application and record the task again."
+      },
+      "zh": {
+        "title": "紀錄中的互動元件沒有可存取名稱",
+        "why": "成功讀取平台無障礙樹，但這個互動元件的名稱為空。",
+        "how": "在應用程式為控制項加上名稱，再錄一次操作。"
+      }
+    },
+    {
       "slug": "symbol-name", "check": "control-names", "group": "names", "severity": "info", "wcag": ["1.1.1"],
       "en": {
         "title": "Accessible name is only a symbol",
@@ -187,6 +203,32 @@
         "title": "Tab 到不了",
         "why": "IsTabStop=\"False\" 或 Focusable=\"False\" 讓 Tab 跳過它。",
         "how": "同一件事有快速鍵或別的入口就沒關係，沒有的話把它放回 Tab 順序。"
+      }
+    },
+    {
+      "slug": "task-node-unreachable", "check": "task-reachability", "group": "keyboard", "severity": "warn", "wcag": ["2.1.1"], "recorded": true,
+      "en": {
+        "title": "Required task node was unreachable",
+        "why": "The complete keyboard sequence never focused a node required by the task.",
+        "how": "Provide a keyboard path to the required node, then record the full sequence again."
+      },
+      "zh": {
+        "title": "完整操作中必要節點不可達",
+        "why": "走完整個按鍵序列，焦點仍未到達任務需要的節點。",
+        "how": "讓鍵盤能到達必要節點，再錄一次完整操作。"
+      }
+    },
+    {
+      "slug": "dialog-focus-not-restored", "check": "dialog-focus", "group": "keyboard", "severity": "warn", "wcag": ["2.4.3"], "recorded": true,
+      "en": {
+        "title": "Focus did not return to the dialog opener",
+        "why": "Focus was observed before and after closing, and it did not return to the control that opened the dialog.",
+        "how": "Restore focus to the opener after the dialog closes, then record both focus observations again."
+      },
+      "zh": {
+        "title": "關閉對話框後焦點回復錯誤",
+        "why": "紀錄包含關閉前後的焦點，關閉後焦點沒有回到開啟對話框的控制項。",
+        "how": "關閉對話框後把焦點交還給開啟它的控制項，再錄一次關閉前後的焦點。"
       }
     },
     {

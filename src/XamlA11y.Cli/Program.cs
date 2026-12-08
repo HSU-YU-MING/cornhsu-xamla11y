@@ -23,6 +23,8 @@ public static class Program
             case "audit" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
             case "walk" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
             case "walk": return WalkCommand.Run(args[1..], stdout, stderr);
+            case "recording" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
+            case "recording": return RecordingCommand.Run(args[1..], stdout, stderr);
             case "fix" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
             case "audit": return AuditCommand.Run(args[1..], stdout, stderr);
             case "fix": return FixCommand.Run(args[1..], stdout, stderr);

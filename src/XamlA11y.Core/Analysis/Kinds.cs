@@ -19,6 +19,7 @@ public sealed record Kind(string Slug, string Check, string Group, Severity Defa
 {
     public string Title => En.Title;
     public string Help => En.Help;
+    public bool Recorded { get; init; }
 
     /// <summary>「4.1.2 (A), 2.5.3 (A)」。</summary>
     public string WcagWithLevels => string.Join(", ", Criteria.Select(c => $"{c} ({Wcag.Level(c)})"));
@@ -28,7 +29,10 @@ public sealed record Kind(string Slug, string Check, string Group, Severity Defa
 }
 
 /// <param name="Gate">預設會擋建置的：可解析率只看這幾項。</param>
-public sealed record CheckInfo(string Id, string En, string Zh, bool Gate);
+public sealed record CheckInfo(string Id, string En, string Zh, bool Gate)
+{
+    public bool Recorded { get; init; }
+}
 
 public sealed record GroupInfo(string Id, string En, string Zh);
 
@@ -46,6 +50,9 @@ public static class Checks
     public const string TabOrder = "tab-order";
     public const string Focus = "focus";
     public const string TargetSize = "target-size";
+    public const string RecordedNames = "recorded-names";
+    public const string TaskReachability = "task-reachability";
+    public const string DialogFocus = "dialog-focus";
 }
 
 /// <summary>所有的問題、檢查、分組：讀 data/findings.json（改字只改那裡）。</summary>
@@ -57,6 +64,9 @@ public static class Kinds
     public static IReadOnlyList<Kind> All => Data.Kinds;
     public static IReadOnlyList<CheckInfo> Checks => Data.Checks;
     public static IReadOnlyList<GroupInfo> Groups => Data.Groups;
+    public static IReadOnlyList<Kind> Static { get; } = All.Where(k => !k.Recorded).ToArray();
+    public static IReadOnlyList<Kind> Recorded { get; } = All.Where(k => k.Recorded).ToArray();
+    public static IReadOnlyList<CheckInfo> StaticChecks { get; } = Checks.Where(c => !c.Recorded).ToArray();
 
     public static readonly Kind MissingName = Get("missing-name");
     public static readonly Kind TextNotName = Get("text-not-in-name");
@@ -73,6 +83,9 @@ public static class Kinds
     public static readonly Kind SilentTabStop = Get("silent-tab-stop");
     public static readonly Kind SameName = Get("same-name");
     public static readonly Kind NameDiffers = Get("name-differs");
+    public static readonly Kind RecordedMissingName = Get("recorded-missing-name");
+    public static readonly Kind TaskNodeUnreachable = Get("task-node-unreachable");
+    public static readonly Kind DialogFocusNotRestored = Get("dialog-focus-not-restored");
 
     public static Kind? BySlug(string slug) => All.FirstOrDefault(k => k.Slug == slug);
 
@@ -102,10 +115,12 @@ public static class Kinds
                 return new KindText(title, why, how) { Help = lang == "zh" ? why + how : $"{why} {how}" };
             }
             return new Kind(Str("slug"), Str("check"), Str("group"), A11yConfig.ParseSeverity(Str("severity"))!.Value,
-                [.. f.GetProperty("wcag").EnumerateArray().Select(c => c.GetString()!)], f.TryGetProperty("emptyName", out var empty) && empty.GetBoolean(), Words("en"), Words("zh"));
+                [.. f.GetProperty("wcag").EnumerateArray().Select(c => c.GetString()!)], f.TryGetProperty("emptyName", out var empty) && empty.GetBoolean(), Words("en"), Words("zh"))
+            { Recorded = f.TryGetProperty("recorded", out var recorded) && recorded.GetBoolean() };
         }).ToList();
         return (kinds,
-            [.. root.GetProperty("checks").EnumerateArray().Select(c => new CheckInfo(c.GetProperty("id").GetString()!, c.GetProperty("en").GetString()!, c.GetProperty("zh").GetString()!, c.TryGetProperty("gate", out var g) && g.GetBoolean()))],
+            [.. root.GetProperty("checks").EnumerateArray().Select(c => new CheckInfo(c.GetProperty("id").GetString()!, c.GetProperty("en").GetString()!, c.GetProperty("zh").GetString()!, c.TryGetProperty("gate", out var g) && g.GetBoolean())
+                { Recorded = c.TryGetProperty("recorded", out var recorded) && recorded.GetBoolean() })],
             [.. root.GetProperty("groups").EnumerateArray().Select(g => new GroupInfo(g.GetProperty("id").GetString()!, g.GetProperty("en").GetString()!, g.GetProperty("zh").GetString()!))]);
     }
 }

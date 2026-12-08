@@ -50,6 +50,8 @@ public enum Verdict
     /// <summary>靜態不可能知道，或不該判（綁定資料、範本零件）：不進分母，但要數出來。</summary>
     NotJudged,
     Suppressed,
+    /// <summary>紀錄採集失敗；單獨計數，讓紀錄入口回 exit 3。</summary>
+    CaptureFailed,
 }
 
 /// <summary>一項檢查的數字。</summary>

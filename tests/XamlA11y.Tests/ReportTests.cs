@@ -91,7 +91,7 @@ public sealed class ReportTests
         Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(1, root.GetProperty("exitCode").GetInt32());
         Assert.Equal(1, root.GetProperty("summary").GetProperty("counts").GetProperty("missing-name").GetInt32());
-        Assert.Equal(Kinds.Checks.Count, root.GetProperty("summary").GetProperty("checks").GetArrayLength());
+        Assert.Equal(Kinds.StaticChecks.Count, root.GetProperty("summary").GetProperty("checks").GetArrayLength());
         var f = root.GetProperty("findings")[0];
         Assert.Equal("Main.xaml:1", f.GetProperty("site").GetString());
         Assert.Equal("4.1.2, 1.1.1", f.GetProperty("wcag").GetString());

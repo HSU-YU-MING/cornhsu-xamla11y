@@ -104,7 +104,10 @@ internal static class Kit
     public const string EverythingTemplate = "<ControlTemplate x:Key=\"T\" TargetType=\"Button\"><Border><ContentPresenter/></Border></ControlTemplate>";
 
     /// <summary>上面那一組有的種類（item-type-name 要有 C#）。</summary>
-    public static IEnumerable<string> KindsInEverything => Core.Analysis.Kinds.All.Select(k => k.Slug).Where(s => s != "item-type-name");
+    public static IEnumerable<string> KindsInEverything => Core.Analysis.Kinds.Static.Select(k => k.Slug).Where(s => s != "item-type-name");
+
+    public static string RecordingSample(string name) =>
+        Path.Combine(ActionContractTests.RepoRoot(), "samples", "demo", "recordings", name + ".json");
 
     public static AuditResult AuditEverything(Scope? scope = null, Dictionary<string, Severity>? rules = null) =>
         Audit(Everything, EverythingTemplate, options: new AuditOptions { Scope = scope ?? Scope.Default, Severities = rules ?? [] });

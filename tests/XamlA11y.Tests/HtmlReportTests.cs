@@ -157,7 +157,7 @@ public sealed class HtmlReportTests
     public void Checks_with_nothing_to_check_are_listed()
     {
         var html = Kit.Html(Kit.Audit("<Button Content=\"a\"/>"));
-        foreach (var c in Kinds.Checks) Assert.Contains($"<th scope=\"row\">{c.En}", html, StringComparison.Ordinal);
+        foreach (var c in Kinds.StaticChecks) Assert.Contains($"<th scope=\"row\">{c.En}", html, StringComparison.Ordinal);
         Assert.Contains("<th scope=\"row\">visible focus (nothing to check)</th>", html, StringComparison.Ordinal);
     }
 

@@ -1,0 +1,6 @@
+# case|node|expected native role|expected native name (empty field means a successful empty read)
+normal|primary|Button|Apply
+missing-name|primary|Button|
+unreachable|primary|Button|Apply
+activation-failed|primary|Button|Apply
+wrong-return|primary|Button|Apply

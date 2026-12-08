@@ -44,6 +44,7 @@ lets you stop the number from growing and pay it down when you touch each view.
 | `item-type-name` | 4.1.2 (A) | warn | Items made from data are read as `MyApp.Models.Note`: the class has no `ToString()` and no container style sets the name. **`DisplayMemberPath` does not name them.** |
 | `silent-tab-stop` | 4.1.2 (A) | warn | Tab stops there and a screen reader says nothing: a `ContentControl` without `Focusable="False"`, or your own control without an AutomationPeer. |
 | `name-differs` | 2.5.3 (A) | warn | It shows "Save" and is named "Store the document". People who use speech say what they see. |
+| `recorded-missing-name` | 4.1.2 (A) | warn | Recording entry. A successful accessibility tree read returned an empty name for this interactive node. |
 | `symbol-name` | 1.1.1 (A) | info | Named only `×`, `…` or an emoji. |
 | `same-name` | 2.4.6 (AA) | info | Controls side by side with the same name that do different things. |
 
@@ -53,6 +54,8 @@ lets you stop the number from growing and pay it down when you touch each view.
 |---|---|---|---|
 | `mouse-only` | 2.1.1 (A) | fail | A `Border`, `Image`, `TextBlock`… with a click handler (in the XAML, or added in its code-behind) and no keyboard way in. |
 | `not-in-tab-order` | 2.1.1 (A) | warn | `IsTabStop="False"` or `Focusable="False"` on a control with no access key, `IsDefault`/`IsCancel` or other visible way in. |
+| `task-node-unreachable` | 2.1.1 (A) | warn | Recording entry. The complete keyboard sequence never focused a node required by the task. |
+| `dialog-focus-not-restored` | 2.4.3 (A) | warn | Recording entry. Focus was observed before and after closing, and it did not return to the control that opened the dialog. |
 
 ### Focus not visible
 
@@ -68,7 +71,9 @@ lets you stop the number from growing and pay it down when you touch each view.
 
 `xamla11y rules` prints the same list with the fix for each; before and after for every one: [docs/fixes.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/fixes.md).
 
-The standard is **WCAG 2.2, levels A and AA**: eight of its 55 criteria, read for desktop software as
+The three recording rules bring the total to 18 and also cover dialog focus order. Run `xamla11y recording <capture.json> <expected-fingerprint.json>` on an existing recording. The three rules warn by default. Capture failures return exit 3. [Format, usage and examples](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/recordings.md)
+
+The standard is **WCAG 2.2, levels A and AA**: nine of its 55 criteria across both entries, eight in static XAML alone, read for desktop software as
 [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) says. Why each finding is that criterion, when it is not a violation, how
 EN 301 549, Section 508 and Taiwan's rules differ, and what a person still has to check:
 [docs/standards.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/standards.md). `--standard` and `--level` choose another one (WCAG 2.1 or 2.0, EN 301 549, Section 508); the

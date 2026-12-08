@@ -192,7 +192,23 @@ public sealed class StandardsTests
     [InlineData("silent-tab-stop", "4.1.2 (A)")]
     [InlineData("same-name", "2.4.6 (AA)")]
     [InlineData("name-differs", "2.5.3 (A)")]
+    [InlineData("recorded-missing-name", "4.1.2 (A)")]
+    [InlineData("task-node-unreachable", "2.1.1 (A)")]
+    [InlineData("dialog-focus-not-restored", "2.4.3 (A)")]
     public void Each_finding_names_its_criteria(string slug, string expected) => Assert.Equal(expected, Kinds.BySlug(slug)!.WcagWithLevels);
+
+    [Theory]
+    [InlineData("wcag20")]
+    [InlineData("wcag21")]
+    [InlineData("wcag22")]
+    [InlineData("en301549")]
+    [InlineData("en301549-v4")]
+    [InlineData("section508")]
+    public void No_recorded_kind_is_missing_at_level_A(string id)
+    {
+        var scope = new Scope(Standard.ById(id)!, "A");
+        Assert.DoesNotContain(Kinds.Recorded, k => !scope.Covers(k));
+    }
 
     [Theory]
     [InlineData("README.md")]
