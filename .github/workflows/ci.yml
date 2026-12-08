@@ -27,6 +27,9 @@ jobs:
 
       # 示範專案是刻意做壞的：預期 exit 1，而且每一種 finding 的數量固定
       - run: bash scripts/verify-demo.sh
+      # 共用畫面格式的副本要跟 XamlAudit 逐位元組相同。上游改了、這裡沒跟著換就紅。
+      - name: Shared screen format copies match XamlAudit
+        run: bash scripts/verify-shared-format.sh
       - name: README sample is up to date
         run: bash scripts/verify-readme-sample.sh
       - name: README pins the released version

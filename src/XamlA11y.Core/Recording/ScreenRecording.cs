@@ -29,7 +29,9 @@ public sealed record RecordedAccessibility(string State, string? Name, string? R
 
 public sealed record RecordedControlFocus(string State);
 
-public sealed record RecordedControl(string Id, RecordedAccessibility Accessibility, RecordedControlFocus Focus);
+// 兩段都是選填：產出端可以只量得到別支工具要的欄位（共用格式 1.9），那不是採集失敗，
+// 是這個控制項不在這支工具的守備範圍。沒讀到與讀到空的仍然分開，見 Accessibility.State。
+public sealed record RecordedControl(string Id, RecordedAccessibility? Accessibility, RecordedControlFocus? Focus);
 
 public sealed record FocusCapture(string FocusedControl);
 
