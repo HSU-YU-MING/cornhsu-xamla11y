@@ -13,16 +13,16 @@ internal static class DialogFocusRule
             var step = steps[i];
             if (step.Action == "open-dialog" && step.Succeeded == true)
             {
-                if (step.Dialog is { Length: > 0 } opened && step.FocusBefore is { Length: > 0 } opener && step.Target == opener
+                if (step.Dialog is { Length: > 0 } opened && step.FocusBefore.ObservedId is { Length: > 0 } opener && step.Target == opener
                     && openers.TryAdd(opened, opener)) continue;
                 ctx.Missing(Checks.DialogFocus, "The dialog opener was not established.", ctx.At(step.Target, i));
             }
             if (step.Action != "close-dialog" || step.Succeeded != true) continue;
             string? expected = null;
             if (step.Dialog is { Length: > 0 } closed && openers.Remove(closed, out expected)
-                && step.FocusBefore is not null && step.FocusAfter is not null)
+                && step.FocusBefore.ObservedId is not null && step.FocusAfter.ObservedId is not null)
             {
-                ctx.Judge(Kinds.DialogFocusNotRestored, step.FocusAfter == expected ? null : "Focus did not return to the dialog opener.",
+                ctx.Judge(Kinds.DialogFocusNotRestored, step.FocusAfter.ObservedId == expected ? null : "Focus did not return to the dialog opener.",
                     ctx.At(expected, i));
             }
             else ctx.Missing(Checks.DialogFocus, "The dialog close has no paired opener or focus observations.", ctx.At(expected, i));

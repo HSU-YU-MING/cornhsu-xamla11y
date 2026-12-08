@@ -3,48 +3,100 @@ using System.Text.Json.Serialization;
 
 namespace XamlA11y.Core.Recording;
 
-public sealed record CaptureFingerprint(string? Commit, string? Exporter, string? ExporterVersion,
-    bool? Dirty, Dictionary<string, string?>? Tools)
+public sealed record ScreenInput(string Path, string Sha256);
+
+public sealed record ToolFingerprint(string Version, bool Dirty);
+
+public sealed record ScreenTools(
+    [property: JsonPropertyName("XamlContrast")] ToolFingerprint XamlContrast,
+    [property: JsonPropertyName("XamlKeys")] ToolFingerprint XamlKeys,
+    [property: JsonPropertyName("XamlFit")] ToolFingerprint XamlFit,
+    [property: JsonPropertyName("XamlA11y")] ToolFingerprint XamlA11y);
+
+public sealed record ScreenFingerprint(string AppCommit, string ExporterVersion, ScreenInput[] Inputs,
+    ScreenTools Tools)
 {
-    private static readonly string[] ToolIds = ["xamla11y", "xamlcontrast", "xamlfit", "xamlkeys"];
-
-    private bool Complete => Commit is { Length: 40 or 64 } && Commit.All(Uri.IsHexDigit)
-        && !string.IsNullOrWhiteSpace(Exporter) && !string.IsNullOrWhiteSpace(ExporterVersion) && Dirty.HasValue
-        && Tools is { Count: 4 } && ToolIds.All(id => Tools.TryGetValue(id, out var v) && !string.IsNullOrWhiteSpace(v));
-
-    internal bool Matches(CaptureFingerprint? expected) => Complete && expected is { Complete: true }
-        && Commit == expected.Commit && Exporter == expected.Exporter && ExporterVersion == expected.ExporterVersion
-        && Dirty == expected.Dirty && ToolIds.All(id => Tools![id] == expected.Tools![id]);
+    internal bool Matches(ScreenFingerprint expected) =>
+        AppCommit == expected.AppCommit && ExporterVersion == expected.ExporterVersion
+        && Inputs.Length == expected.Inputs.Length
+        && Inputs.OrderBy(i => i.Path, StringComparer.Ordinal).SequenceEqual(expected.Inputs.OrderBy(i => i.Path, StringComparer.Ordinal))
+        && Tools == expected.Tools;
 }
 
-public sealed record RecordedNode(string? Id, string? Role, string? Name, bool? Interactive);
+public sealed record ScreenCombination(string Scenario);
 
-public sealed record RecordedStep(string? Id, string? Key, string? Action, string? Target, string? Dialog,
-    string? FocusBefore, string? FocusAfter, bool? Succeeded);
+public sealed record RecordedAccessibility(string State, string? Name, string? Role);
 
-public sealed record CaptureWait(string? Condition, bool? Satisfied, int? ElapsedMilliseconds);
+public sealed record RecordedControlFocus(string State);
 
-public sealed record FocusMeasurement(bool? PositiveControlVisible, CaptureWait? Settle);
+public sealed record RecordedControl(string Id, RecordedAccessibility Accessibility, RecordedControlFocus Focus);
 
-public sealed record ScreenRecording(int SchemaVersion, string? Scenario, CaptureFingerprint? Fingerprint,
-    string? TreeStatus, string? OperationStatus, RecordedNode?[]? Nodes, string?[]? RequiredNodes,
-    RecordedStep?[]? Steps, CaptureWait? Wait, FocusMeasurement? FocusMeasurement)
+public sealed record FocusCapture(string FocusedControl);
+
+public sealed record OperationFocus(string State, string? FocusedControl = null, FocusCapture? Capture = null)
 {
-    private static readonly JsonSerializerOptions Input = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        ReadCommentHandling = JsonCommentHandling.Disallow,
-        AllowDuplicateProperties = false
-    };
+    internal string? ObservedId => State switch { "observed" => FocusedControl, "noFocus" => "", _ => null };
+}
 
+public sealed record RecordedStep(string Id, string Key, string Action, string State, OperationFocus FocusBefore,
+    OperationFocus FocusAfter, bool? Succeeded = null, string? Target = null, string? Dialog = null, OperationWait? Wait = null);
+
+public sealed record OperationWait(string State, string Condition, double? ElapsedMs, bool? Satisfied = null)
+{
+    internal bool Completed => State == "observed" && Satisfied == true;
+}
+
+public sealed record RecordedOperation(string State, RecordedStep[] Steps, OperationWait Wait);
+
+public sealed record ScenarioExpectations(string Scenario, string[] RequiredControls)
+{
+    public static ScenarioExpectations Read(Stream input)
+    {
+        using var document = ScreenSchema.Parse(input);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("scenario", out var scenario) || !ScreenSchema.MatchesDefinition("nodeId", scenario)
+            || !root.TryGetProperty("requiredControls", out var controls) || controls.ValueKind != JsonValueKind.Array
+            || controls.EnumerateArray().Any(id => !ScreenSchema.MatchesDefinition("nodeId", id)))
+            throw new InvalidDataException("expected a scenario and a requiredControls array of control IDs");
+        return root.Deserialize<ScenarioExpectations>(ScreenSchema.Json)!;
+    }
+}
+
+public sealed record ScreenRecording(double ScreenFormatVersion, string RunId, ScreenCombination Combination,
+    ScreenFingerprint Fingerprint, RecordedControl[] Controls, RecordedOperation? Operation)
+{
     public static ScreenRecording Read(Stream input)
     {
-        var r = JsonSerializer.Deserialize<ScreenRecording>(input, Input);
-        if (r is not { SchemaVersion: 1 })
-            throw new InvalidDataException("expected recording schemaVersion 1");
-        return r;
+        using var document = ScreenSchema.Parse(input);
+        var root = document.RootElement;
+        ScreenSchema.CheckScreen(root);
+        var screen = root.Deserialize<ScreenRecording>(ScreenSchema.Json)!;
+        ScreenSchema.CheckUnique(screen.Fingerprint.Inputs.Select(i => i.Path), "fingerprint.inputs.path");
+        ScreenSchema.CheckUnique(screen.Controls.Select(control => control.Id), "controls.id");
+        if (screen.Operation is { } operation)
+        {
+            ScreenSchema.CheckUnique(operation.Steps.Select(step => step.Id), "operation.steps.id");
+            foreach (var step in operation.Steps)
+            {
+                if (step.State == "observed" && (step.Action != "navigate" && step.Target is null
+                    || step.Action is "open-dialog" or "close-dialog" && step.Dialog is null))
+                    throw new InvalidDataException("an observed operation step is missing its target or dialog instance");
+                if (step.FocusBefore.Capture is { } before && before.FocusedControl != step.FocusBefore.FocusedControl
+                    || step.FocusAfter.Capture is { } after && after.FocusedControl != step.FocusAfter.FocusedControl)
+                    throw new InvalidDataException("invalid operation focus capture");
+            }
+        }
+        return screen;
     }
 
-    public static CaptureFingerprint? ReadFingerprint(Stream input) =>
-        JsonSerializer.Deserialize<CaptureFingerprint>(input, Input);
+    public static ScreenFingerprint ReadFingerprint(Stream input)
+    {
+        using var document = ScreenSchema.Parse(input);
+        var root = document.RootElement;
+        ScreenSchema.CheckFingerprint(root);
+        var fingerprint = root.Deserialize<ScreenFingerprint>(ScreenSchema.Json)!;
+        ScreenSchema.CheckUnique(fingerprint.Inputs.Select(i => i.Path), "fingerprint.inputs.path");
+        return fingerprint;
+    }
 }

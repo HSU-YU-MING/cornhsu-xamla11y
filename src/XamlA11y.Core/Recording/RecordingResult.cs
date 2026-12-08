@@ -16,7 +16,7 @@ public sealed record RecordedDecision(string Check, Verdict Verdict, string Mess
     public string? Stage { get; init; }
 }
 
-public sealed record RecordingResult(string Scenario, CaptureFingerprint? Fingerprint, Scope Scope,
+public sealed record RecordingResult(string Scenario, ScreenFingerprint Fingerprint, Scope Scope,
     IReadOnlyList<RecordedDecision> Decisions, IReadOnlySet<string> Off)
 {
     public string BaselineScope => "recording:" + Scenario;
@@ -29,12 +29,12 @@ public sealed record RecordingResult(string Scenario, CaptureFingerprint? Finger
 internal sealed class RecordingContext(ScreenRecording recording, AuditOptions options)
 {
     private readonly List<RecordedDecision> _decisions = [];
-    private readonly string _scenario = recording.Scenario ?? "";
+    private readonly string _scenario = recording.Combination.Scenario;
     private readonly HashSet<string> _off = Kinds.Recorded.Where(k => options.SeverityOf(k) == Severity.Off)
         .Select(k => k.Slug).ToHashSet(StringComparer.Ordinal);
 
-    public IReadOnlyList<RecordedStep> Steps { get; } = recording.Steps?.OfType<RecordedStep>().ToArray() ?? [];
-    private readonly string?[] _lastSuccessful = LastSuccessful(recording.Steps);
+    public IReadOnlyList<RecordedStep> Steps { get; } = recording.Operation?.Steps ?? [];
+    private readonly string?[] _lastSuccessful = LastSuccessful(recording.Operation?.Steps);
 
     public RecordingResult Finish() => new(_scenario, recording.Fingerprint, options.Scope, _decisions, _off);
     public bool Enabled(Kind kind) => !_off.Contains(kind.Slug);
@@ -43,16 +43,15 @@ internal sealed class RecordingContext(ScreenRecording recording, AuditOptions o
     {
         if (index < 0) return new(expected, null, null, null);
         var step = Steps[index];
-        return new(expected, step.Id, _lastSuccessful[index], step.FocusAfter);
+        return new(expected, step.Id, _lastSuccessful[index], step.FocusAfter.ObservedId);
     }
 
-    private static string?[] LastSuccessful(RecordedStep?[]? steps)
+    private static string?[] LastSuccessful(RecordedStep[]? steps)
     {
         var result = new List<string?>();
         string? last = null;
         foreach (var step in steps ?? [])
         {
-            if (step is null) continue;
             if (step.Succeeded == true) last = step.Id;
             result.Add(last);
         }

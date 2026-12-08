@@ -71,7 +71,7 @@ lets you stop the number from growing and pay it down when you touch each view.
 
 `xamla11y rules` prints the same list with the fix for each; before and after for every one: [docs/fixes.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/fixes.md).
 
-The three recording rules bring the total to 18 and also cover dialog focus order. Run `xamla11y recording <capture.json> <expected-fingerprint.json>` on an existing recording. The three rules warn by default. Capture failures return exit 3. [Format, usage and examples](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/recordings.md)
+The three recording rules bring the total to 18 and also cover dialog focus order. Run `xamla11y recording <screen.json> <expected-fingerprint.json> <expectations.json>` on an existing recording. The three rules warn by default. Capture failures return exit 3. [Format, usage and examples](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/recordings.md)
 
 The standard is **WCAG 2.2, levels A and AA**: nine of its 55 criteria across both entries, eight in static XAML alone, read for desktop software as
 [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) says. Why each finding is that criterion, when it is not a violation, how

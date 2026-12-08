@@ -14,7 +14,7 @@ internal static class Usage
           xamla11y fix <folder | .csproj | .sln | .xaml> [--write] [--guess]
                                              name what already has a label, a text or a ToolTip; shows the changes, --write makes them
           xamla11y walk <file.xaml>          where Tab stops in this file, in order, and what a screen reader says there
-          xamla11y recording <capture.json> <expected-fingerprint.json> [--json <report>]
+          xamla11y recording <screen.json> <expected-fingerprint.json> <expectations.json> [--json <report>]
                                             audit an existing keyboard recording and its accessibility tree
           xamla11y rules [--lang zh-Hant]    what it looks for, why, and how to fix it
           xamla11y --version

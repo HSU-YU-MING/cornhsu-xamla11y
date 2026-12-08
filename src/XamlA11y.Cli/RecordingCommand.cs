@@ -18,11 +18,11 @@ internal static class RecordingCommand
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
     {
-        if (args.Length < 2 || args[0].StartsWith('-') || args[1].StartsWith('-'))
-            return Error("recording needs a recording file and an expected fingerprint file");
-        var (opts, error) = Options.Parse(args[2..]);
+        if (args.Length < 3 || args[..3].Any(arg => arg.StartsWith('-')))
+            return Error("recording needs a screen file, an expected fingerprint file, and a scenario expectations file");
+        var (opts, error) = Options.Parse(args[3..]);
         if (error is not null) return Error(error);
-        if (opts.Root is not null) return Error("unexpected positional argument after the expected fingerprint file");
+        if (opts.Root is not null) return Error("unexpected positional argument after the scenario expectations file");
         if (opts.Given.FirstOrDefault(s => !Supported.Contains(s)) is { } unsupported)
             return Error($"{unsupported} is not supported by 'xamla11y recording'");
         if (opts.PruneBaseline && opts.Baseline is null) return Error("--prune-baseline needs --baseline <file>");
@@ -31,17 +31,19 @@ internal static class RecordingCommand
 
         try
         {
-            var inputs = new[] { args[0], args[1], opts.Baseline, opts.Config }.OfType<string>().Select(Path.GetFullPath).ToArray();
+            var inputs = new[] { args[0], args[1], args[2], opts.Baseline, opts.Config }.OfType<string>().Select(Path.GetFullPath).ToArray();
             var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
             if (new[] { opts.Json, opts.WriteBaseline }.OfType<string>().Any(p => inputs.Contains(Path.GetFullPath(p), pathComparer))
-                || opts.PruneBaseline && inputs.Take(2).Contains(Path.GetFullPath(opts.Baseline!), pathComparer))
+                || opts.PruneBaseline && inputs.Take(3).Contains(Path.GetFullPath(opts.Baseline!), pathComparer))
                 return Error("an output path would overwrite a recording input");
 
             opts.Root = Path.GetDirectoryName(Path.GetFullPath(args[0]));
             if (Setup.Load(opts, stderr) is not { } setup) return 2;
             using var input = Open(args[0]);
             using var fingerprint = Open(args[1]);
-            var r = Auditor.Run(ScreenRecording.Read(input), ScreenRecording.ReadFingerprint(fingerprint), setup.Audit);
+            using var expectations = Open(args[2]);
+            var r = Auditor.Run(ScreenRecording.Read(input), ScreenRecording.ReadFingerprint(fingerprint),
+                ScenarioExpectations.Read(expectations), setup.Audit);
             var why = Trust.Why(r, setup.Lang);
             var today = DateOnly.FromDateTime(DateTime.Now);
             var findings = r.Findings;

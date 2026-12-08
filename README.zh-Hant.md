@@ -67,7 +67,7 @@ xamla11y walk ./src/Views/Main.xaml                     # 按 Tab 依序停在�
 
 `xamla11y rules` 會印同一份清單與修法；每一種的前後寫法在 [docs/修法.md](docs/修法.md)。
 
-三條紀錄規則讓總數來到 18 種，另檢查對話框焦點順序。以 `xamla11y recording <capture.json> <expected-fingerprint.json>` 讀取已匯出的紀錄。三條預設為警告，採集失敗回 exit 3。[格式、用法與範例](docs/recordings.md)
+三條紀錄規則讓總數來到 18 種，另檢查對話框焦點順序。以 `xamla11y recording <screen.json> <expected-fingerprint.json> <expectations.json>` 讀取已匯出的紀錄。三條預設為警告，採集失敗回 exit 3。[格式、用法與範例](docs/recordings.md)
 
 依據是 **WCAG 2.2 的 A 與 AA**：兩個入口合計觸及 55 條裡的 9 條，靜態入口涵蓋其中 8 條，照 [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) 的方式套到桌面軟體。
 每一種為什麼是那一條、什麼情況不算違反、跟 EN 301 549／Section 508／台灣規範差在哪、還有什麼要人來看：[docs/標準對照.md](docs/標準對照.md)。

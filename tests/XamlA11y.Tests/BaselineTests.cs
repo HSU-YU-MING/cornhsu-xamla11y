@@ -12,18 +12,18 @@ public sealed class BaselineTests
         var fingerprint = Kit.RecordingSample("expected-fingerprint");
         using var p = new Folder();
         var baseline = p.At("known.json");
-        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("unreachable"), fingerprint, "--write-baseline", baseline).Exit);
+        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("unreachable"), fingerprint, Kit.RecordingSample("expectations"), "--write-baseline", baseline).Exit);
         var before = File.ReadAllBytes(baseline);
         Assert.Single(Baseline.Parse(File.ReadAllText(baseline)).Known);
 
-        var partial = File.ReadAllText(Kit.RecordingSample("normal")).Replace("\"complete\"", "\"interrupted\"", StringComparison.Ordinal);
+        var partial = File.ReadAllText(Kit.RecordingSample("normal")).Replace("\"complete\"", "\"incomplete\"", StringComparison.Ordinal);
         p.Add("half.json", partial);
-        Assert.Equal(3, p.Run("recording", p.At("half.json"), fingerprint, "--baseline", baseline, "--prune-baseline").Exit);
+        Assert.Equal(3, p.Run("recording", p.At("half.json"), fingerprint, Kit.RecordingSample("expectations"), "--baseline", baseline, "--prune-baseline").Exit);
         Assert.Equal(before, File.ReadAllBytes(baseline));
-        Assert.Equal(3, p.Run("recording", p.At("half.json"), fingerprint, "--write-baseline", baseline).Exit);
+        Assert.Equal(3, p.Run("recording", p.At("half.json"), fingerprint, Kit.RecordingSample("expectations"), "--write-baseline", baseline).Exit);
         Assert.Equal(before, File.ReadAllBytes(baseline));
 
-        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("normal"), fingerprint, "--baseline", baseline, "--prune-baseline").Exit);
+        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("normal"), fingerprint, Kit.RecordingSample("expectations"), "--baseline", baseline, "--prune-baseline").Exit);
         Assert.Empty(Baseline.Parse(File.ReadAllText(baseline)).Known);
     }
 

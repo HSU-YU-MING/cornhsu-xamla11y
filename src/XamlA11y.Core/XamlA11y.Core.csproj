@@ -13,5 +13,7 @@
     <EmbeddedResource Include="../../data/known-controls.json" LogicalName="XamlA11y.Core.known-controls.json" />
     <!-- 每一種問題的中英文、嚴重度、準則、分組。 -->
     <EmbeddedResource Include="../../data/findings.json" LogicalName="XamlA11y.Core.findings.json" />
+    <!-- XamlAudit owns the schema. Update the byte-identical copies in all four consumers together. -->
+    <EmbeddedResource Include="../../schemas/screen.schema.json" LogicalName="XamlA11y.Core.screen.schema.json" />
   </ItemGroup>
 </Project>

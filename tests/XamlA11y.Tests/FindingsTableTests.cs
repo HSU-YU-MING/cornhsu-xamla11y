@@ -22,8 +22,8 @@ public sealed class FindingsTableTests
         Assert.Contains("/recordings/normal.json)", section, StringComparison.Ordinal);
         var expected = Kit.RecordingSample("expected-fingerprint");
         using var p = new Folder();
-        Assert.Equal(1, p.Run("recording", Kit.RecordingSample(sample), expected, "--fail-on", "warn").Exit);
-        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("normal"), expected, "--fail-on", "warn").Exit);
+        Assert.Equal(1, p.Run("recording", Kit.RecordingSample(sample), expected, Kit.RecordingSample("expectations"), "--fail-on", "warn").Exit);
+        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("normal"), expected, Kit.RecordingSample("expectations"), "--fail-on", "warn").Exit);
     }
 
     /// <summary>文件上「原本」的寫法真的會被報，「改成」的真的不會。</summary>

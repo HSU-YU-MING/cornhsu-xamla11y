@@ -5,10 +5,14 @@ namespace XamlA11y.Core.Rules;
 
 internal static class RecordedNameRule
 {
-    public static void Check(RecordingContext ctx, IEnumerable<RecordedNode> nodes, OperationEvidence evidence)
+    internal static bool IsInteractive(string? role) => role?.ToLowerInvariant() is
+        "button" or "checkbox" or "combobox" or "edit" or "hyperlink" or "link" or "list" or "listitem"
+        or "menuitem" or "radiobutton" or "scrollbar" or "slider" or "spinner" or "splitbutton" or "switch"
+        or "tab" or "tabitem" or "textbox" or "togglebutton" or "tree" or "treeitem";
+
+    public static void Check(RecordingContext ctx, RecordedControl control, OperationEvidence evidence)
     {
-        foreach (var node in nodes.Where(n => n.Interactive == true))
-            ctx.Judge(Kinds.RecordedMissingName, node.Name == "" ? "The platform reported an empty accessible name." : null,
-                evidence with { ExpectedNode = node.Id });
+        ctx.Judge(Kinds.RecordedMissingName, control.Accessibility.Name == "" ? "The platform reported an empty accessible name." : null,
+            evidence with { ExpectedNode = control.Id });
     }
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -28,7 +29,6 @@ internal static class RecordedDialog
         };
         using var input = File.OpenRead(expectedFingerprint);
         var fingerprint = ScreenRecording.ReadFingerprint(input);
-        if (fingerprint is null) return 2;
 
         var status = new TextBlock { Text = "Press " + string.Join(", ", keys) + ", then F12 on the owner window." };
         var open = Button("open", "Open settings");
@@ -41,10 +41,10 @@ internal static class RecordedDialog
         var dialog = WindowFor("Settings", cancel, primary);
         KeyboardNavigation.SetTabNavigation((DependencyObject)dialog.Content, KeyboardNavigationMode.Cycle);
         var steps = new List<RecordedStep>();
-        var nodes = new List<RecordedNode>();
+        Node[] controls = [];
         var observedKeys = new List<Key>();
         Node? primaryObservation = null;
-        bool pending = false, aborted = false, finished = false, opened = false, closed = false, treeCaptured = false;
+        bool pending = false, aborted = false, finished = false, opened = false, closed = false, treeCaptured = false, treeAttempted = false;
         var effects = 0;
         int elapsed = 0;
 
@@ -79,11 +79,46 @@ internal static class RecordedDialog
         owner.ShowDialog();
 
         bool complete = finished && !aborted && opened && closed && observedKeys.SequenceEqual(keys) && variant != "capture-disabled";
-        var recording = new ScreenRecording(1, "settings-dialog", fingerprint, treeCaptured ? "captured" : "failed",
-            complete ? "complete" : "interrupted", [.. nodes], ["primary"], [.. steps],
-            new("planned keys observed and UI dispatcher idle", complete, elapsed), null);
+        var recording = new
+        {
+            screenFormatVersion = 1,
+            runId = Guid.NewGuid().ToString("N"),
+            combination = new
+            {
+                platform = "windows",
+                language = owner.Language.IetfLanguageTag,
+                theme = SystemParameters.HighContrast ? "high-contrast" : "default",
+                size = new { width = owner.ActualWidth, height = owner.ActualHeight },
+                scenario = "settings-dialog",
+                controlState = "keyboard-focused",
+                scale = VisualTreeHelper.GetDpi(owner).DpiScaleX,
+                translationMode = "real"
+            },
+            fingerprint,
+            controls = treeAttempted ? new[] { "open", "cancel", "primary", "other" }.Select(id =>
+            {
+                var observed = controls.FirstOrDefault(node => node.Id == id);
+                return new
+                {
+                    id,
+                    accessibility = observed?.Name is { } name
+                        ? new RecordedAccessibility("observed", name, "button") : new("readFailed", null, null),
+                    resourceLookups = Array.Empty<object>(),
+                    focus = new { state = "notObserved" }
+                };
+            }).ToArray() : [],
+            operation = new RecordedOperation(complete ? "complete" : "incomplete", [.. steps],
+                observedKeys.Count > 0
+                    ? new("observed", "planned keys observed and UI dispatcher idle", elapsed, complete)
+                    : new("notObserved", "planned keys observed and UI dispatcher idle", null))
+        };
         using var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write);
-        JsonSerializer.Serialize(destination, recording, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        JsonSerializer.Serialize(destination, recording, new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        });
         if (variant == "capture-disabled") return finished ? 0 : 3;
         if (!complete || !treeCaptured) return 3;
         var expectedName = Case("recorded-name.txt");
@@ -95,9 +130,9 @@ internal static class RecordedDialog
         var activation = steps.SingleOrDefault(s => s.Action == "activate");
         bool namesOk = primaryObservation is { } node && node.Id == expectedName[1]
             && node.Type == expectedName[2] && node.Name == expectedName[3];
-        bool focusOk = opening?.Target == expectedFocus[1] && close?.FocusBefore == expectedFocus[2]
-            && close?.FocusAfter == expectedFocus[3];
-        bool keysOk = tab?.FocusAfter == expectedKeys[1]
+        bool focusOk = opening?.Target == expectedFocus[1] && close?.FocusBefore.FocusedControl == expectedFocus[2]
+            && close?.FocusAfter.FocusedControl == expectedFocus[3];
+        bool keysOk = tab?.FocusAfter.FocusedControl == expectedKeys[1]
             && (expectedKeys[2].Length == 0 ? activation is null : activation?.Succeeded == bool.Parse(expectedKeys[2]));
         Console.WriteLine($"Name and role: {Label(namesOk)}. Focus return: {Label(focusOk)}. Keyboard: {Label(keysOk)}.");
         return namesOk && focusOk && keysOk ? 0 : 1;
@@ -154,10 +189,11 @@ internal static class RecordedDialog
                         _ => before != after
                     };
                     var dialogAction = action is "open-dialog" or "close-dialog";
-                    steps.Add(new(id, key.ToString(), action, action == "navigate" ? null : before,
-                        dialogAction ? "settings" : null, before, after, succeeded));
+                    steps.Add(new(id, key.ToString(), action, "observed", Focus(before), Focus(after), succeeded,
+                        action == "navigate" ? null : before, dialogAction ? "settings" : null));
                     if (action == "open-dialog" && succeeded)
                     {
+                        treeAttempted = true;
                         var foreground = new WindowInteropHelper(dialog).Handle;
                         var background = new WindowInteropHelper(owner).Handle;
                         var observed = Host.Tree(foreground).Concat(Host.Tree(background))
@@ -165,29 +201,41 @@ internal static class RecordedDialog
                         treeCaptured = observed.Length == 4 && observed.All(n => n.Type == "Button")
                             && observed.Select(n => n.Id).Distinct().Count() == 4;
                         primaryObservation = observed.FirstOrDefault(n => n.Id == "primary");
-                        if (treeCaptured)
-                            nodes.AddRange(observed.Select(n => new RecordedNode(n.Id, "button", n.Name, true)));
+                        controls = observed.Where(n => n.Type == "Button").GroupBy(n => n.Id, StringComparer.Ordinal)
+                            .Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
                         foreach (var node in observed) Console.WriteLine($"{node.Id} | {node.Type} | {node.NameShown}");
                     }
-                    elapsed += (int)timer.ElapsedMilliseconds;
                     Console.WriteLine($"{id} {action} | {before ?? "unobserved"} -> {after ?? "unobserved"} | {succeeded}");
                 }
                 catch (InvalidOperationException ex)
                 {
                     aborted = true;
+                    if (steps.Count < observedKeys.Count)
+                        steps.Add(new(id, key.ToString(), action, "readFailed", Focus(before), new("readFailed")));
                     Console.Error.WriteLine(ex.Message);
                 }
-                finally { pending = false; }
+                finally
+                {
+                    elapsed += (int)timer.ElapsedMilliseconds;
+                    pending = false;
+                }
             });
         }
     }
+
+    private static OperationFocus Focus(string? id) => id switch
+    {
+        null => new("notObserved"),
+        "" => new("noFocus"),
+        _ => new("observed", id)
+    };
 
     private static string? FocusedId() => Host.Off(() =>
     {
         var element = AutomationElement.FocusedElement;
         var id = element?.Current.AutomationId;
         // Focus outside the four registered controls is an observation too.
-        return element is null ? "" : string.IsNullOrEmpty(id) ? "(other element)" : id;
+        return element is null ? "" : id is "open" or "other" or "primary" or "cancel" ? id : "outside-fixture";
     });
 
     private static Button Button(string id, string name)

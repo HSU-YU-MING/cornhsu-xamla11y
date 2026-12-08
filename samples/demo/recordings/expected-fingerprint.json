@@ -1,12 +1,28 @@
 {
-  "commit": "0123456789abcdef0123456789abcdef01234567",
-  "exporter": "recording-demo-fixture",
-  "exporterVersion": "1",
-  "dirty": false,
+  "appCommit": "0123456789abcdef0123456789abcdef01234567",
+  "exporterVersion": "recording-demo-fixture.1",
+  "inputs": [
+    {
+      "path": "Views/Settings.xaml",
+      "sha256": "0123456789abcdef"
+    }
+  ],
   "tools": {
-    "xamla11y": "0.0.0-dev",
-    "xamlcontrast": "1.11.1",
-    "xamlfit": "0.13.1",
-    "xamlkeys": "0.4.1"
+    "XamlContrast": {
+      "version": "1.11.1",
+      "dirty": false
+    },
+    "XamlKeys": {
+      "version": "0.4.1",
+      "dirty": false
+    },
+    "XamlFit": {
+      "version": "0.13.1",
+      "dirty": false
+    },
+    "XamlA11y": {
+      "version": "0.0.0-dev",
+      "dirty": false
+    }
   }
 }

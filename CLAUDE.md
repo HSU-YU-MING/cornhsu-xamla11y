@@ -7,6 +7,8 @@
 一律要帶指紋（哪個 commit、哪個匯出器、四支工具各是哪一版、工作區乾不乾淨），對不上就是不可信。
 跟 XamlFit 同一套說法。
 
+共用畫面格式以 `XamlAudit/schemas/screen.schema.json` 為真相源。`schemas/screen.schema.json` 是逐位元組相同的副本，四個工具 repo 的副本要一起換。`samples/shared-recordings/` 保留 XamlAudit 樣本，更新格式時一起核對判定。必要節點讀版控中的情境清單。
+
 這份只記**東西在哪、踩過的坑、不要「修正」的設計**，每一條都有實查來源。開工前的規畫書在 `docs/歸檔/`（過時了，只留著看當初怎麼想）。
 
 ## 東西在哪

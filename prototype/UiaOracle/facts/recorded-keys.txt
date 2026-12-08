@@ -1,4 +1,4 @@
-# case|expected focus after Tab from Close|expected Apply outcome (blank means no keyboard activation attempted)
+# case|operation.steps[].focusAfter.focusedControl for Tab from Close|observed succeeded for Apply (blank means no attempt)
 normal|primary|true
 missing-name|primary|true
 unreachable|cancel|

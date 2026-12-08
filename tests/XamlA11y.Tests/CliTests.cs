@@ -11,12 +11,12 @@ public sealed class CliTests
         using var p = new Folder();
         var capture = Kit.RecordingSample("unreachable");
         var fingerprint = Kit.RecordingSample("expected-fingerprint");
-        var run = p.Run("recording", capture, fingerprint);
+        var run = p.Run("recording", capture, fingerprint, Kit.RecordingSample("expectations"));
         Assert.Equal(0, run.Exit);
         Assert.Contains("out of reach of the keyboard: 1 (task-node-unreachable 1)", run.Out, StringComparison.Ordinal);
         Assert.Contains("warn task-node-unreachable [task-reachability]", run.Out, StringComparison.Ordinal);
         Assert.Contains("Expected node: primary", run.Out, StringComparison.Ordinal);
-        Assert.Equal(1, p.Run("recording", capture, fingerprint, "--fail-on", "warn").Exit);
+        Assert.Equal(1, p.Run("recording", capture, fingerprint, Kit.RecordingSample("expectations"), "--fail-on", "warn").Exit);
     }
 
     [Fact]
