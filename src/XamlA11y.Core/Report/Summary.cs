@@ -41,7 +41,7 @@ public static class Summary
     public static string Coverage(Scope scope, Lang lang)
     {
         var total = Wcag.Total(scope.Standard.Wcag, scope.Level);
-        var here = Kinds.All.SelectMany(scope.CriteriaOf).Distinct(StringComparer.Ordinal).Count();
+        var here = Kinds.Static.SelectMany(scope.CriteriaOf).Distinct(StringComparer.Ordinal).Count();
         return lang.T(
             string.Create(CultureInfo.InvariantCulture, $"This checks {here} of the {total} success criteria of WCAG {scope.Standard.Wcag} {(scope.Level == "A" ? "A" : "A and AA")}, and only as far as the XAML decides them. Passing is not a claim of conformance."),
             string.Create(CultureInfo.InvariantCulture, $"WCAG {scope.Standard.Wcag} 的 {(scope.Level == "A" ? "A" : "A 與 AA")} 共 {total} 條成功準則，這裡查其中 {here} 條，而且只查到 XAML 決定得了的部分。通過不等於符合規範。"));

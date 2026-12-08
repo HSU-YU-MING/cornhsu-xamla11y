@@ -1,0 +1,6 @@
+# case|operation.steps[].focusAfter.focusedControl for Tab from Close|observed succeeded for Apply (blank means no attempt)
+normal|primary|true
+missing-name|primary|true
+unreachable|cancel|
+activation-failed|primary|false
+wrong-return|primary|true

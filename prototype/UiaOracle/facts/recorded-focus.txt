@@ -1,0 +1,6 @@
+# case|open-dialog target|close-dialog focusBefore.focusedControl|close-dialog focusAfter.focusedControl
+normal|open|cancel|open
+missing-name|open|cancel|open
+unreachable|open|cancel|open
+wrong-return|open|cancel|other
+activation-failed|open|cancel|open

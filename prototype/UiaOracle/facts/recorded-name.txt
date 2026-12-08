@@ -1,0 +1,6 @@
+# case|controls[].id|native role (Button maps to accessibility.role=button)|accessibility.name (empty means observed empty)
+normal|primary|Button|Apply
+missing-name|primary|Button|
+unreachable|primary|Button|Apply
+activation-failed|primary|Button|Apply
+wrong-return|primary|Button|Apply

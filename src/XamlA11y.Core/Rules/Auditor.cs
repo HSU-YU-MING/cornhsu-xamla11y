@@ -1,6 +1,7 @@
 using System.Xml;
 using System.Xml.Linq;
 using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Recording;
 using XamlA11y.Core.Xaml;
 
 namespace XamlA11y.Core.Rules;
@@ -26,6 +27,61 @@ public sealed record AuditOptions
 /// <summary>跑全部規則，收集判定。規則透過 <see cref="Context"/> 回報。</summary>
 public static class Auditor
 {
+    public static RecordingResult Run(ScreenRecording recording, ScreenFingerprint expected, ScenarioExpectations expectations,
+        AuditOptions? options = null)
+    {
+        if (expectations.Scenario != recording.Combination.Scenario)
+            throw new InvalidDataException("the expectations scenario does not match combination.scenario");
+
+        var ctx = new RecordingContext(recording, options ?? new AuditOptions());
+        if (!recording.Fingerprint.Matches(expected))
+        {
+            ctx.Missing("recording", "The scenario or capture fingerprint could not be verified.", new(null, null, null, null));
+            return ctx.Finish();
+        }
+
+        var steps = ctx.Steps;
+        var last = ctx.At(null, steps.Count - 1);
+        var required = expectations.RequiredControls;
+        var requiredIds = required.ToHashSet(StringComparer.Ordinal);
+        var hasRequired = required.Length > 0 && requiredIds.Count == required.Length;
+
+        if (recording.Controls.Length == 0)
+            ctx.Missing(Checks.RecordedNames, "The platform accessibility tree was not captured.", last);
+        foreach (var control in recording.Controls)
+        {
+            if (control.Accessibility.State != "observed")
+                ctx.Missing(Checks.RecordedNames, "The platform did not supply the accessible name.", last with { ExpectedNode = control.Id });
+            else if (requiredIds.Contains(control.Id) || RecordedNameRule.IsInteractive(control.Accessibility.Role))
+                RecordedNameRule.Check(ctx, control, last);
+
+            if (control.Focus.State != "observed")
+                ctx.Missing("focus-measurement", "The focus image has no visible positive control or settled capture.", last with { ExpectedNode = control.Id });
+        }
+
+        if (!hasRequired)
+            ctx.Missing(Checks.TaskReachability, "The required node list is empty or invalid.", last);
+
+        if (recording.Operation is { State: "complete", Wait.Completed: true }
+            && steps.Count > 0 && steps.All(StepObserved))
+        {
+            if (hasRequired) TaskReachabilityRule.Check(ctx, required, steps);
+            DialogFocusRule.Check(ctx, steps);
+        }
+        else
+        {
+            foreach (var expectedNode in hasRequired ? required : new string?[] { null })
+                ctx.Missing("operation", "The keyboard sequence or its wait condition was incomplete.", last with { ExpectedNode = expectedNode });
+        }
+
+        return ctx.Finish();
+
+        static bool StepObserved(RecordedStep step) => step.State == "observed" && step.Succeeded.HasValue
+            && step.FocusBefore.ObservedId is not null && step.FocusAfter.ObservedId is not null
+            && (step.Wait is null || step.Wait.Completed)
+            && (step.Action == "navigate" || step.Target is not null);
+    }
+
     public static AuditResult Run(Project project, AuditOptions? options = null)
     {
         var ctx = new Context(project, options ?? new AuditOptions());
@@ -56,7 +112,7 @@ public sealed class Context(Project project, AuditOptions options)
 
     private readonly List<Finding> _findings = [];
     private readonly List<Judgement> _judgements = [];
-    private readonly Dictionary<string, CheckStats> _stats = Kinds.Checks.ToDictionary(c => c.Id, c => new CheckStats(c.Id) { Off = Kinds.CountedIn(c.Id).All(k => options.SeverityOf(k) == Severity.Off) }, StringComparer.Ordinal);
+    private readonly Dictionary<string, CheckStats> _stats = Kinds.StaticChecks.ToDictionary(c => c.Id, c => new CheckStats(c.Id) { Off = Kinds.CountedIn(c.Id).All(k => options.SeverityOf(k) == Severity.Off) }, StringComparer.Ordinal);
     private readonly Dictionary<string, int> _unknown = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _invalidIgnores = new(StringComparer.Ordinal);
 
@@ -190,7 +246,7 @@ public sealed class Context(Project project, AuditOptions options)
         return new AuditResult
         {
             Findings = sorted,
-            Checks = [.. Kinds.Checks.Select(c => _stats[c.Id])],
+            Checks = [.. Kinds.StaticChecks.Select(c => _stats[c.Id])],
             Files = Project.FilesScanned,
             Scope = Options.Scope,
             ParseErrors = Project.ParseErrors,

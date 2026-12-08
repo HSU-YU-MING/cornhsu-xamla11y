@@ -1,0 +1,267 @@
+using System.Text.Json.Nodes;
+using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Recording;
+using XamlA11y.Core.Report;
+using XamlA11y.Core.Rules;
+
+namespace XamlA11y.Tests;
+
+public sealed class RecordingTests
+{
+    [Theory]
+    [InlineData("normal", null, 0)]
+    [InlineData("missing-name", "recorded-missing-name", 0)]
+    [InlineData("unreachable", "task-node-unreachable", 0)]
+    [InlineData("capture-disabled", null, 2)]
+    [InlineData("wrong-return", "dialog-focus-not-restored", 0)]
+    public void A_recorded_dialog_keeps_findings_and_capture_failures_distinct(string sample, string? slug, int missing)
+    {
+        var r = Auditor.Run(Read(sample), Expected(), Expectations());
+        Assert.Equal(missing, r.CaptureFailed);
+        Assert.Equal(slug is null ? [] : new[] { slug }, r.Findings.Select(f => f.Kind.Slug));
+        Assert.Equal(missing > 0, Trust.Why(r, Lang.En) is not null);
+        Assert.All(r.Decisions.Where(d => d.Verdict != Verdict.Pass), d => Assert.True(Zh.TryMessage(d.Message, out _)));
+        Assert.All(r.Findings, f => Assert.Equal(Severity.Warn, f.Severity));
+        if (missing > 0)
+        {
+            Assert.Equal(0, r.ResolutionDenominator);
+            Assert.All(r.Decisions, d => Assert.Equal(Verdict.CaptureFailed, d.Verdict));
+        }
+    }
+
+    [Fact]
+    public void Failed_activation_of_a_focused_button_does_not_fail_reachability()
+    {
+        var r = Auditor.Run(Read("activation-failed"), Expected(), Expectations());
+        Assert.Empty(r.Findings);
+        var d = Assert.Single(r.Decisions, d => d.Stage == "activation");
+        Assert.Equal(new OperationEvidence("primary", "press-enter", "tab-to-apply", "primary"), d.Evidence);
+        Assert.Contains(r.Decisions, d => d.Check == Checks.TaskReachability && d.Verdict == Verdict.Pass);
+        Assert.True(Zh.TryMessage(d.Message, out _));
+    }
+
+    [Fact]
+    public void An_unobserved_name_does_not_become_an_empty_name()
+    {
+        var r = Read("missing-name");
+        var controls = r.Controls.Select(c => c.Id == "primary" ? c with { Accessibility = new("notObserved", null, null) } : c).ToArray();
+        var result = Auditor.Run(r with { Controls = controls }, Expected(), Expectations());
+        Assert.Empty(result.Findings);
+        Assert.Contains(result.Decisions, d => d.Verdict == Verdict.CaptureFailed && d.Evidence.ExpectedNode == "primary");
+    }
+
+    [Fact]
+    public void A_timed_out_operation_cannot_establish_unreachability()
+    {
+        var r = Read("unreachable");
+        var operation = r.Operation!;
+        var result = Auditor.Run(r with { Operation = operation with { Wait = operation.Wait with { Satisfied = false } } },
+            Expected(), Expectations());
+        Assert.Empty(result.Findings);
+        Assert.Contains(result.Decisions, d => d.Verdict == Verdict.CaptureFailed && d.Evidence.ExpectedNode == "primary");
+    }
+
+    [Fact]
+    public void Missing_focus_after_closing_cannot_establish_a_wrong_return()
+    {
+        var r = Read("wrong-return");
+        var operation = r.Operation!;
+        var steps = operation.Steps.Select(s => s.Action == "close-dialog" ? s with { FocusAfter = new("readFailed") } : s).ToArray();
+        var result = Auditor.Run(r with { Operation = operation with { Steps = steps } }, Expected(), Expectations());
+        Assert.Empty(result.Findings);
+        Assert.NotNull(Trust.Why(result, Lang.En));
+    }
+
+    [Fact]
+    public void Empty_requirements_and_a_measurement_without_positive_control_are_untrustworthy()
+    {
+        var r = Read("normal");
+        var controls = r.Controls.Select(c => c.Id == "primary" ? c with { Focus = new("readFailed") } : c).ToArray();
+        var result = Auditor.Run(r with { Controls = controls }, Expected(), Expectations() with { RequiredControls = [] });
+        Assert.Equal(2, result.CaptureFailed);
+        Assert.NotNull(Trust.Why(result, Lang.En));
+    }
+
+    [Fact]
+    public void A_fingerprint_mismatch_invalidates_even_an_otherwise_complete_capture()
+    {
+        var expected = Expected();
+        var versions = expected.Tools with { XamlFit = new("different", false) };
+        var dirty = expected.Tools with { XamlA11y = expected.Tools.XamlA11y with { Dirty = true } };
+        var differentInput = expected.Inputs[0] with { Sha256 = new string('0', 16) };
+        var r = Read("missing-name");
+        foreach (var mismatch in new[] { expected with { Inputs = [differentInput] }, expected with { Tools = versions }, expected with { Tools = dirty },
+            expected with { AppCommit = new string('0', 40) }, expected with { ExporterVersion = "2" } })
+        {
+            var result = Auditor.Run(r, mismatch, Expectations());
+            Assert.Empty(result.Findings);
+            Assert.Equal(0, result.Judged);
+            Assert.NotNull(Trust.Why(result, Lang.En));
+        }
+    }
+
+    [Theory]
+    [InlineData("operation-complete", 0, 3, 0)]
+    [InlineData("operation-interrupted", 3, 1, 1)]
+    public void The_shared_XamlAudit_samples_have_the_expected_verdicts(string sample, int exit, int judged, int missing)
+    {
+        var screen = Shared(sample);
+        using var input = File.OpenRead(screen);
+        using var fingerprint = File.OpenRead(Shared("expected-fingerprint"));
+        using var expectations = File.OpenRead(Shared("expectations"));
+        var result = Auditor.Run(ScreenRecording.Read(input), ScreenRecording.ReadFingerprint(fingerprint),
+            ScenarioExpectations.Read(expectations));
+        Assert.Empty(result.Findings);
+        Assert.Equal(judged, result.ResolutionDenominator);
+        Assert.Equal(missing, result.CaptureFailed);
+        if (missing == 0)
+        {
+            Assert.Equal(new[] { Checks.RecordedNames, Checks.TaskReachability, Checks.DialogFocus },
+                result.Decisions.Select(d => d.Check));
+        }
+        else
+        {
+            var failure = Assert.Single(result.Decisions, d => d.Verdict == Verdict.CaptureFailed);
+            Assert.Equal(new OperationEvidence("save", "select-save", "open", null), failure.Evidence);
+        }
+        using var folder = new Folder();
+        Assert.Equal(exit, folder.Run("recording", screen, Shared("expected-fingerprint"), Shared("expectations")).Exit);
+    }
+
+    [Theory]
+    [InlineData("policy", false)]
+    [InlineData("requiredControls", false)]
+    [InlineData("requiredNodes", false)]
+    [InlineData("requiredRules", false)]
+    [InlineData("policy", true)]
+    [InlineData("requiredControls", true)]
+    [InlineData("requiredNodes", true)]
+    [InlineData("requiredRules", true)]
+    public void A_screen_exporter_cannot_supply_scenario_policy(string field, bool insideOperation)
+    {
+        using var folder = new Folder();
+        var screen = ReadJson(Shared("operation-complete"));
+        var container = insideOperation ? screen["operation"]!.AsObject() : screen;
+        container[field] = null;
+        Assert.Equal(2, RunShared(folder, screen));
+    }
+
+    [Theory]
+    [InlineData("readFailed")]
+    [InlineData("notObserved")]
+    public void Unavailable_name_and_visual_observations_are_named_capture_failures(string state)
+    {
+        var screen = ReadJson(Shared("operation-complete"));
+        var save = screen["controls"]![0]!;
+        save["accessibility"] = new JsonObject { ["state"] = state };
+        save["focus"] = new JsonObject { ["state"] = state };
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(screen.ToJsonString()));
+        using var fingerprint = File.OpenRead(Shared("expected-fingerprint"));
+        using var expectations = File.OpenRead(Shared("expectations"));
+        var result = Auditor.Run(ScreenRecording.Read(stream), ScreenRecording.ReadFingerprint(fingerprint),
+            ScenarioExpectations.Read(expectations));
+        Assert.Empty(result.Findings);
+        Assert.Equal(2, result.ResolutionDenominator);
+        Assert.Equal(2, result.CaptureFailed);
+        Assert.All(result.Decisions.Where(d => d.Verdict == Verdict.CaptureFailed),
+            d => Assert.Equal("save", d.Evidence.ExpectedNode));
+        Assert.NotNull(Trust.Why(result, Lang.En));
+    }
+
+    [Fact]
+    public void Impossible_observation_payloads_and_unproven_positive_controls_are_input_errors()
+    {
+        using var folder = new Folder();
+        var screen = ReadJson(Shared("operation-interrupted"));
+        var failedStep = screen["operation"]!["steps"]![1]!;
+        failedStep["succeeded"] = false;
+        Assert.Equal(2, RunShared(folder, screen));
+        failedStep.AsObject().Remove("succeeded");
+        failedStep["focusAfter"]!["focusedControl"] = "save";
+        Assert.Equal(2, RunShared(folder, screen));
+        failedStep["focusAfter"]!.AsObject().Remove("focusedControl");
+        screen["operation"]!["wait"]!["satisfied"] = false;
+        Assert.Equal(2, RunShared(folder, screen));
+
+        screen = ReadJson(Shared("operation-complete"));
+        var save = screen["controls"]![0]!;
+        save["focus"]!["positiveControl"]!["capture"]!["indicatorVisible"] = false;
+        Assert.Equal(2, RunShared(folder, screen));
+        save["focus"]!["positiveControl"]!["capture"]!["indicatorVisible"] = true;
+        save["accessibility"]!["state"] = "readFailed";
+        Assert.Equal(2, RunShared(folder, screen));
+    }
+
+    [Fact]
+    public void Snapshots_without_an_operation_are_untrusted_and_the_old_contract_is_rejected()
+    {
+        using var folder = new Folder();
+        var screen = ReadJson(Shared("operation-complete"));
+        screen.Remove("operation");
+        Assert.Equal(3, RunShared(folder, screen));
+        screen.Remove("screenFormatVersion");
+        screen["schemaVersion"] = 1;
+        Assert.Equal(2, RunShared(folder, screen));
+    }
+
+    [Fact]
+    public void Scenario_mismatch_is_an_input_error_and_the_policy_file_is_protected()
+    {
+        using var folder = new Folder();
+        var screen = Shared("operation-complete");
+        var fingerprint = Shared("expected-fingerprint");
+        folder.Add("scenario.json", """{"scenario":"other","requiredControls":["save"]}""");
+        var expectations = folder.At("scenario.json");
+        Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations).Exit);
+        folder.Add("scenario.json", """{"scenario":"preferences","requiredControls":["save"]}""");
+        var before = File.ReadAllBytes(expectations);
+        Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations, "--json", expectations).Exit);
+        Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations, "--baseline", expectations, "--prune-baseline").Exit);
+        Assert.Equal(before, File.ReadAllBytes(expectations));
+    }
+
+    [Fact]
+    public void Fingerprints_compare_the_set_of_input_paths_and_ignore_unknown_fields()
+    {
+        using var folder = new Folder();
+        var screen = ReadJson(Shared("operation-complete"));
+        var fingerprint = screen["fingerprint"]!;
+        var inputs = fingerprint["inputs"]!.AsArray();
+        var first = inputs[0];
+        inputs.RemoveAt(0);
+        inputs.Add(first);
+        fingerprint["tools"]!["futureToolMetadata"] = true;
+        Assert.Equal(0, RunShared(folder, screen));
+        inputs[0]!["path"] = "Other.xaml";
+        Assert.Equal(3, RunShared(folder, screen));
+    }
+
+    private static string Shared(string name) =>
+        Path.Combine(ActionContractTests.RepoRoot(), "samples", "shared-recordings", name + ".json");
+
+    private static JsonObject ReadJson(string path) => JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+
+    private static int RunShared(Folder folder, JsonObject screen)
+    {
+        folder.Add("screen.json", screen.ToJsonString());
+        return folder.Run("recording", folder.At("screen.json"), Shared("expected-fingerprint"), Shared("expectations")).Exit;
+    }
+
+    private static ScreenRecording Read(string name)
+    {
+        using var input = File.OpenRead(Kit.RecordingSample(name));
+        return ScreenRecording.Read(input);
+    }
+
+    private static ScenarioExpectations Expectations()
+    {
+        using var input = File.OpenRead(Kit.RecordingSample("expectations"));
+        return ScenarioExpectations.Read(input);
+    }
+
+    private static ScreenFingerprint Expected()
+    {
+        using var input = File.OpenRead(Kit.RecordingSample("expected-fingerprint"));
+        return ScreenRecording.ReadFingerprint(input);
+    }
+}

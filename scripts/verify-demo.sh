@@ -30,3 +30,53 @@ check("unknown control", r.summary.unknownControls.map(u => u.element).join(), "
 check("kinds in the report", Object.keys(r.summary.counts).length, Object.keys(want).length);
 process.exit(bad);
 ' "$REPORT"
+CODE=$?
+[ "$CODE" -eq 0 ] || exit "$CODE"
+
+node --input-type=module - <<'JS'
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const samples = "samples/demo/recordings";
+const tmp = mkdtempSync(join(tmpdir(), "xamla11y-recording-"));
+const cases = {
+  normal: [0, {}, 0, 0],
+  "missing-name": [0, { "recorded-missing-name": 1 }, 0, 0],
+  unreachable: [0, { "task-node-unreachable": 1 }, 0, 0],
+  "capture-disabled": [3, {}, 2, 0],
+  "wrong-return": [0, { "dialog-focus-not-restored": 1 }, 0, 0],
+  "activation-failed": [0, {}, 0, 1]
+};
+try {
+  for (const [name, [exit, counts, missing, activation]] of Object.entries(cases)) {
+    const report = join(tmp, name + ".json");
+    const run = spawnSync("dotnet", ["run", "--project", "src/XamlA11y.Cli", "-c", "Release", "--no-build", "--",
+      "recording", samples + "/" + name + ".json", samples + "/expected-fingerprint.json", samples + "/expectations.json", "--json", report], { encoding: "utf8" });
+    assert.equal(run.status, exit, name + ": " + (run.error ?? run.stderr));
+    const r = JSON.parse(readFileSync(report, "utf8"));
+    assert.deepEqual(Object.fromEntries(Object.entries(r.summary.counts).filter(([, n]) => n > 0)), counts, name);
+    assert.equal(r.summary.captureFailed, missing, name);
+    assert.equal(r.decisions.filter(d => d.stage === "activation").length, activation, name);
+    if (missing) assert.equal(r.summary.resolutionDenominator, 0);
+    console.log("ok: recording " + name);
+  }
+  const shared = "samples/shared-recordings";
+  for (const [name, exit, judged, missing] of [["operation-complete", 0, 3, 0], ["operation-interrupted", 3, 1, 1]]) {
+    const report = join(tmp, name + ".json");
+    const run = spawnSync("dotnet", ["run", "--project", "src/XamlA11y.Cli", "-c", "Release", "--no-build", "--",
+      "recording", shared + "/" + name + ".json", shared + "/expected-fingerprint.json",
+      shared + "/expectations.json", "--json", report], { encoding: "utf8" });
+    assert.equal(run.status, exit, name + ": " + (run.error ?? run.stderr));
+    const { summary } = JSON.parse(readFileSync(report, "utf8"));
+    assert.equal(summary.resolutionDenominator, judged, name);
+    assert.equal(summary.captureFailed, missing, name);
+    assert(Object.values(summary.counts).every(count => count === 0), name);
+    console.log("ok: shared recording " + name);
+  }
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
+JS

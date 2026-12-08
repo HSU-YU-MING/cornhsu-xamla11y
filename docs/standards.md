@@ -2,10 +2,9 @@
 
 [中文](標準對照.md)
 
-**WCAG 2.2, levels A and AA.** XamlA11y looks for violations of eight of its 55 success criteria in WPF XAML, all about
+**WCAG 2.2, levels A and AA.** XamlA11y looks for violations of nine of its 55 success criteria across WPF XAML and recordings, all about
 names, the keyboard, visible focus and target size. It is a tool that finds problems. A run without findings is not a
-statement of conformance with WCAG, EN 301 549, Section 508 or any law: the other 47 criteria are not checked, and the
-eight are checked only as far as XAML decides them.
+statement of conformance with WCAG, EN 301 549, Section 508 or any law: the other 46 criteria are not checked. The static entry covers eight criteria, and the recording entry checks focus return for the dialogs in the trace.
 
 WCAG is written for the web. For desktop software, [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) (a W3C note, guidance
 rather than requirements) says how to read it. It applies 2.1.1, 2.4.7, 2.5.3 as written and 2.5.8 and 4.1.2 with
@@ -34,10 +33,13 @@ reason XAML does not show.
 | `item-type-name` | 4.1.2 (A) | warn | The name can be determined, but it is the class name: it does not identify the item. | The class gets a `ToString()` from somewhere this tool cannot see (a base class of a library). |
 | `silent-tab-stop` | 4.1.2 (A) | warn | Something that takes focus has neither a name nor a role that can be determined. | Focus is passed on in code, or the element is never shown in a place Tab reaches. |
 | `name-differs` | 2.5.3 (A) | warn | The name contains the text that is presented visually. Compared only where both are literal; case, punctuation and symbols are left aside, as the understanding document says. | The text is not a label: an instruction, an example, a value. |
+| `recorded-missing-name` | 4.1.2 (A) | warn | Recording entry. A successful accessibility tree read returned an empty name for this interactive node. | Tree read failed or name was not supplied. |
 | `symbol-name` | 1.1.1 (A) | info | `×` or an emoji may or may not describe the purpose. | When the symbol's own name is what the control does. |
 | `same-name` | 2.4.6 (AA) | info | Labels describe the purpose. WCAG does not ask for unique labels; Axe-Windows reports focusable siblings with the same name, under 4.1.2. | The context tells them apart: a group that is announced, a label. |
 | `mouse-only` | 2.1.1 (A) | fail | All functionality is operable through a keyboard interface. | The same action is available elsewhere, or the input depends on the path of the pointer. |
 | `not-in-tab-order` | 2.1.1 (A) | warn | Taken out of the tab order, a control is only reachable some other way. | There is another way: a shortcut, a menu, arrow keys. |
+| `task-node-unreachable` | 2.1.1 (A) | warn | Recording entry. The complete keyboard sequence never focused a node required by the task. | The sequence or its wait did not complete. |
+| `dialog-focus-not-restored` | 2.4.3 (A) | warn | Recording entry. Focus was observed before and after closing, and it did not return to the control that opened the dialog. | The opener or focus observations are missing. |
 | `focus-not-visible` | 2.4.7 (AA) | fail | The keyboard focus indicator is visible in some mode of operation. | Focus is drawn by code or by a theme that was not measured (*unknown*, or `themeShowsFocus`). |
 | `small-target` | 2.5.8 (AA) | warn | Smaller than 24 × 24 and without the spacing exception. | The equivalent, inline, user agent or essential exceptions. |
 
@@ -76,12 +78,15 @@ WCAG version), Markdown only those of the chosen one:
 | 1.1.1 | 11.1.1.1.1 | 11.1.1.1 | E207.2 |
 | 1.3.1 | 11.1.3.1.1 | 11.1.3.1 | E207.2 |
 | 2.1.1 | 11.2.1.1.1 | 11.2.1.1 | E207.2 |
+| 2.4.3 | 11.2.4.3 | 11.2.4.3 | E207.2 |
 | 2.4.6 | 11.2.4.6 | 11.2.4.6 | E207.2 |
 | 2.4.7 | 11.2.4.7 | 11.2.4.7 | E207.2 |
 | 2.5.3 | 11.2.5.3.1 | 11.2.5.3 | – |
 | 2.5.8 | – | 11.2.5.8 | – |
 | 4.1.2 | 11.4.1.2.1 | 11.4.1.2 | E207.2 |
 | the name is empty | 11.5.2.5 | 11.5.2.5 | 502.3.1 |
+
+Both ETSI editions use clause 11.2.4.3 for software focus order. [V3.2.1](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/03.02.01_60/en_301549v030201p.pdf#page=73), [V4.1.1](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf#page=119).
 
 `E207.2` is the whole of WCAG 2.0 A and AA; Section 508 does not number the criteria of software separately. The last row is *Object
 information*: names have to be programmatically determinable. It goes with `missing-name`, `text-not-in-name`, `input-no-name`, `list-no-name` and

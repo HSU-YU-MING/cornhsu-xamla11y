@@ -1,0 +1,54 @@
+{
+  "screenFormatVersion": 1,
+  "runId": "recording-demo",
+  "combination": {
+    "platform": "windows",
+    "language": "en-US",
+    "theme": "light",
+    "size": {
+      "width": 960,
+      "height": 640
+    },
+    "scenario": "settings-dialog",
+    "controlState": "keyboard-focused",
+    "scale": 1.25,
+    "translationMode": "real"
+  },
+  "fingerprint": {
+    "appCommit": "0123456789abcdef0123456789abcdef01234567",
+    "exporterVersion": "recording-demo-fixture.1",
+    "inputs": [
+      {
+        "path": "Views/Settings.xaml",
+        "sha256": "0123456789abcdef"
+      }
+    ],
+    "tools": {
+      "XamlContrast": {
+        "version": "1.11.1",
+        "dirty": false
+      },
+      "XamlKeys": {
+        "version": "0.4.1",
+        "dirty": false
+      },
+      "XamlFit": {
+        "version": "0.13.1",
+        "dirty": false
+      },
+      "XamlA11y": {
+        "version": "0.0.0-dev",
+        "dirty": false
+      }
+    }
+  },
+  "controls": [],
+  "operation": {
+    "state": "incomplete",
+    "steps": [],
+    "wait": {
+      "state": "notObserved",
+      "condition": "dialog closed and UI idle"
+    }
+  }
+}

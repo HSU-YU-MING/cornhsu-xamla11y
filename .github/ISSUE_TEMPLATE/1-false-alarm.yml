@@ -28,12 +28,15 @@ body:
         - focus-not-visible
         - mouse-only
         - not-in-tab-order
+        - task-node-unreachable
+        - dialog-focus-not-restored
         - small-target
         - list-no-name
         - widget-no-name
         - item-type-name
         - silent-tab-stop
         - name-differs
+        - recorded-missing-name
         - same-name
         - "exit 3 / blocked — it should have been able to read this"
         - Something else

@@ -1,0 +1,223 @@
+{
+  "screenFormatVersion": 1,
+  "runId": "recording-demo",
+  "combination": {
+    "platform": "windows",
+    "language": "en-US",
+    "theme": "light",
+    "size": {
+      "width": 960,
+      "height": 640
+    },
+    "scenario": "settings-dialog",
+    "controlState": "keyboard-focused",
+    "scale": 1.25,
+    "translationMode": "real"
+  },
+  "fingerprint": {
+    "appCommit": "0123456789abcdef0123456789abcdef01234567",
+    "exporterVersion": "recording-demo-fixture.1",
+    "inputs": [
+      {
+        "path": "Views/Settings.xaml",
+        "sha256": "0123456789abcdef"
+      }
+    ],
+    "tools": {
+      "XamlContrast": {
+        "version": "1.11.1",
+        "dirty": false
+      },
+      "XamlKeys": {
+        "version": "0.4.1",
+        "dirty": false
+      },
+      "XamlFit": {
+        "version": "0.13.1",
+        "dirty": false
+      },
+      "XamlA11y": {
+        "version": "0.0.0-dev",
+        "dirty": false
+      }
+    }
+  },
+  "controls": [
+    {
+      "id": "open",
+      "accessibility": {
+        "state": "observed",
+        "name": "Open settings",
+        "role": "button"
+      },
+      "resourceLookups": [],
+      "focus": {
+        "state": "observed",
+        "capture": {
+          "focusedControl": "open",
+          "screenshot": "captures/open.png",
+          "indicatorVisible": true
+        },
+        "positiveControl": {
+          "expectedVisible": true,
+          "capture": {
+            "focusedControl": "reference-button",
+            "screenshot": "captures/reference-button.png",
+            "indicatorVisible": true
+          }
+        },
+        "wait": {
+          "condition": "Theme animation settled",
+          "elapsedMs": 250
+        }
+      }
+    },
+    {
+      "id": "cancel",
+      "accessibility": {
+        "state": "observed",
+        "name": "Close",
+        "role": "button"
+      },
+      "resourceLookups": [],
+      "focus": {
+        "state": "observed",
+        "capture": {
+          "focusedControl": "cancel",
+          "screenshot": "captures/cancel.png",
+          "indicatorVisible": true
+        },
+        "positiveControl": {
+          "expectedVisible": true,
+          "capture": {
+            "focusedControl": "reference-button",
+            "screenshot": "captures/reference-button.png",
+            "indicatorVisible": true
+          }
+        },
+        "wait": {
+          "condition": "Theme animation settled",
+          "elapsedMs": 250
+        }
+      }
+    },
+    {
+      "id": "primary",
+      "accessibility": {
+        "state": "observed",
+        "name": "Apply",
+        "role": "button"
+      },
+      "resourceLookups": [],
+      "focus": {
+        "state": "observed",
+        "capture": {
+          "focusedControl": "primary",
+          "screenshot": "captures/primary.png",
+          "indicatorVisible": true
+        },
+        "positiveControl": {
+          "expectedVisible": true,
+          "capture": {
+            "focusedControl": "reference-button",
+            "screenshot": "captures/reference-button.png",
+            "indicatorVisible": true
+          }
+        },
+        "wait": {
+          "condition": "Theme animation settled",
+          "elapsedMs": 250
+        }
+      }
+    },
+    {
+      "id": "other",
+      "accessibility": {
+        "state": "observed",
+        "name": "Other",
+        "role": "button"
+      },
+      "resourceLookups": [],
+      "focus": {
+        "state": "observed",
+        "capture": {
+          "focusedControl": "other",
+          "screenshot": "captures/other.png",
+          "indicatorVisible": true
+        },
+        "positiveControl": {
+          "expectedVisible": true,
+          "capture": {
+            "focusedControl": "reference-button",
+            "screenshot": "captures/reference-button.png",
+            "indicatorVisible": true
+          }
+        },
+        "wait": {
+          "condition": "Theme animation settled",
+          "elapsedMs": 250
+        }
+      }
+    }
+  ],
+  "operation": {
+    "state": "complete",
+    "steps": [
+      {
+        "id": "open-settings",
+        "key": "Enter",
+        "action": "open-dialog",
+        "succeeded": true,
+        "state": "observed",
+        "focusBefore": {
+          "state": "observed",
+          "focusedControl": "open"
+        },
+        "focusAfter": {
+          "state": "observed",
+          "focusedControl": "cancel"
+        },
+        "target": "open",
+        "dialog": "settings"
+      },
+      {
+        "id": "tab-to-apply",
+        "key": "Tab",
+        "action": "navigate",
+        "succeeded": true,
+        "state": "observed",
+        "focusBefore": {
+          "state": "observed",
+          "focusedControl": "cancel"
+        },
+        "focusAfter": {
+          "state": "observed",
+          "focusedControl": "cancel"
+        }
+      },
+      {
+        "id": "close-settings",
+        "key": "Enter",
+        "action": "close-dialog",
+        "succeeded": true,
+        "state": "observed",
+        "focusBefore": {
+          "state": "observed",
+          "focusedControl": "cancel"
+        },
+        "focusAfter": {
+          "state": "observed",
+          "focusedControl": "open"
+        },
+        "target": "cancel",
+        "dialog": "settings"
+      }
+    ],
+    "wait": {
+      "state": "observed",
+      "condition": "dialog closed and UI idle",
+      "elapsedMs": 250,
+      "satisfied": true
+    }
+  }
+}

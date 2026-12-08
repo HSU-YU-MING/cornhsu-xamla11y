@@ -184,6 +184,14 @@ The name has to contain the text people see. Start with it and add the rest, or 
 
 Upper and lower case, punctuation and the access key do not matter. Single letters and symbols (`B`, `×`) are not compared.
 
+## recorded-missing-name
+
+A successful accessibility tree read returned an empty name for this interactive node. Label the control in the application and record the task again.
+
+To reproduce, use [`missing-name.json`](../samples/demo/recordings/missing-name.json) for the failing case and [`normal.json`](../samples/demo/recordings/normal.json) for the corrected dialog.
+
+See [`recording`](recordings.md) for the command.
+
 ## symbol-name
 
 ```xml
@@ -233,6 +241,22 @@ Keep the look by keeping the element with the style inside the Button; keep the 
 
 Remove `IsTabStop="False"` / `Focusable="False"`, or give the same action a keyboard shortcut (`KeyBinding`) or another control that
 Tab reaches.
+
+## task-node-unreachable
+
+The complete keyboard sequence never focused a node required by the task. Provide a keyboard path to the required node, then record the full sequence again.
+
+To reproduce, use [`unreachable.json`](../samples/demo/recordings/unreachable.json) for the failing case and [`normal.json`](../samples/demo/recordings/normal.json) for the corrected dialog.
+
+See [`recording`](recordings.md) for the command.
+
+## dialog-focus-not-restored
+
+Focus was observed before and after closing, and it did not return to the control that opened the dialog. Restore focus to the opener after the dialog closes, then record both focus observations again.
+
+To reproduce, use [`wrong-return.json`](../samples/demo/recordings/wrong-return.json) for the failing case and [`normal.json`](../samples/demo/recordings/normal.json) for the corrected dialog.
+
+See [`recording`](recordings.md) for the command.
 
 ## focus-not-visible
 

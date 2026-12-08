@@ -64,6 +64,19 @@ public static partial class Zh
 
     private static readonly (Regex, Func<Match, Func<string, string>, string>)[] Messages =
     [
+        (R(@"The platform reported an empty accessible name\."), (_, _) => "平台回報的可存取名稱為空。"),
+        (R(@"The complete keyboard sequence did not reach the required node\."), (_, _) => "完整的按鍵序列沒有到達必要節點。"),
+        (R(@"Focus did not return to the dialog opener\."), (_, _) => "焦點沒有回到開啟對話框的控制項。"),
+        (R(@"The focused node did not activate\."), (_, _) => "取得焦點的節點未能啟動。"),
+        (R(@"The scenario or capture fingerprint could not be verified\."), (_, _) => "無法驗證情境或採集指紋。"),
+        (R(@"The platform did not supply the accessible name\."), (_, _) => "平台未提供可存取名稱。"),
+        (R(@"The platform accessibility tree was not captured\."), (_, _) => "未採集到平台無障礙樹。"),
+        (R(@"The required node list is empty or invalid\."), (_, _) => "必要節點清單為空或無效。"),
+        (R(@"The keyboard sequence or its wait condition was incomplete\."), (_, _) => "按鍵序列或等待條件未完成。"),
+        (R(@"The focus image has no visible positive control or settled capture\."), (_, _) => "焦點影像缺少可見的正向對照或等待穩定後的採集。"),
+        (R(@"The dialog opener was not established\."), (_, _) => "沒有確認開啟對話框的控制項。"),
+        (R(@"The dialog close has no paired opener or focus observations\."), (_, _) => "關閉對話框的紀錄缺少對應的開啟操作或焦點觀測。"),
+        (R(@"The opened dialog has no successful close\."), (_, _) => "開啟的對話框缺少成功關閉的紀錄。"),
         (R($"{E} shows bound text but has no accessible name: (?<why>.+)"), (m, why) => $"<{m.Groups["e"]}> 畫面上有綁定的文字，名稱卻是空的：{why(m.Groups["why"].Value)}"),
         (R($"{E} shows \"(?<t>.*)\" but has no accessible name: (?<why>.+)"), (m, why) => $"<{m.Groups["e"]}> 畫面上有「{m.Groups["t"]}」，名稱卻是空的：{why(m.Groups["why"].Value)}"),
         (R($"{E} shows bound text but has an unreadable accessible name: (?<why>.+)"), (m, why) => $"<{m.Groups["e"]}> 畫面上有綁定的文字，名稱卻念不出意思：{why(m.Groups["why"].Value)}"),

@@ -7,6 +7,25 @@ namespace XamlA11y.Tests;
 /// <summary>data/findings.json 與文件：每一列都填滿、每一種都抓得到、每一種都有修法範例而且範例真的能用。</summary>
 public sealed class FindingsTableTests
 {
+    [Theory]
+    [InlineData("docs/fixes.md", "recorded-missing-name", "missing-name")]
+    [InlineData("docs/fixes.md", "task-node-unreachable", "unreachable")]
+    [InlineData("docs/fixes.md", "dialog-focus-not-restored", "wrong-return")]
+    [InlineData("docs/修法.md", "recorded-missing-name", "missing-name")]
+    [InlineData("docs/修法.md", "task-node-unreachable", "unreachable")]
+    [InlineData("docs/修法.md", "dialog-focus-not-restored", "wrong-return")]
+    public void Recorded_fix_examples_show_the_problem_and_the_fix(string doc, string slug, string sample)
+    {
+        var text = File.ReadAllText(Path.Combine(ActionContractTests.RepoRoot(), doc));
+        var section = Assert.Single(Regex.Matches(text, $@"(?ms)^## {slug}\r?$.*?(?=^## |\z)").Cast<Match>()).Value;
+        Assert.Contains($"/recordings/{sample}.json)", section, StringComparison.Ordinal);
+        Assert.Contains("/recordings/normal.json)", section, StringComparison.Ordinal);
+        var expected = Kit.RecordingSample("expected-fingerprint");
+        using var p = new Folder();
+        Assert.Equal(1, p.Run("recording", Kit.RecordingSample(sample), expected, Kit.RecordingSample("expectations"), "--fail-on", "warn").Exit);
+        Assert.Equal(0, p.Run("recording", Kit.RecordingSample("normal"), expected, Kit.RecordingSample("expectations"), "--fail-on", "warn").Exit);
+    }
+
     /// <summary>文件上「原本」的寫法真的會被報，「改成」的真的不會。</summary>
     [Theory]
     [InlineData("docs/fixes.md", "missing-name")]
@@ -87,7 +106,7 @@ public sealed class FindingsTableTests
         Assert.Equal([Checks.ControlNames, Checks.InputNames, Checks.Focus, Checks.Mouse], Kinds.Checks.Where(c => c.Gate).Select(c => c.Id).OrderBy(c => c == Checks.Mouse).ThenBy(c => c == Checks.Focus));
         Assert.Equal(["missing-name", "text-not-in-name", "meaningless-name", "input-no-name", "mouse-only", "focus-not-visible"], Kinds.All.Where(k => k.Default == Severity.Fail).Select(k => k.Slug));
         Assert.Equal(["symbol-name", "same-name"], Kinds.All.Where(k => k.Default == Severity.Info).Select(k => k.Slug));
-        Assert.Equal(["missing-name", "text-not-in-name", "input-no-name", "list-no-name", "widget-no-name"], Kinds.All.Where(k => k.NameIsEmpty).Select(k => k.Slug));
+        Assert.Equal(["missing-name", "text-not-in-name", "input-no-name", "list-no-name", "widget-no-name", "recorded-missing-name"], Kinds.All.Where(k => k.NameIsEmpty).Select(k => k.Slug));
     }
 
     /// <summary>文件裡手寫的數字：幾種、幾條準則。</summary>

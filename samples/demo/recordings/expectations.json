@@ -1,0 +1,6 @@
+{
+  "scenario": "settings-dialog",
+  "requiredControls": [
+    "primary"
+  ]
+}
