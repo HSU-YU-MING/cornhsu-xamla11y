@@ -50,7 +50,6 @@
         "name": "Open settings",
         "role": "button"
       },
-      "resourceLookups": [],
       "focus": {
         "state": "observed",
         "capture": {
@@ -79,7 +78,6 @@
         "name": "Close",
         "role": "button"
       },
-      "resourceLookups": [],
       "focus": {
         "state": "observed",
         "capture": {
@@ -108,7 +106,6 @@
         "name": "",
         "role": "button"
       },
-      "resourceLookups": [],
       "focus": {
         "state": "observed",
         "capture": {
@@ -137,7 +134,6 @@
         "name": "Other",
         "role": "button"
       },
-      "resourceLookups": [],
       "focus": {
         "state": "observed",
         "capture": {
