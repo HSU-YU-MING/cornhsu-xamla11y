@@ -42,9 +42,10 @@ internal static partial class WindowCheck
     {
         public int Screens, Controls, Observed, Substituted, Tainted, NotInTree, Ambiguous, LineBreaks, NotLoadable, Invalid;
         public int Traces, Steps, Incomplete, Hoisted, WalkSame, WalkDiffer, WalkPartial, FocusOnly;
+        public int FocusObserved, FocusInvisible, FocusNotObserved, FocusRead, FocusBlind, FocusCaret;
     }
 
-    /// <summary>uiaoracle export-screen &lt;專案資料夾&gt; &lt;manifest.json&gt; &lt;輸出資料夾&gt;</summary>
+    /// <summary>uiaoracle export-screen &lt;專案資料夾&gt; &lt;manifest.json&gt; &lt;輸出資料夾&gt; [--focus]</summary>
     public static int ExportScreens(string[] args)
     {
         var root = args[0];
@@ -100,6 +101,11 @@ internal static partial class WindowCheck
             return 2;
         }
 
+        // 焦點框那一段是選用的：它會多開一輪渲染、而且每個控制項寫一張真 App 畫面的 PNG 進 CI 的 artifact，
+        // 所以要明講才做。（不搶焦點 —— 螢幕外、沒 Activate 的視窗也量得到，見 FocusCapture 的註解。）
+        var wantFocus = args.Length > 3 && args[3] == "--focus";
+        if (args.Length > 3 && !wantFocus) { Console.Error.WriteLine("the only extra option is --focus"); return 2; }
+
         var apps = project.Docs.Where(d => XamlFiles.IsApplication(d.Root, d.File)).ToList();
         var scenarios = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var t = new ExportTally();
@@ -107,7 +113,7 @@ internal static partial class WindowCheck
         {
             var cleaner = new Cleaner(project);
             cleaner.LoadApp(group.Key, verbose);
-            foreach (var doc in group) OneScreen(project, audit, cleaner, doc, fingerprint, args[2], scenarios, t, verbose);
+            foreach (var doc in group) OneScreen(project, audit, cleaner, doc, fingerprint, args[2], scenarios, t, verbose, wantFocus);
         }
 
         Console.WriteLine($"screens: {t.Screens} written, {t.NotLoadable} windows not loadable; controls {t.Controls}: "
@@ -119,6 +125,15 @@ internal static partial class WindowCheck
             + $"(the static walk says it is partial); {t.FocusOnly} focus stop(s) the static scan had not judged");
         if (t.Traces > 0 && t.Traces == t.Incomplete + t.Hoisted)
             Console.WriteLine("  not one focus cycle closed, so every screen is marked incomplete: the consumer will not trust them (exit 3 there)");
+        if (wantFocus)
+        {
+            Console.WriteLine($"focus: {t.FocusObserved} control(s) measured, {t.FocusInvisible} draw no focus indicator; "
+                + $"{t.FocusNotObserved} not measured (not rendered, not focusable, focus did not land); "
+                + $"{t.FocusCaret} not read (a text entry whose only indicator may be the caret, which the capture cannot see); "
+                + $"{t.FocusRead} not trusted on {t.FocusBlind} screen(s) where no control showed an indicator at all");
+            if (t.FocusBlind > 0)
+                Console.WriteLine("  a screen with no positive control cannot tell 「nothing was drawn」 from 「we could not see it」: its focus is readFailed");
+        }
         if (t.LineBreaks > 0) Console.WriteLine($"  {t.LineBreaks} accessible name(s) contain a line break, which the format cannot carry: reported as not observed");
         if (t.Invalid > 0) { Console.Error.WriteLine($"{t.Invalid} written screen(s) failed the shared schema — that is a bug in this exporter"); return 1; }
         if (t.Screens == 0) { Console.Error.WriteLine("no screen was written"); return 3; }
@@ -130,15 +145,17 @@ internal static partial class WindowCheck
     /// 固定案例：匯出端把每一種情況寫成什麼，寫在 facts/export-names.txt（名稱）與 facts/export-walk.txt（鍵盤軌跡）。
     /// 這兩條守的是「我們自己塞進去、自己擺出來的東西不能當成量到的」—— 清理或焦點那邊改壞了，這裡就紅。
     /// </summary>
-    public static int CheckExport() => InFixture("names", CheckNames) + InFixture("walk", CheckWalk);
+    public static int CheckExport() => InFixture("names", CheckNames)
+        + InFixture("walk", CheckWalk)
+        + InFixture("focus", CheckFocus, "--focus");
 
-    private static int InFixture(string fixture, Func<string, int> compare)
+    private static int InFixture(string fixture, Func<string, int> compare, params string[] extra)
     {
         var dir = Path.Combine(AppContext.BaseDirectory, "fixtures", fixture);
         var outDir = Path.Combine(Path.GetTempPath(), "uiaoracle-export-" + Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            var code = ExportScreens([dir, Path.Combine(dir, "manifest.json"), outDir]);
+            var code = ExportScreens([dir, Path.Combine(dir, "manifest.json"), outDir, .. extra]);
             if (code != 0) { Console.WriteLine($"fixtures/{fixture}: the exporter returned {code}"); return 1; }
             return compare(outDir);
         }
@@ -175,6 +192,48 @@ internal static partial class WindowCheck
             if (got != want) { Console.WriteLine($"  WRONG {parts[0]}: {got} — expected {want}"); wrong++; }
         }
         Console.WriteLine($"export-names: {expected.Count} controls, {wrong} WRONG");
+        return wrong;
+    }
+
+    /// <summary>
+    /// 焦點框（facts/export-focus.txt）：看不看得見，以及沒有正向對照的時候整個畫面都不可信。
+    /// 守的是坑 2：沙箱哪一天看不到焦點框，每個控制項都會變成「0 個像素」，而那是整批捏造的 finding。
+    /// </summary>
+    private static int CheckFocus(string outDir)
+    {
+        var wrong = 0;
+        var expected = Facts("export-focus.txt");
+        // 這一段直接讀寫出來的 JSON，不走 ScreenRecording：消費端的模型目前只收 focus 的 state，
+        // capture 與 positiveControl 它還沒有欄位可以放，從那裡讀就什麼都比不到。
+        var screens = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var parts in expected)
+        {
+            if (parts is not ["control", var scenario, var id, var state, var visible, var positive])
+            {
+                Console.WriteLine("  WRONG export-focus.txt: " + string.Join("|", parts));
+                wrong++;
+                continue;
+            }
+            if (!screens.TryGetValue(scenario, out var screen))
+            {
+                var file = Path.Combine(outDir, scenario + ".json");
+                if (!File.Exists(file)) { Console.WriteLine($"  WRONG {scenario}: not exported"); wrong++; continue; }
+                using var written = File.OpenRead(file);
+                screens[scenario] = screen = JsonNode.Parse(written) as JsonObject
+                    ?? throw new InvalidDataException(scenario + " is not a JSON object");
+            }
+            var control = (screen["controls"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["id"] == id);
+            if (control is null) { Console.WriteLine($"  WRONG {scenario}/{id}: not exported"); wrong++; continue; }
+            var got = control["focus"] is not JsonObject measured
+                ? "(no focus section)|-|-"
+                : measured["capture"] is JsonObject capture
+                    ? $"{(string?)measured["state"]}|{((bool?)capture["indicatorVisible"]).ToString()!.ToLowerInvariant()}|"
+                        + $"{(string?)measured["positiveControl"]?["capture"]?["focusedControl"]}"
+                    : $"{(string?)measured["state"]}|-|-";
+            var want = $"{state}|{visible}|{positive}";
+            if (got != want) { Console.WriteLine($"  WRONG {scenario}/{id}: {got} — expected {want}"); wrong++; }
+        }
+        Console.WriteLine($"export-focus: {expected.Count} controls, {wrong} WRONG");
         return wrong;
     }
 
@@ -221,7 +280,7 @@ internal static partial class WindowCheck
         static string Where(OperationFocus focus) => focus.FocusedControl ?? focus.State;
     }
     private static void OneScreen(Project project, AuditResult audit, Cleaner cleaner, XamlDoc doc, JsonObject fingerprint,
-        string outDir, HashSet<string> scenarios, ExportTally t, bool verbose)
+        string outDir, HashSet<string> scenarios, ExportTally t, bool verbose, bool wantFocus)
     {
         if (XamlFiles.IsApplication(doc.Root, doc.File) || doc.Root.Name.LocalName == "ResourceDictionary") return;
         // 匯出端的分母就是靜態掃描判過的那些元素：兩邊看的是同一批，對不上才對得出東西來。
@@ -240,10 +299,12 @@ internal static partial class WindowCheck
                 ? name : Unique("n" + ids.Count, used);
         }
 
+        var scenario = Scenario(doc.File, scenarios);
         var missing = new HashSet<string>(StringComparer.Ordinal);
         var loaded = TryLoad(cleaner, doc, ids, missing, out var error);
         List<Node> nodes = [];
         FocusTrace? trace = null;
+        Dictionary<string, JsonObject>? focus = null;
         // combination 說的是「在哪一格量的」，不是量出來的值：視窗沒畫出來的時候，那一格還是我們要的那一格。
         double width = 1200, height = 900, scale = 1;
         string language = "en-us", theme = SystemParameters.HighContrast ? "high-contrast" : "default";
@@ -268,6 +329,8 @@ internal static partial class WindowCheck
                 // 而使用者按第一下 Tab 的時候看到的就是剛打開的那一頁。
                 trace = TraceFocus(loaded, used, t);
                 CaptureTree(window, new WindowInteropHelper(window).Handle, nodes);
+                // 焦點框排在 CaptureTree 之後：它會把焦點搬來搬去，而 CaptureTree 要的是剛打開的那一棵樹。
+                if (wantFocus) focus = CaptureFocus(loaded, ids, outDir, scenario, t);
                 if (window.ActualWidth > 0 && window.ActualHeight > 0) (width, height) = (window.ActualWidth, window.ActualHeight);
                 scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
                 language = window.Language.IetfLanguageTag;
@@ -288,10 +351,12 @@ internal static partial class WindowCheck
         foreach (var (element, id) in ids.OrderBy(p => p.Value, StringComparer.Ordinal))
         {
             t.Controls++;
-            controls.Add(new JsonObject { ["id"] = id, ["accessibility"] = Accessibility(cleaner, loaded, element, id, byId, t) });
+            var control = new JsonObject { ["id"] = id, ["accessibility"] = Accessibility(cleaner, loaded, element, id, byId, t) };
+            // 量不到的那一段整段不寫（格式 1.9），不是寫一個空的進去。
+            if (focus is not null && focus.TryGetValue(id, out var measured)) control["focus"] = measured;
+            controls.Add(control);
         }
 
-        var scenario = Scenario(doc.File, scenarios);
         var screen = new JsonObject
         {
             ["screenFormatVersion"] = 1,

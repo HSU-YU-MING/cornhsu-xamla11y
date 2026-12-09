@@ -33,7 +33,7 @@ Keep native role and name observations separate from spoken output. For NVDA or 
 On Windows, the prototype exporter writes screen data for every window of a real WPF project:
 
 ```sh
-dotnet run -c Release --project prototype/UiaOracle -- export-screen <project folder> <manifest.json> <output folder>
+dotnet run -c Release --project prototype/UiaOracle -- export-screen <project folder> <manifest.json> <output folder> [--focus]
 ```
 
 The manifest supplies what cannot be measured: `tools` with the four versions and dirty states, and optionally `appCommit`
@@ -41,8 +41,8 @@ The manifest supplies what cannot be measured: `tools` with the four versions an
 screen cannot claim a revision other than the one it measured. It exits 2 on a manifest or project it cannot use, 1 when a
 screen it wrote fails the shared schema, and 3 when it wrote no screen or measured no control.
 
-It writes `accessibility` and the keyboard trace. Text measurement, resource lookups, colours and focus images have no
-producer yet, so those sections are absent rather than empty — shared format 1.9.
+It writes `accessibility`, the keyboard trace, and with `--focus` the focus images. Text measurement, resource lookups
+and colours have no producer yet, so those sections are absent rather than empty — shared format 1.9.
 
 The exporter loads other people's XAML through the same sandbox as `check-windows`, which rewrites the markup. Two consequences
 for the data:
@@ -94,11 +94,57 @@ start hidden, some are in popups, some it is unsure about — and those screens 
 disagreements: a disagreement there would dress "I did not see it" up as "I saw something different". Across Cornea, Kindling
 and QuillNest (41 screens, 637 steps) 8 screens were comparable and all 8 agreed.
 
-`uiaoracle check-export` runs the exporter on the fixed cases in [fixtures/names](../prototype/UiaOracle/fixtures/names) and
-[fixtures/walk](../prototype/UiaOracle/fixtures/walk), and compares the result with
-[facts/export-names.txt](../prototype/UiaOracle/facts/export-names.txt), one line per name source, and
-[facts/export-walk.txt](../prototype/UiaOracle/facts/export-walk.txt), one line per step. Run it after any change to how the
-sandbox rewrites markup or to how focus is read.
+### Focus indicators
+
+`--focus` adds the `focus` section. It is off by default because it renders the window once per control and writes one
+PNG per control into the output folder — real pixels from the project's own screens, which end up in CI artifacts.
+
+The measurement is a pixel comparison. Focus is cleared, the window is rendered, and then for each control focus is moved
+to it, the window is rendered again, and the two are compared inside the control's bounds plus 8 pixels, because a focus
+ring is drawn just outside the control. `indicatorVisible` is true when any pixel changed. The screenshot stored is that
+crop, not the whole window: what has to be judged is whether the focus indicator can be seen, and the crop is enough for
+that while keeping the project's other content out of the artifact.
+
+Focus is moved with `Keyboard.Focus`, not by pressing Tab, because `Diag.ShowFocusVisuals` sets
+`KeyboardNavigation.AlwaysShowFocusVisual`, which removes the "the last input device was the keyboard" condition that
+otherwise leaves the ring undrawn (the trap that made the first focus measurement read zero everywhere). This section
+does **not** take the keyboard: an off-screen window that was never activated measures the same 485 pixels on a plain
+button as an activated one.
+
+Three things keep it honest, and each has a fixed case in [fixtures/focus](../prototype/UiaOracle/fixtures/focus):
+
+- **A screen with no positive control reports `readFailed` for every control on it.** The positive control is the control
+  on that same screen whose indicator changed the most pixels; it proves that this window can draw a focus ring and that
+  the capture can see it. If nothing on the screen showed an indicator, "no pixel changed" cannot be told apart from "we
+  could not see it", and a broken sandbox would otherwise report a whole application as having no visible focus. The
+  shared format requires a positive control for every observed focus section, which is this rule written into the format.
+- **A text entry whose capture shows no change reports `readFailed`, not `indicatorVisible: false`.** A caret is drawn
+  outside the retained visual tree, so `RenderTargetBitmap` never captures it. Measured on real projects: of seven
+  controls first reported as drawing no indicator, five were text entries — Cornea's two editable `ComboBox`es (focus
+  lands on `PART_EditableTextBox`) and three of Kindling's `TextBox`es. Reporting those as findings would be fabrication;
+  the two that remain are real.
+- **A control that was not rendered, cannot take focus, or did not receive it has no `focus` section at all.** The
+  consumer treats any state other than `observed` as a capture failure and stops trusting the screen, so a control that
+  was never in scope must not carry one — an absent section is how the format says "the producer did not measure this"
+  (shared format 1.9).
+
+Across Cornea, Kindling and QuillNest: 529 controls measured, 3 drawing no focus indicator, 221 without a section, 21 not
+read because of the caret, and no screen without a positive control. 550 screenshots, 2.1 MB in total.
+
+**No rule reads `indicatorVisible` yet, on purpose.** The consumer currently only checks that the section's state is
+`observed`. A gate on the boolean would be built on "any pixel changed", and the plain WPF controls measure 485 pixels
+for a `Button`, 530 for a `CheckBox`, 205 for a `TextBox`, 119 for a closed `ComboBox` and 15 for an editable one — so
+the difference between a clear ring and almost nothing is a difference the boolean cannot carry. Whether an indicator is
+large or contrasty enough to count is a size and contrast judgment, which is XamlFit's and XamlContrast's territory, and
+the shared format has no field for the amount. The data is recorded so that the rule can be written on evidence rather
+than on a guess.
+
+`uiaoracle check-export` runs the exporter on the fixed cases in [fixtures/names](../prototype/UiaOracle/fixtures/names),
+[fixtures/walk](../prototype/UiaOracle/fixtures/walk) and [fixtures/focus](../prototype/UiaOracle/fixtures/focus), and compares
+the result with [facts/export-names.txt](../prototype/UiaOracle/facts/export-names.txt), one line per name source,
+[facts/export-walk.txt](../prototype/UiaOracle/facts/export-walk.txt), one line per step, and
+[facts/export-focus.txt](../prototype/UiaOracle/facts/export-focus.txt), one line per control. Run it after any change to how
+the sandbox rewrites markup or to how focus is read or captured.
 
 ## Demo cases and native checks
 
