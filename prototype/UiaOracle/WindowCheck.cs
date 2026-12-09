@@ -167,7 +167,7 @@ internal static partial class WindowCheck
 
     /// <summary>載起來的畫面，加上「這些元素被動過，量到的不算」。</summary>
     internal sealed record Loaded(Window Window, HashSet<string> Tainted, HashSet<string> Substituted, HashSet<string> Hoisted,
-        HashSet<string> DroppedColours);
+        HashSet<string> DroppedColours, HashSet<string> DroppedFonts);
 
     /// <summary>
     /// 一份文件載成真的視窗。載不起來通常是用到載不到的資源：把那個鍵記下來、拿掉用到它的屬性，再試一次
@@ -179,7 +179,7 @@ internal static partial class WindowCheck
         for (var attempt = 0; attempt < 25; attempt++)
         {
             var (xaml, touched) = cleaner.Document(doc.Root, ids, missing);
-            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted], [.. cleaner.Hoisted], [.. cleaner.DroppedColours]); }
+            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted], [.. cleaner.Hoisted], [.. cleaner.DroppedColours], [.. cleaner.DroppedFonts]); }
             catch (Exception ex)
             {
                 error = ex.GetBaseException().Message.Split('\n')[0];
@@ -260,12 +260,24 @@ internal static partial class WindowCheck
         private HashSet<string> _substituted = [];
         private HashSet<string> _hoisted = [];
         private HashSet<string> _droppedColours = [];
+        private HashSet<string> _droppedFonts = [];
 
         /// <summary>這一輪文件裡查不到、因此被丟掉的畫色資源鍵。有一個，畫面上的顏色就不是這個專案的。</summary>
         public HashSet<string> DroppedColours => _droppedColours;
 
+        /// <summary>這一輪文件裡留不住的字型宣告（路徑、網址、pack:// 形狀，或查不到的資源鍵）。
+        /// 有一個，這個畫面上的字就可能是用別的字型畫的，寬度一律不量 —— 量到的不是這個專案的字。</summary>
+        public HashSet<string> DroppedFonts => _droppedFonts;
+
         private static readonly HashSet<string> PaintProperties =
             new(StringComparer.Ordinal) { "Background", "Foreground", "BorderBrush", "Fill", "Stroke", "OpacityMask" };
+
+        /// <summary>純家族名單（可以逗號分隔），沒有路徑、網址、pack:// 的形狀 —— 那種帶得過去。</summary>
+        private static bool PlainFontFamily(string value) =>
+            value.Length > 0 && value.Length <= 200
+            && !value.Contains('#') && !value.Contains('/') && !value.Contains('\\')
+            && !value.Contains(':') && !value.Contains(';')
+            && value.Split(',').All(part => part.Trim().Length > 0);
 
         /// <summary>這個屬性畫不畫顏色（Setter 的 Value 看它設的是哪一個屬性）。</summary>
         private static bool Paints(string name, XElement e) =>
@@ -404,7 +416,7 @@ internal static partial class WindowCheck
 
         public (XElement Xaml, HashSet<string> Touched) Document(XElement root, Dictionary<XElement, string> ids, HashSet<string> missing)
         {
-            (_ids, _missing, _touched, _substituted, _hoisted, _droppedColours) = (ids, missing, [], [], [], []);
+            (_ids, _missing, _touched, _substituted, _hoisted, _droppedColours, _droppedFonts) = (ids, missing, [], [], [], [], []);
             _localKeys = [.. root.Descendants().Select(d => (string?)d.Attribute(X + "Key")).OfType<string>()];
             var type = project.BaseOf(root) is { } b && Types.TryGetValue(b, out var bt) ? bt : null;
             var name = type is not null && typeof(Window).IsAssignableFrom(type) ? "Window" : type is not null && typeof(Page).IsAssignableFrom(type) ? "Page"
@@ -645,8 +657,16 @@ internal static partial class WindowCheck
             else if (type.GetEvent(name) is not null || type.GetProperty(name) is null) return;
 
             var value = a.Value;
-            // 字型（可以是路徑）跟名稱無關，整個不要；路徑、網址、UNC 形狀的值也是
-            if (name.EndsWith("FontFamily", StringComparison.Ordinal) || (name == "Value" && ((string?)e.Attribute("Property"))?.EndsWith("FontFamily", StringComparison.Ordinal) == true)) return;
+            // 字型要帶到畫面上，不然量出來的寬度是系統預設字型的，不是這個專案的（匯出端的 text 那一段靠它）。
+            // 但字型可以是路徑（pack://、/Fonts/#Name）—— 那種在沙箱裡載不到，WPF 會默默換一個來畫，
+            // 所以留不住的記進 DroppedFonts，那個畫面的字就整個不量。
+            if (name.EndsWith("FontFamily", StringComparison.Ordinal) || (name == "Value" && ((string?)e.Attribute("Property"))?.EndsWith("FontFamily", StringComparison.Ordinal) == true))
+            {
+                if (XamlMarkup.IsMarkup(value)) return;   // {DynamicResource …}：底下那段資源鍵的路會處理
+                if (PlainFontFamily(value)) { copy.SetAttributeValue(name, value); return; }
+                _droppedFonts.Add(value);
+                return;
+            }
             if (!NameAttributes.Contains(name) && !XamlMarkup.IsMarkup(value) && (value.Contains("//", StringComparison.Ordinal) || value.Contains('\\', StringComparison.Ordinal) || value.Contains(";component/", StringComparison.OrdinalIgnoreCase))) return;
             if (name == "ToolTip") { if (value.Length > 0) copy.SetAttributeValue("ToolTip", "value"); return; }
             if (type == typeof(Style) && name == "TargetType" || name is "TargetType" or "DataType")

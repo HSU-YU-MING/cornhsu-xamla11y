@@ -5,6 +5,27 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **The screen exporter measures text.** `uiaoracle export-screen --text` writes the shared format's `text` section,
+  which until now had no producer at all: XamlFit's reading half (`xamlfit screen`) had never read a real recording.
+  Fed the new fixture, it answers `text-clipped` for text that was really cut, `text-overflows` for text wider than its
+  box that was not cut, `unverified-fit` for a font it cannot cross-check, and `no-text-section` for the controls this
+  exporter will not describe.
+
+  Four findings from building it, each one a thing the obvious implementation gets wrong:
+
+  - The `Cleaner` dropped every `*FontFamily` attribute — correct while accessible names were all this exporter wrote,
+    wrong the moment widths matter. The fixture declares `Segoe UI`, `Consolas` and `NoSuchFontFamily`; all three
+    loaded as this machine's system default. A family list is now carried through, and a declaration that cannot be
+    (a path, a `pack://` uri) marks the whole screen unmeasurable rather than quietly becoming another font.
+  - "Clipped" is read off the glyphs drawn, not inferred from the widths: this WPF has no `IsTextTrimmed`, and
+    "wider than its box" is a different claim that the consumer has to make separately.
+  - Available width is the intersection of every ancestor's box. The element's own width and the layout slot each
+    get a different row of the fixture wrong.
+  - `resolvedFontRuns` has to partition the string, so it is read from a second render with trimming off — a trimmed
+    render draws an ellipsis, which is not a character of the string. The exporter's own schema check caught this.
+
+  *簡單說：匯出端現在會量文字寬度，XamlFit 的畫面入口第一次有真資料可以讀。*
+
 - The package page and SARIF link to https://cornhsu.com/xaml-audit/xamla11y.
 - All seven shared samples from XamlAudit are now vendored and checked for drift, and a test asserts this
   tool's verdict for each of its three rules against `expectations.json`'s own columns. `pass.json`,

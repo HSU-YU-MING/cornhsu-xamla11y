@@ -33,7 +33,7 @@ Keep native role and name observations separate from spoken output. For NVDA or 
 On Windows, the prototype exporter writes screen data for every window of a real WPF project:
 
 ```sh
-dotnet run -c Release --project prototype/UiaOracle -- export-screen <project folder> <manifest.json> <output folder> [--focus] [--colours]
+dotnet run -c Release --project prototype/UiaOracle -- export-screen <project folder> <manifest.json> <output folder> [--focus] [--colours] [--text]
 ```
 
 The manifest supplies what cannot be measured: `tools` with the four versions and dirty states, and optionally `appCommit`
@@ -41,9 +41,9 @@ The manifest supplies what cannot be measured: `tools` with the four versions an
 screen cannot claim a revision other than the one it measured. It exits 2 on a manifest or project it cannot use, 1 when a
 screen it wrote fails the shared schema, and 3 when it wrote no screen or measured no control.
 
-It writes `accessibility`, the keyboard trace, with `--focus` the focus images and with `--colours` the composited
-colours. Text measurement and resource lookups have no producer yet, so those sections are absent rather than empty —
-shared format 1.9.
+It writes `accessibility`, the keyboard trace, with `--focus` the focus images, with `--colours` the composited
+colours and with `--text` the text measurements. Resource lookups have no producer yet, so that section is absent
+rather than empty — shared format 1.9.
 
 The exporter loads other people's XAML through the same sandbox as `check-windows`, which rewrites the markup. Two consequences
 for the data:
@@ -94,6 +94,51 @@ name. The static walk reports when it is knowingly partial — the traversal was
 start hidden, some are in popups, some it is unsure about — and those screens are counted as not compared rather than as
 disagreements: a disagreement there would dress "I did not see it" up as "I saw something different". Across Cornea, Kindling
 and QuillNest (41 screens, 637 steps) 8 screens were comparable and all 8 agreed.
+
+### Measured text
+
+`--text` adds the `text` section. A static scan computes how wide a string *should* be from a font metrics table; this
+measures how it was actually laid out on this screen — and XamlFit has had the reading half (`xamlfit screen`) since
+2026-12-09 without a single real recording to read.
+
+Four things here are deliberate, and each one is deliberate because the obvious alternative lies:
+
+**The declared font has to reach the window.** The `Cleaner` used to drop every `*FontFamily` attribute, on the
+reasoning that a font has nothing to do with an accessible name — true, while names were all this exporter wrote. The
+fixture declares `Segoe UI`, `Consolas` and `NoSuchFontFamily`; before the fix all three loaded as
+`Microsoft JhengHei UI`, this machine's system default. Measuring that would put a width from the wrong font into
+every row, and the consumer would recompute with the same wrong font, agree with itself, and report that the text fits.
+A family list is now carried through; a declaration that cannot be carried (a path, a `pack://` uri) goes into
+`DroppedFonts` and no text on that screen is measured at all — same rule as `DroppedColours`, for the same reason.
+
+**"Clipped" is observed, not inferred.** This WPF has no `IsTextTrimmed` to ask (checked: only `TextTrimming`). What is
+observable is that the glyphs drawn do not spell the whole string — the fixture's `cut` draws six characters and an
+ellipsis for a fifteen-character string. Inferring it from "required width exceeds available width" would be a different
+claim, and it is the consumer's to make: text can overflow its box without being cut, and that still has to be
+reported (XamlFit's own note 72). The fixture pins both: `cut` is `clipped: true`, `narrow` is `clipped: false` with
+a required width well over the available one.
+
+**Available width is the intersection of the ancestors, not the element's own width.** Three ways of measuring it each
+fail a different row: the element's own `ActualWidth` reads 97.5 for `narrow`, which is the width it overflowed to;
+the layout slot reads 345.6 for `cut`, which is the panel's width. Walking up and intersecting each ancestor's box
+is the only one right in all six measured rows.
+
+**`resolvedFontRuns` describes the string, not the pixels.** The format enforces in code that the runs partition the
+text exactly (`ScreenSchema.CheckFontRuns`), and the ellipsis a trimmed run draws is not a character of the string, so
+reading the runs off the real render cannot add up. They come from a second render with trimming and wrapping off —
+the same trick the colour capture uses when it hides the text to read the background. Widths, line count and available
+width still come from the real render; only the families and their character counts come from the second one. The
+exporter's own schema check caught this and wrote no screen at all, which is what that check is for.
+
+A control whose text this exporter cannot describe honestly gets no `text` section: more than one text under one id, a
+`TextBlock` built from inlines (its `.Text` is the empty string, so a width would be 0 and the control would fit
+forever), a literal the Cleaner substituted, a line break the format's `singleLineText` cannot carry, or runs that do
+not cover the string. The fixture (`fixtures/text` → `facts/export-text.txt`) holds all of it, and `check-export` runs
+it for real.
+
+Fed to the consumer, the fixture's eight controls come back as: `cut` → `text-clipped`, `narrow` → `text-overflows`,
+`fits`/`mixed`/`wrapped` decided and passing, `fallback` → `unverified-fit` (the declared family is not in the metrics
+file, so nothing can cross-check it — counted, never a pass), `runs`/`twotexts` → `no-text-section`. Exit 1.
 
 ### Composited colours
 

@@ -1,0 +1,60 @@
+<!--
+  文字量測的每一種結果，同一個視窗裡各一個。期望寫在 facts/export-text.txt。
+
+  用 Button 而不是光禿禿的 TextBlock：匯出端的分母是靜態掃描「判過名稱」的那一批元素
+  （control-names／input-names／list-names），光禿禿的 TextBlock 不在裡面，拿不到 id 也就不會被匯出。
+  按鈕上的標籤也正好是「德文放不下」最典型的那一種。範本換成光禿禿的 Border，寬度才是寫下去的那一個
+  （預設範本自己有邊框與內距）。
+
+    fits      放得下的一般字 → 量得到。可用寬度是它自己的框，需要的寬度是重算出來的。
+    cut       固定寬度 + 省略號 → 真的被切掉了。怎麼知道的：畫出來的 glyph run 只蓋到前面幾個字，
+              最後多一個省略號的字（run 的字數加起來少於字串長度）。不是拿「需要的寬度 > 可用寬度」
+              推論的 —— 那是推論，這是觀測。
+    wrapped   固定寬度 + 換行 → 排版後兩行。行數由不同的基線數算出來，不是看字串裡有沒有換行符號。
+    narrow    需要的寬度大於可用寬度，但沒有省略號也沒有換行 → 字真的溢出框外。
+              這一格守的是「被切掉」與「比框還寬」是兩件不同的事（XamlFit 的坑 72）。
+    fallback  宣告一個這台機器上沒有的家族 → WPF 默默換一個來畫。宣告的那個照寫進 fontFamily，
+              真正畫的寫進 resolvedFontRuns —— 格式兩個欄位都有，不必挑一個。
+              消費端拿 fontFamily 去重算，重算出來的跟這裡的 requiredWidth 對不上就是 exit 3，
+              那正是對的結果：兩個量測不可能都對。
+    mixed     拉丁 + 中日韓 → 一段字拆成好幾段 run，家族各自不同。
+    runs      一個按鈕裡兩段字型不同的 Run → 一個控制項只放一組字型值，挑一個就是替別人做判斷。
+              整段不量（第 1.9 條：缺的那一段代表「沒量」）。
+    twotexts  一個按鈕裡兩個 TextBlock → 同上，不是把兩段接起來。
+-->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Measured" Width="360" Height="460">
+  <Window.Resources>
+    <ControlTemplate x:Key="Bare" TargetType="Button">
+      <Border Background="{TemplateBinding Background}">
+        <ContentPresenter/>
+      </Border>
+    </ControlTemplate>
+  </Window.Resources>
+  <StackPanel>
+    <Button x:Name="fits" Content="Save as" Template="{StaticResource Bare}"
+            FontFamily="Segoe UI" FontSize="14" HorizontalAlignment="Left"/>
+    <Button x:Name="cut" Template="{StaticResource Bare}" FontFamily="Segoe UI" FontSize="14">
+      <TextBlock Width="60" TextTrimming="CharacterEllipsis" Text="Speichern unter"/>
+    </Button>
+    <Button x:Name="wrapped" Template="{StaticResource Bare}" FontFamily="Segoe UI" FontSize="14">
+      <TextBlock Width="60" TextWrapping="Wrap" Text="Speichern unter"/>
+    </Button>
+    <Button x:Name="narrow" Width="60" Template="{StaticResource Bare}" FontFamily="Segoe UI" FontSize="14"
+            Content="Speichern unter"/>
+    <Button x:Name="fallback" Content="Speichern unter" Template="{StaticResource Bare}"
+            FontFamily="NoSuchFontFamily" FontSize="14" HorizontalAlignment="Left"/>
+    <Button x:Name="mixed" Content="Save 另存新檔" Template="{StaticResource Bare}"
+            FontFamily="Consolas" FontSize="14" HorizontalAlignment="Left"/>
+    <Button x:Name="runs" Template="{StaticResource Bare}" FontSize="14" HorizontalAlignment="Left">
+      <TextBlock><Run FontFamily="Segoe UI">Save</Run><Run FontFamily="Consolas"> as</Run></TextBlock>
+    </Button>
+    <Button x:Name="twotexts" Template="{StaticResource Bare}" FontFamily="Segoe UI" FontSize="14">
+      <StackPanel>
+        <TextBlock Text="First line"/>
+        <TextBlock Text="Second line"/>
+      </StackPanel>
+    </Button>
+  </StackPanel>
+</Window>

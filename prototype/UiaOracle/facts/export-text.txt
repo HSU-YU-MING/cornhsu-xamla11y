@@ -1,0 +1,46 @@
+# 畫面上的字實際排版出來佔多寬、有沒有被切掉。固定案例在 fixtures/text，uiaoracle check-export 會實跑
+# 匯出端（帶 --text）再比這張表。
+# control|<情境>|<控制項 id>|<有沒有量到>|<需要的寬>|<可用的寬>|<行數>|<被切掉>|<真正畫的字型:字數+…>
+#
+# 沒量到的寫 (no text section)，後面全部寫 -。
+#
+# Measured 守的是這幾條，每一條反過來做都會說謊：
+#
+#   fits      放得下的一般字。可用寬 = 需要的寬，因為它靠左對齊、框就是字的寬。
+#
+#   cut       真的被切掉了：可用 60、需要 97.49，而且 clipped=true。
+#             clipped 是觀測來的 —— 真正那一次渲染畫出來的字不等於整個字串（15 個字只畫了可見的前綴
+#             加一個省略號的字）。這一版 WPF 沒有 IsTextTrimmed 可以問，實查過。
+#             但 runs 寫的是整個字串的 15 個字：格式用程式碼要求 resolvedFontRuns 剛好切完字串
+#             （ScreenSchema.CheckFontRuns），而省略號不是字串裡的字。所以 run 是從「關掉裁切再渲染
+#             一次」讀的，寬度與行數還是用真正那一次的。
+#
+#   narrow    需要 97.49、可用 60，但 clipped=false —— 字溢出框外，沒有被切。
+#             這一格守的是「被切掉」與「比框還寬」是兩件不同的事（XamlFit 坑 72）。
+#             匯出端只報觀測到的，要不要當成 finding 是消費端的事。
+#             也守可用寬度的量法：元素自己回報 97.49（它溢出去了），一路往上取祖先交集才是 60。
+#
+#   wrapped   排版後兩行，沒有被切。行數由不同的基線數算出來，不是看字串裡有沒有換行符號
+#             （這個字串裡一個換行符號都沒有）。
+#
+#   fallback  宣告 NoSuchFontFamily，WPF 默默換 Segoe UI 來畫。宣告的那個照寫進 fontFamily、
+#             真正畫的寫進 resolvedFontRuns —— 格式兩個欄位都有，不必挑一個。
+#             消費端拿 fontFamily 去重算、對不上 requiredWidth 就是 exit 3，那正是對的結果。
+#             這一格也守 Cleaner：它原本把所有 *FontFamily 整個丟掉，那樣這一格會變成系統預設字型，
+#             而且每一格都會。
+#
+#   mixed     拉丁 + 中日韓 → 兩段 run，家族不一樣（這台機器把中日韓配到 Yu Gothic UI）。
+#
+#   runs      一個 TextBlock 用兩個字型不同的 Run 拼出來 → 整段不量。
+#             兩個理由：格式一個控制項只放一組字型值，挑一組就是替別人做判斷；而且 Inlines 拼出來的
+#             .Text 是空字串，硬量會寫出「需要 0 像素」，那個控制項從此永遠放得下。
+#
+#   twotexts  一個按鈕裡兩個 TextBlock → 同上，不是把兩段接起來。
+control|Measured|cut|measured|97.49|60|1|true|Segoe UI:15
+control|Measured|fallback|measured|97.49|97.49|1|false|Segoe UI:15
+control|Measured|fits|measured|45.48|45.48|1|false|Segoe UI:7
+control|Measured|mixed|measured|94.48|94.48|1|false|Consolas:5+Yu Gothic UI:4
+control|Measured|narrow|measured|97.49|60|1|false|Segoe UI:15
+control|Measured|runs|(no text section)|-|-|-|-|-
+control|Measured|twotexts|(no text section)|-|-|-|-|-
+control|Measured|wrapped|measured|97.49|60|2|false|Segoe UI:15
