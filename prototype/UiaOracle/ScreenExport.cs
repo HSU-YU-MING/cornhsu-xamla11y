@@ -1,0 +1,331 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Xml.Linq;
+using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Recording;
+using XamlA11y.Core.Rules;
+using XamlA11y.Core.Xaml;
+using XamlMarkup = XamlA11y.Core.Xaml.Markup;
+
+namespace UiaOracle;
+
+/// <summary>
+/// 產出端的第一段：把真實專案的每一個畫面開成真的 WPF 視窗，讀平台回報的無障礙名稱，寫成共用畫面格式
+/// （XamlAudit 的 schemas/screen.schema.json，格式版本 1）。
+///
+/// 只匯出 accessibility 一段。文字量測、資源查找、前景與背景色、焦點截圖都還沒有人做，那幾段就整段不寫 ——
+/// 共用格式第 1.9 條：產出端可以只量得到一部分，缺的那幾段由對應的工具各自回「沒量到」。寫一個空殼
+/// 反而會讓那幾支工具以為量過了。
+///
+/// ⚠ 這支程式讀的是別人的 XAML，載入前會先清理（見 WindowCheck 的 Cleaner）。清理會動到畫面：
+/// 名稱來自繫結或載不到的資源時，Cleaner 會塞一個字面值進去讓形狀不變。那種元素量到的名稱是我們自己塞的，
+/// 一律回 notObserved —— 把它寫成 observed 就是把「我沒看到」寫成「看到了，有名稱」，憲法第 2 條擋的正是這個。
+///
+/// 退出碼：0 匯出成功；1 自己寫出來的檔案過不了自己的 schema（產出端的 bug）；2 輸入有問題；
+/// 3 一份都沒寫，或寫出來的每一個控制項都沒量到（量到 0 筆不能回 0，踩坑 30）。
+/// </summary>
+internal static partial class WindowCheck
+{
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")]
+    private static partial Regex NodeIdRegex();
+
+    private sealed class ExportTally
+    {
+        public int Screens, Controls, Observed, Substituted, Tainted, NotInTree, Ambiguous, LineBreaks, NotLoadable, Invalid;
+    }
+
+    /// <summary>uiaoracle export-screen &lt;專案資料夾&gt; &lt;manifest.json&gt; &lt;輸出資料夾&gt;</summary>
+    public static int ExportScreens(string[] args)
+    {
+        var root = args[0];
+        var verbose = Environment.GetEnvironmentVariable("ORACLE_VERBOSE") is not null;
+        JsonObject manifest;
+        string appCommit, exporterVersion;
+        JsonNode tools;
+        try
+        {
+            using var input = File.OpenRead(args[1]);
+            manifest = JsonNode.Parse(input) as JsonObject ?? throw new InvalidDataException("the manifest is not a JSON object");
+            tools = manifest["tools"] ?? throw new InvalidDataException("the manifest has no tools: the four tool versions cannot be measured, only told");
+            appCommit = (string?)manifest["appCommit"] ?? GitHead(root);
+            exporterVersion = (string?)manifest["exporterVersion"] ?? "uiaoracle-0.1";
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine("manifest: " + ex.Message);
+            return 2;
+        }
+
+        Directory.CreateDirectory(args[2]);
+        var project = Project.Load(root, []);
+        var audit = Auditor.Run(project);
+        var inputs = new JsonArray();
+        foreach (var doc in project.Docs.OrderBy(d => d.File, StringComparer.Ordinal))
+        {
+            var path = doc.File.Replace('\\', '/');
+            if (path.Contains(':') || path.Split('/').Any(part => part is "." or ".." || part.Length == 0))
+            {
+                Console.Error.WriteLine("skipped an input whose path the format cannot carry: " + path);
+                continue;
+            }
+            inputs.Add(new JsonObject { ["path"] = path, ["sha256"] = Sha256(doc.FullPath) });
+        }
+        if (inputs.Count == 0) { Console.Error.WriteLine("no XAML in " + root); return 2; }
+
+        var fingerprint = new JsonObject
+        {
+            ["appCommit"] = appCommit,
+            ["exporterVersion"] = exporterVersion,
+            ["inputs"] = inputs,
+            ["tools"] = tools.DeepClone(),
+        };
+        try
+        {
+            using var check = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(fingerprint));
+            ScreenRecording.ReadFingerprint(check);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            Console.Error.WriteLine("the fingerprint this run would carry is not valid: " + ex.Message);
+            return 2;
+        }
+
+        var apps = project.Docs.Where(d => XamlFiles.IsApplication(d.Root, d.File)).ToList();
+        var scenarios = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var t = new ExportTally();
+        foreach (var group in project.Docs.GroupBy(d => AppFor(d, apps)))
+        {
+            var cleaner = new Cleaner(project);
+            cleaner.LoadApp(group.Key, verbose);
+            foreach (var doc in group) OneScreen(project, audit, cleaner, doc, fingerprint, args[2], scenarios, t, verbose);
+        }
+
+        Console.WriteLine($"screens: {t.Screens} written, {t.NotLoadable} windows not loadable; controls {t.Controls}: "
+            + $"observed {t.Observed}, not observed {t.Controls - t.Observed} (names we substituted {t.Substituted}, "
+            + $"touched {t.Tainted}, not in the UIA tree {t.NotInTree}, two readings disagree {t.Ambiguous})");
+        if (t.LineBreaks > 0) Console.WriteLine($"  {t.LineBreaks} accessible name(s) contain a line break, which the format cannot carry: reported as not observed");
+        if (t.Invalid > 0) { Console.Error.WriteLine($"{t.Invalid} written screen(s) failed the shared schema — that is a bug in this exporter"); return 1; }
+        if (t.Screens == 0) { Console.Error.WriteLine("no screen was written"); return 3; }
+        if (t.Observed == 0) { Console.Error.WriteLine("not one control was measured"); return 3; }
+        return 0;
+    }
+
+    /// <summary>
+    /// 固定案例：名稱的每一種來源該匯出成什麼，寫在 facts/export-names.txt。
+    /// 這條守的是「我們自己塞進去的字面值不能當成量到的名稱」——  清理那邊改壞了，這裡就紅。
+    /// </summary>
+    public static int CheckExport()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", "names");
+        var outDir = Path.Combine(Path.GetTempPath(), "uiaoracle-export-" + Guid.NewGuid().ToString("N")[..12]);
+        try
+        {
+            var code = ExportScreens([fixture, Path.Combine(fixture, "manifest.json"), outDir]);
+            if (code != 0) { Console.WriteLine($"export-names: the exporter returned {code}"); return 1; }
+            ScreenRecording screen;
+            using (var written = File.OpenRead(Path.Combine(outDir, "MainWindow.json"))) screen = ScreenRecording.Read(written);
+            var expected = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "facts", "export-names.txt"))
+                .Where(line => line.Length > 0 && !line.StartsWith('#')).Select(line => line.Split('|')).ToList();
+            var wrong = 0;
+            if (expected.Count != screen.Controls.Length)
+            {
+                Console.WriteLine($"  WRONG {screen.Controls.Length} control(s) exported, {expected.Count} expected");
+                wrong++;
+            }
+            foreach (var parts in expected)
+            {
+                var control = screen.Controls.FirstOrDefault(c => c.Id == parts[0]);
+                if (control is null) { Console.WriteLine($"  WRONG {parts[0]}: not exported"); wrong++; continue; }
+                var got = control.Accessibility switch
+                {
+                    null => "(no accessibility section)||",
+                    { State: "observed" } a => $"observed|{a.Role}|{a.Name}",
+                    var other => $"{other.State}||",
+                };
+                var want = $"{parts[1]}|{parts[2]}|{parts[3]}";
+                if (got != want) { Console.WriteLine($"  WRONG {parts[0]}: {got} — expected {want}"); wrong++; }
+            }
+            Console.WriteLine($"export-names: {expected.Count} controls, {wrong} WRONG");
+            return wrong;
+        }
+        finally { try { Directory.Delete(outDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    }
+
+    private static void OneScreen(Project project, AuditResult audit, Cleaner cleaner, XamlDoc doc, JsonObject fingerprint,
+        string outDir, HashSet<string> scenarios, ExportTally t, bool verbose)
+    {
+        if (XamlFiles.IsApplication(doc.Root, doc.File) || doc.Root.Name.LocalName == "ResourceDictionary") return;
+        // 匯出端的分母就是靜態掃描判過的那些元素：兩邊看的是同一批，對不上才對得出東西來。
+        var judged = audit.Judgements.Where(j => j.Check is "control-names" or "input-names" or "list-names"
+            && j.File == doc.File && j.Verdict is Verdict.Pass or Verdict.Finding).ToList();
+        if (judged.Count == 0) return;
+
+        var ids = new Dictionary<XElement, string>();
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var j in judged)
+        {
+            if (ids.ContainsKey(j.Element)) continue;
+            // x:Name 是專案自己給的、改 XAML 才會變，比位置穩：拿不到才退回位置。
+            var name = XamlMarkup.NameOf(j.Element);
+            ids[j.Element] = name is not null && NodeIdRegex().IsMatch(name) && used.Add(name)
+                ? name : Unique("n" + ids.Count, used);
+        }
+
+        var missing = new HashSet<string>(StringComparer.Ordinal);
+        var loaded = TryLoad(cleaner, doc, ids, missing, out var error);
+        List<Node> nodes = [];
+        // combination 說的是「在哪一格量的」，不是量出來的值：視窗沒畫出來的時候，那一格還是我們要的那一格。
+        double width = 1200, height = 900, scale = 1;
+        string language = "en-us", theme = SystemParameters.HighContrast ? "high-contrast" : "default";
+        if (loaded is null)
+        {
+            t.NotLoadable++;
+            if (verbose) Console.WriteLine($"  not loadable {doc.File}: {error}");
+        }
+        else
+        {
+            var window = loaded.Window;
+            try
+            {
+                window.WindowStartupLocation = WindowStartupLocation.Manual;
+                (window.Left, window.Top) = (-20000, 0);
+                if (double.IsNaN(window.Width) || window.Width <= 0) window.Width = width;
+                if (double.IsNaN(window.Height) || window.Height <= 0) window.Height = height;
+                (window.ShowActivated, window.ShowInTaskbar) = (false, false);
+                window.Show();
+                UiaOracle.Host.Pump();
+                CaptureTree(window, new WindowInteropHelper(window).Handle, nodes);
+                if (window.ActualWidth > 0 && window.ActualHeight > 0) (width, height) = (window.ActualWidth, window.ActualHeight);
+                scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+                language = window.Language.IetfLanguageTag;
+            }
+            catch (Exception ex)
+            {
+                nodes.Clear();
+                t.NotLoadable++;
+                if (verbose) Console.WriteLine($"  capture failed {doc.File}: {ex.GetBaseException().Message.Split('\n')[0]}");
+            }
+            finally { try { window.Close(); } catch (Exception) { /* 關不掉就算了 */ } }
+        }
+
+        if (verbose && loaded is { } shown)
+            Console.WriteLine($"  {doc.File} substituted=[{string.Join(",", shown.Substituted)}] tainted=[{string.Join(",", shown.Tainted)}]");
+        var byId = nodes.ToLookup(n => n.Id, StringComparer.Ordinal);
+        var controls = new JsonArray();
+        foreach (var (element, id) in ids.OrderBy(p => p.Value, StringComparer.Ordinal))
+        {
+            t.Controls++;
+            controls.Add(new JsonObject { ["id"] = id, ["accessibility"] = Accessibility(cleaner, loaded, element, id, byId, t) });
+        }
+
+        var scenario = Scenario(doc.File, scenarios);
+        var screen = new JsonObject
+        {
+            ["screenFormatVersion"] = 1,
+            ["runId"] = Guid.NewGuid().ToString("N"),
+            ["combination"] = new JsonObject
+            {
+                ["platform"] = "windows",
+                ["language"] = NodeIdRegex().IsMatch(language) ? language : "und",
+                ["theme"] = theme,
+                ["size"] = new JsonObject { ["width"] = width, ["height"] = height },
+                ["scenario"] = scenario,
+                ["controlState"] = "default",
+                ["scale"] = scale,
+                ["translationMode"] = "real",
+            },
+            ["fingerprint"] = fingerprint.DeepClone(),
+            ["controls"] = controls,
+        };
+
+        var file = Path.Combine(outDir, scenario + ".json");
+        File.WriteAllText(file, screen.ToJsonString(new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        }));
+        // 自己寫的東西要過自己的讀取器。產出端寫得出消費端讀不進去的檔案，比少寫一段還糟。
+        try
+        {
+            using var written = File.OpenRead(file);
+            ScreenRecording.Read(written);
+            t.Screens++;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            t.Invalid++;
+            Console.Error.WriteLine($"  {scenario}: {ex.Message}");
+        }
+    }
+
+    private static JsonObject Accessibility(Cleaner cleaner, Loaded? loaded, XElement element, string id, ILookup<string, Node> byId, ExportTally t)
+    {
+        var notObserved = new JsonObject { ["state"] = "notObserved" };
+        if (loaded is null) return notObserved;
+        // 清理動到了它（樣式套不上、範本被拿掉）：量到的不是這個專案會畫出來的樣子。
+        if (loaded.Tainted.Contains(id) || cleaner.IsTainted(element)) { t.Tainted++; return notObserved; }
+
+        var found = byId[id].Where(n => n.Type.Length > 0).DistinctBy(n => (n.Name, n.Type)).ToList();
+        if (found.Count == 0) { t.NotInTree++; return notObserved; }
+        // 頁籤切過好幾輪，同一個 id 讀到兩種名稱：哪一個是真的講不出來。
+        if (found.Count > 1) { t.Ambiguous++; return notObserved; }
+        var (name, role) = (found[0].Name, found[0].Type);
+        if (name.Contains('\r') || name.Contains('\n')) { t.LineBreaks++; return notObserved; }
+        // 名稱真的就是 Cleaner 塞的那個字面值：讀到的是我們自己塞的東西，不是專案的名稱。
+        // 名稱是別的（空字串也算）就不受影響 —— TextBox 的 Text 本來就不會變成它的名稱，
+        // 那個空名稱是真的量到的。把這種也擋掉會讓真的問題消失（CLAUDE.md：不要為了保守改成不知道）。
+        if (loaded.Substituted.Contains(id) && name.Trim() == "value") { t.Substituted++; return notObserved; }
+        t.Observed++;
+        return new JsonObject { ["state"] = "observed", ["name"] = name, ["role"] = role };
+    }
+
+    private static string Unique(string wanted, HashSet<string> used)
+    {
+        for (var n = 0; ; n++)
+        {
+            var id = n == 0 ? wanted : wanted + "-" + n;
+            if (used.Add(id)) return id;
+        }
+    }
+
+    /// <summary>情境名字從檔案路徑來：格式只收 [A-Za-z0-9._-]，而且同一個專案裡不能撞名。</summary>
+    private static string Scenario(string file, HashSet<string> taken)
+    {
+        var name = file.Replace('\\', '/');
+        if (name.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)) name = name[..^5];
+        var slug = new string([.. name.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '-')]);
+        while (slug.Contains("--", StringComparison.Ordinal)) slug = slug.Replace("--", "-", StringComparison.Ordinal);
+        // 太長就留尾巴：檔名比它在哪個資料夾下面重要。留 72 個字，後面還要接去重的編號。
+        if (slug.Length > 72) slug = slug[^72..];
+        slug = slug.Trim('-', '.', '_');
+        if (slug.Length == 0 || !char.IsAsciiLetterOrDigit(slug[0])) slug = "s" + slug;
+        return Unique(slug, taken);
+    }
+
+    private static string Sha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
+    }
+
+    private static string GitHead(string root)
+    {
+        var info = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var a in (string[])["-C", root, "rev-parse", "HEAD"]) info.ArgumentList.Add(a);
+        using var git = Process.Start(info) ?? throw new InvalidDataException("git did not start");
+        var head = git.StandardOutput.ReadToEnd().Trim();
+        git.WaitForExit();
+        return git.ExitCode == 0 && head.Length == 40
+            ? head
+            : throw new InvalidDataException("no appCommit in the manifest and " + root + " is not a git checkout");
+    }
+}

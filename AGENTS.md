@@ -27,6 +27,7 @@
 | 第三方控制項與佈景 | `data/known-controls.json` |
 | 測試 | `tests/XamlA11y.Tests/`，一個主題一個檔；共用的在 `Kit.cs` |
 | 跟真的 WPF、NVDA 比 | `prototype/UiaOracle/` |
+| 把真的專案匯出成共用畫面格式 | `prototype/UiaOracle/ScreenExport.cs`（`uiaoracle export-screen`，只匯出 accessibility 一段，見 `docs/recordings.md`） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
 統計與可解析率另外分「檢查」（`control-names`…，見 `findings.json` 的 `checks`，`gate` 的四項才算可解析率）。**沒有 R1、R2 這種編號**，不要加回來。
@@ -59,6 +60,7 @@
 1. 在 `prototype/UiaOracle/facts/*.txt` 加案例（項目名稱 `items.txt`、沒聲音的停留點 `silent.txt` 用 `check-items` 單獨跑；走訪 `walk.txt`、畫面的字 `labels.txt` 用 `check-walk`）（一行一案，引號寫單引號）。
 2. `dotnet build prototype/UiaOracle -c Release`，跑 `uiaoracle check`（約 4 分鐘，會在螢幕左上角開小視窗、搶焦點）。**任何一個 WRONG 都不能放過。**
 3. `uiaoracle check-corpus <專案資料夾…>`：真實專案的形狀。`uiaoracle check-windows <專案資料夾…>`：整個檔案連樣式、資源載進真的 WPF（視窗在螢幕外，不搶焦點；49 個專案約 40 分鐘，開四個平行約 15 分鐘）。
+   `uiaoracle check-export`：匯出端把名稱的每一種來源寫成什麼（固定案例在 `fixtures/names`，期望在 `facts/export-names.txt`）—— 動到 `Cleaner` 就要跑。
    別人的 XAML 一律過 `SafeMarkup`（白名單）才交給 XamlReader；改它之後跑 `uiaoracle check-hostile`。
    名稱的規則大改之後，用真的 NVDA 再走一次：`node prototype/UiaOracle/nvda.mjs … zh_TW` 與 `… en`（各約 4 分鐘，會出聲、搶焦點，先講；只在自己的視窗是前景時按鍵），`nvda-merge.mjs` 合成 `nvda-facts.json`。走訪的另外跑：最後加 `nvda-walk.txt`（各約 3 分鐘），`nvda-merge.mjs --walk` 合成 `nvda-walk-facts.json`。
 4. `uiaoracle record tests/XamlA11y.Tests/uia-facts.json`：把 WPF 的答案錄給跨平台的測試。**只錄真值，不錄工具的答案。**

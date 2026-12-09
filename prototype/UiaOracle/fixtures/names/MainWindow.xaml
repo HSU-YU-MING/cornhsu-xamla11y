@@ -1,0 +1,19 @@
+<!--
+  四個按鈕／輸入框，各走一條名稱來源：
+    plain      字面值 Content          → 量得到，名稱是 Save
+    viaStatic  {x:Static} 指到專案的類別 → 清理會塞字面值進去，所以名稱沒量到
+    viaMissing {StaticResource} 找不到   → 靜態就判不了，不在匯出的分母裡
+    note       TextBox 的 Text 是繫結    → Text 本來就不是它的名稱，空名稱是真的量到的
+  期望寫在 facts/export-names.txt。
+-->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Fixture"
+        Title="Fixture" Width="400" Height="300">
+  <StackPanel>
+    <Button x:Name="plain" Content="Save"/>
+    <Button x:Name="viaStatic" Content="{x:Static local:Strings.Save}"/>
+    <Button x:Name="viaMissing" Content="{StaticResource MissingSaveText}"/>
+    <TextBox x:Name="note" Text="{Binding Note}"/>
+  </StackPanel>
+</Window>

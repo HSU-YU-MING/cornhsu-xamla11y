@@ -1,0 +1,5 @@
+# controls[].id|accessibility.state|accessibility.role (observed only)|accessibility.name (empty means observed empty)
+# 固定案例在 fixtures/names。uiaoracle check-export 會實跑匯出端再比這張表。
+note|observed|Edit|
+plain|observed|Button|Save
+viaStatic|notObserved||
