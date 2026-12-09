@@ -14,6 +14,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   reported once and still returns exit 3, because nothing was judged.
 - `scripts/verify-shared-format.sh` checks in CI that the vendored copies of XamlAudit's screen format are byte-identical
   to the upstream originals.
+- The screen exporter no longer writes an empty `resourceLookups` for a control. An empty array claims the producer
+  looked at that control's resource lookups and this run reached none; neither exporter observes lookups at all, so the
+  section is now absent, which is what shared format 1.9 means by it. The committed demo recordings lost that field with
+  nothing else changed, and a test holds them to it.
 
 ### Upgrading
 

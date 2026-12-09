@@ -320,6 +320,29 @@ public sealed class RecordingTests
 
     private static JsonObject ReadJson(string path) => JsonNode.Parse(File.ReadAllText(path))!.AsObject();
 
+    [Theory]
+    [InlineData("normal")]
+    [InlineData("missing-name")]
+    [InlineData("unreachable")]
+    [InlineData("capture-disabled")]
+    [InlineData("wrong-return")]
+    [InlineData("activation-failed")]
+    public void A_recording_never_claims_to_have_looked_at_lookups_it_did_not(string sample)
+    {
+        // 匯出端（prototype/UiaOracle/RecordedDialog.cs）曾經寫 "resourceLookups": []。
+        // 空陣列的意思是「我看了，一次查找都沒走到」，而它從來沒看 —— 根本沒有觀測查找的機制。
+        // 整段不寫才是實話（共用格式 1.9）。XamlKeys 的 --screen 把這兩件事分成
+        // no-lookup-section 與 no-lookup-reached，寫空陣列就是對它說謊。
+        //
+        // 這個案例守的是**錄下來的檔案**：匯出端沒修好就重錄一次，這裡會紅。
+        var screen = JsonNode.Parse(File.ReadAllText(Kit.RecordingSample(sample)))!.AsObject();
+        foreach (var control in screen["controls"]!.AsArray())
+        {
+            var lookups = control!["resourceLookups"];
+            Assert.True(lookups is null || lookups.AsArray().Count > 0,
+                $"{sample}: {control["id"]} 寫了一個空的 resourceLookups —— 那是宣告「我看過了」");
+        }
+    }
     private static int RunShared(Folder folder, JsonObject screen)
     {
         folder.Add("screen.json", screen.ToJsonString());

@@ -149,6 +149,36 @@ When an opacity sits above the element that paints the background, both colours 
 recovered: the screen shows `opacity × text + (1 − opacity) × whatever is further back`, and what is further back is not
 in the capture. Two unknowns, one equation. Those report `readFailed` rather than a computed guess.
 
+### Resource lookups: why this exporter does not record them
+
+Neither exporter emits `resourceLookups`, and that is a property of how they load a screen, not an
+oversight to fill in later.
+
+`ScreenExport` does not run the app. It loads **one XAML document on its own** through `SafeMarkup`,
+with no `App.xaml` and none of the application's merged dictionaries, and when the document uses a
+resource it cannot find, `TryLoad` records the key and **removes the attribute that used it**, then
+retries. So in that sandbox a key the real app resolves perfectly comes up missing, and the reference
+is deleted rather than observed. A lookup result read there would say nothing about the application —
+the same reason `CaptureColours` returns `readFailed` for every control once `DroppedColours` is not
+empty (landmine 9).
+
+`RecordedDialog` builds its windows in C# (`new Button`, `new TextBlock`). There is no XAML and no
+resource dictionary, and nothing in it ever asks what a lookup returned.
+
+It used to write `"resourceLookups": []` anyway. An empty array is a claim — "I looked at this
+control's lookups and this run reached none" — and nobody had looked. Omitting the section says the
+true thing instead: this producer does not measure it (shared format 1.9). XamlKeys' `--screen` entry
+keeps those two apart as `no-lookup-section` and `no-lookup-reached`, so the empty array was a lie
+told to a consumer that cares about the difference. Worse, it was a lie that would have survived
+someone adding a `{DynamicResource}` to that dialog, with nothing going red.
+`RecordingTests.A_recording_never_claims_to_have_looked_at_lookups_it_did_not` holds the committed
+recordings to this.
+
+A producer that can fill the section has to **run the application**, with its own `App.xaml` and
+merged dictionaries in scope, and then either observe the framework's own lookups or probe each
+element's live resource reference in the real tree. That is a different kind of producer from either
+of these two, and it is the one the shared format is still waiting for.
+
 ### Focus indicators
 
 `--focus` adds the `focus` section. It is off by default because it renders the window once per control and writes one

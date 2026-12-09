@@ -98,12 +98,17 @@ internal static class RecordedDialog
             controls = treeAttempted ? new[] { "open", "cancel", "primary", "other" }.Select(id =>
             {
                 var observed = controls.FirstOrDefault(node => node.Id == id);
+                // ⚠ 刻意沒有 resourceLookups。空陣列的意思是「我看了這個控制項的查找，一次都沒走到」，
+                //   而這支匯出端從來沒看 —— 它根本沒有觀測查找的機制。整段不寫才是實話
+                //   （共用格式 1.9：整段不在 = 這個匯出端不量這一段，不是量了沒量到）。
+                //   XamlKeys 的 --screen 把這兩件事分成 no-lookup-section 與 no-lookup-reached，
+                //   寫空陣列就是對它說謊；而且將來有人在這個對話框加一個 {DynamicResource}，
+                //   那個謊會自己繼續存在，沒有任何東西會紅。
                 return new
                 {
                     id,
                     accessibility = observed?.Name is { } name
                         ? new RecordedAccessibility("observed", name, "button") : new("readFailed", null, null),
-                    resourceLookups = Array.Empty<object>(),
                     focus = new { state = "notObserved" }
                 };
             }).ToArray() : [],
