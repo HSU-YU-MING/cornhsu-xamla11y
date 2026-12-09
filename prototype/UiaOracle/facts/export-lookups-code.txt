@@ -1,0 +1,17 @@
+# 同一份 XAML，加一個碰 MergedDictionaries 的 .cs（fixtures/lookups-code/Theme.cs）。
+#
+# 這份是 `export-lookups.txt` 的正向對照：兩個專案的 XAML 逐字相同，差別只有那一個 .cs。
+# 換主題幾乎都是 code-behind 幹的，而沙箱不跑 code-behind —— 它加進來的鍵我們看不到。
+# 所以「這裡查不到」不能說成「這個鍵不存在」：NoSuchBrush 從 NotFound 變成 Unknown。
+#
+# Unknown 在 XamlKeys 那邊是 ReportedUnknown，進分母、計數、**不擋版**。
+# 真正要防的事就是這個：不要讓一個綠燈因為我們自己少載了東西而變紅燈。
+#
+# 匯出端會把理由印出來（「Theme.cs uses MergedDictionaries, …」），不能安靜地退讓。
+
+control|Measured|both|Bare=Found NoSuchBrush=Unknown PanelBrush=Found
+control|Measured|dynamic|Bare=Found InkBrush=Found
+control|Measured|found|Bare=Found PanelBrush=Found
+control|Measured|missing|Bare=Found NoSuchBrush=Unknown
+control|Measured|nokeys|Bare=Found
+control|Measured|twice|Bare=Found PanelBrush=Found

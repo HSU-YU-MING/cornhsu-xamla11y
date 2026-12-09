@@ -167,7 +167,7 @@ internal static partial class WindowCheck
 
     /// <summary>載起來的畫面，加上「這些元素被動過，量到的不算」。</summary>
     internal sealed record Loaded(Window Window, HashSet<string> Tainted, HashSet<string> Substituted, HashSet<string> Hoisted,
-        HashSet<string> DroppedColours, HashSet<string> DroppedFonts);
+        HashSet<string> DroppedColours, HashSet<string> DroppedFonts, HashSet<string> UnloadedDictionaries);
 
     /// <summary>
     /// 一份文件載成真的視窗。載不起來通常是用到載不到的資源：把那個鍵記下來、拿掉用到它的屬性，再試一次
@@ -179,7 +179,7 @@ internal static partial class WindowCheck
         for (var attempt = 0; attempt < 25; attempt++)
         {
             var (xaml, touched) = cleaner.Document(doc.Root, ids, missing);
-            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted], [.. cleaner.Hoisted], [.. cleaner.DroppedColours], [.. cleaner.DroppedFonts]); }
+            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted], [.. cleaner.Hoisted], [.. cleaner.DroppedColours], [.. cleaner.DroppedFonts], [.. cleaner.UnloadedDictionaries]); }
             catch (Exception ex)
             {
                 error = ex.GetBaseException().Message.Split('\n')[0];
@@ -261,9 +261,17 @@ internal static partial class WindowCheck
         private HashSet<string> _hoisted = [];
         private HashSet<string> _droppedColours = [];
         private HashSet<string> _droppedFonts = [];
+        private readonly HashSet<string> _unloadedDictionaries = new(StringComparer.Ordinal);
 
         /// <summary>這一輪文件裡查不到、因此被丟掉的畫色資源鍵。有一個，畫面上的顏色就不是這個專案的。</summary>
         public HashSet<string> DroppedColours => _droppedColours;
+
+        /// <summary>載不進來的資源字典（Source 在這個專案裡找不到，或主題解析失敗）。
+        /// 有一個，這個沙箱的資源環境就不是這個專案的 —— 查不到的鍵分不出是專案缺還是我們缺，
+        /// 所以那個畫面的查找一律回 Unknown，不能回 NotFound（NotFound 會擋版）。
+        /// 實查：這個集合只有 App 層級的（Load 只從 LoadApp 進來），所以畫面之間不會互相汙染。
+        /// 畫面自己的 <Window.Resources> 裡 Source 壞掉是 XamlReader 丟例外、整個畫面載不起來，另一條路擋掉。</summary>
+        public HashSet<string> UnloadedDictionaries => _unloadedDictionaries;
 
         /// <summary>這一輪文件裡留不住的字型宣告（路徑、網址、pack:// 形狀，或查不到的資源鍵）。
         /// 有一個，這個畫面上的字就可能是用別的字型畫的，寬度一律不量 —— 量到的不是這個專案的字。</summary>
@@ -335,11 +343,22 @@ internal static partial class WindowCheck
             var source = (string?)d.Attribute("Source");
             if (KnownControls.LibraryOf(d) is not null || (source is not null && SafeMarkup.IsThemeSource(source)))
             {
-                try { if (SafeMarkup.ParseTheme(d) is { } theme) { into.MergedDictionaries.Add(theme); CollectKeys(into); } }
+                var themeLoaded = false;
+                try { if (SafeMarkup.ParseTheme(d) is { } theme) { into.MergedDictionaries.Add(theme); CollectKeys(into); themeLoaded = true; } }
                 catch (Exception ex) { if (verbose) Console.WriteLine($"  theme not loadable {source ?? d.Name.LocalName}: {ex.GetBaseException().Message.Split('\n')[0]}"); }
+                // 主題載不起來：裡面的鍵一個都沒有進來，而我們認得這是個主題，所以記下來。
+                if (!themeLoaded) _unloadedDictionaries.Add(source ?? d.Name.LocalName);
                 return;
             }
-            if (source is not null && Find(doc, source) is { } other && seen.Add(other.File)) { Load(other, other.Root, into, seen, verbose); seen.Remove(other.File); }
+            if (source is not null)
+            {
+                if (Find(doc, source) is { } other)
+                {
+                    if (seen.Add(other.File)) { Load(other, other.Root, into, seen, verbose); seen.Remove(other.File); }
+                }
+                // 指到這個專案裡找不到的東西（別的組件、產生出來的檔案）：裡面的鍵一個都沒有進來。
+                else _unloadedDictionaries.Add(source);
+            }
             Load(doc, d, into, seen, verbose);
         }
 

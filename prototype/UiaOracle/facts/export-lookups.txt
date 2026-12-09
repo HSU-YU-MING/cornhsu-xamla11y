@@ -1,0 +1,22 @@
+# 資源查找：每一次查找解析到什麼（fixtures/lookups，實跑帶 --lookups）。
+#
+# 格式：control|<畫面>|<控制項>|<鍵>=<狀態> <鍵>=<狀態> …
+#       「(no section)」= 整段不在（這支匯出端不記查找）
+#       「(no lookup)」 = 有那一段但是空的（這次執行這個控制項一次查找都沒走到）
+#       鍵照字母排序。
+#
+# ⚠ 這一段跟顏色、文字那兩段不一樣：**NotFound 會擋版**（XamlKeys 收成 RecordedViolation）。
+# 所以這份固定案例守的核心不是「有沒有量到」，是「什麼時候才敢說一個鍵不存在」。
+#
+# 這個專案裡沒有任何 .cs，App.xaml 也沒有合併外部字典 —— 資源環境可以斷言完整，
+# 所以 NoSuchBrush 寫 NotFound。`export-lookups-code.txt` 是同一份 XAML 加一個
+# 碰 MergedDictionaries 的 .cs，那邊同一個鍵變成 Unknown。兩份一起看才看得出這條線在哪。
+#
+# Bare 是 <Window.Resources> 裡的範本，每個控制項都引用它 —— 那也是一次真的查找，照實記。
+
+control|Measured|both|Bare=Found NoSuchBrush=NotFound PanelBrush=Found
+control|Measured|dynamic|Bare=Found InkBrush=Found
+control|Measured|found|Bare=Found PanelBrush=Found
+control|Measured|missing|Bare=Found NoSuchBrush=NotFound
+control|Measured|nokeys|Bare=Found
+control|Measured|twice|Bare=Found PanelBrush=Found

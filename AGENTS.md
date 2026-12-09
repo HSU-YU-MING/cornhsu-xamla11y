@@ -27,11 +27,12 @@
 | 第三方控制項與佈景 | `data/known-controls.json` |
 | 測試 | `tests/XamlA11y.Tests/`，一個主題一個檔；共用的在 `Kit.cs` |
 | 跟真的 WPF、NVDA 比 | `prototype/UiaOracle/` |
-| 把真的專案匯出成共用畫面格式 | `prototype/UiaOracle/ScreenExport.cs`（`uiaoracle export-screen`：accessibility、鍵盤軌跡，加 `--focus` 還有焦點框，加 `--colours` 還有合成顏色，加 `--text` 還有文字量測，見 `docs/recordings.md`） |
+| 把真的專案匯出成共用畫面格式 | `prototype/UiaOracle/ScreenExport.cs`（`uiaoracle export-screen`：accessibility、鍵盤軌跡，加 `--focus` 還有焦點框，加 `--colours` 還有合成顏色，加 `--text` 還有文字量測，加 `--lookups` 還有資源查找，見 `docs/recordings.md`） |
 | 匯出端怎麼走鍵盤、焦點歸給誰 | `prototype/UiaOracle/OperationTrace.cs`（用 WPF 自己的 `MoveFocus`，不注入按鍵；對照 `TabWalk`） |
 | 匯出端怎麼量焦點框看不看得見 | `prototype/UiaOracle/FocusCapture.cs`（比像素；正向對照取最明顯的那一個；文字輸入的插入點拍不到 → readFailed） |
 | 匯出端怎麼量實際畫出來的顏色 | `prototype/UiaOracle/ColourCapture.cs`（背景從隱去文字的那一張取樣；算出來的顏色要解釋得了畫面，不然不交） |
 | 匯出端怎麼量文字排出來多寬 | `prototype/UiaOracle/TextCapture.cs`（字型一定要帶到畫面上；「被切掉」是觀測不是推論；可用寬度取祖先交集） |
+| 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
 統計與可解析率另外分「檢查」（`control-names`…，見 `findings.json` 的 `checks`，`gate` 的四項才算可解析率）。**沒有 R1、R2 這種編號**，不要加回來。
@@ -64,7 +65,7 @@
 1. 在 `prototype/UiaOracle/facts/*.txt` 加案例（項目名稱 `items.txt`、沒聲音的停留點 `silent.txt` 用 `check-items` 單獨跑；走訪 `walk.txt`、畫面的字 `labels.txt` 用 `check-walk`）（一行一案，引號寫單引號）。
 2. `dotnet build prototype/UiaOracle -c Release`，跑 `uiaoracle check`（約 4 分鐘，會在螢幕左上角開小視窗、搶焦點）。**任何一個 WRONG 都不能放過。**
 3. `uiaoracle check-corpus <專案資料夾…>`：真實專案的形狀。`uiaoracle check-windows <專案資料夾…>`：整個檔案連樣式、資源載進真的 WPF（視窗在螢幕外，不搶焦點；49 個專案約 40 分鐘，開四個平行約 15 分鐘）。
-   `uiaoracle check-export`：匯出端把名稱的每一種來源寫成什麼（`fixtures/names` → `facts/export-names.txt`）、鍵盤軌跡每一步走到哪（`fixtures/walk` → `facts/export-walk.txt`）、焦點框看不看得見（`fixtures/focus` → `facts/export-focus.txt`，實跑帶 `--focus`）、實際畫出來的顏色（`fixtures/colour` → `facts/export-colour.txt`，實跑帶 `--colours`）、文字排出來多寬（`fixtures/text` → `facts/export-text.txt`，實跑帶 `--text`）—— 動到 `Cleaner`，或焦點、顏色、文字怎麼讀怎麼量就要跑。
+   `uiaoracle check-export`：匯出端把名稱的每一種來源寫成什麼（`fixtures/names` → `facts/export-names.txt`）、鍵盤軌跡每一步走到哪（`fixtures/walk` → `facts/export-walk.txt`）、焦點框看不看得見（`fixtures/focus` → `facts/export-focus.txt`，實跑帶 `--focus`）、實際畫出來的顏色（`fixtures/colour` → `facts/export-colour.txt`，實跑帶 `--colours`）、文字排出來多寬（`fixtures/text` → `facts/export-text.txt`，實跑帶 `--text`）、資源查找解析到什麼（`fixtures/lookups` 與 `fixtures/lookups-code` → `facts/export-lookups.txt`、`export-lookups-code.txt`，實跑帶 `--lookups`；兩份 XAML 逐字相同，差一個碰 `MergedDictionaries` 的 `.cs`，守的是「什麼時候才敢寫 NotFound」）—— 動到 `Cleaner`，或焦點、顏色、文字、查找怎麼讀怎麼量就要跑。
    別人的 XAML 一律過 `SafeMarkup`（白名單）才交給 XamlReader；改它之後跑 `uiaoracle check-hostile`。
    名稱的規則大改之後，用真的 NVDA 再走一次：`node prototype/UiaOracle/nvda.mjs … zh_TW` 與 `… en`（各約 4 分鐘，會出聲、搶焦點，先講；只在自己的視窗是前景時按鍵），`nvda-merge.mjs` 合成 `nvda-facts.json`。走訪的另外跑：最後加 `nvda-walk.txt`（各約 3 分鐘），`nvda-merge.mjs --walk` 合成 `nvda-walk-facts.json`。
 4. `uiaoracle record tests/XamlA11y.Tests/uia-facts.json`：把 WPF 的答案錄給跨平台的測試。**只錄真值，不錄工具的答案。**
@@ -174,6 +175,9 @@
 | 86 | 「被切掉」用「需要的寬度 > 可用寬度」推論 | 那是消費端要判的事，而且兩件事不一樣：溢出框外沒被切，照樣要報（XamlFit 坑 72）。這一版 WPF 沒有 `IsTextTrimmed` 可以問（實查過，只有 `TextTrimming`），觀測的方式是畫出來的 glyph 不等於整個字串 | 同上 |
 | 87 | 可用寬度讀元素自己的 `ActualWidth`，或版面配給它的槽 | 兩種在固定案例上各自錯在不同格：被切的那一格槽是面板的寬（345.6 不是 60），溢出的那一格元素自己回報 97.5（它溢出去了）。一路往上取祖先交集才六格全對 | 同上 |
 | 88 | `resolvedFontRuns` 從真正那一次渲染的 glyph 讀 | 格式用程式碼要求它剛好切完整個字串（`ScreenSchema.CheckFontRuns`），而被切掉時畫出來的是可見前綴加一個省略號 —— 省略號不是字串裡的字，湊不滿。要關掉裁切再渲染一次，只從那一次讀家族與字數 | 同上（自己的 schema 檢查擋下來，0 份寫出） |
+| 89 | 查找查不到就寫 `NotFound` | `NotFound` 是這一段唯一會擋版的狀態（XamlKeys 收成 `RecordedViolation`）。沙箱的資源環境不等於專案的：`LoadDictionary` 遇到找不到的 `Source` **原本默默往下走**、主題載入失敗只在 verbose 印一行，而換主題幾乎都是 code-behind 幹的（沙箱不跑）。要敢寫 `NotFound`，得先證明環境完整（`UnloadedDictionaries` 空、沒搬過範本、專案沒有一個 `.cs` 碰 `MergedDictionaries`／`SetResourceReference`／`.Resources[`／`FindResource`），不然一律 `Unknown` 並把理由印出來 | 兩份只差一個 `.cs` 的固定案例 |
+| 90 | 排除 `obj`／`bin` 拿絕對路徑比 | 固定案例自己就住在 `bin/Release/.../fixtures` 底下，整份被濾掉 —— 於是 `lookups-code` 掃不到那個 `.cs`，環境被判成完整，`NotFound` 照寫。手跑（相對路徑）跟 `check-export`（絕對路徑）對同一個資料夾得到相反的答案。要對「相對於專案根」的路徑逐段比 | `check-export` 與手跑不一致 |
+| 91 | 查找的範圍只收元素自己的屬性 | 實跑 Cornea：61 個控制項、**0 次查找**。真的 App 的筆刷幾乎都寫在樣式裡。放寬到樣式鏈的 Setter 與自訂範本之後 QuillNest 有 1009 次。但樣式那一半有條線：`ChainsOf` 回好幾條、或鏈有一段在專案外時，「這個控制項會不會查這個鍵」本身就不確定 —— 那種只收自己的屬性，並且計數印出來 | 匯出端實跑兩個 App |
 | 78 | 把沙箱排出來的 Tab 順序當成專案的 | Cleaner 為了量得到範本裡的名稱，會把每一份 `DataTemplate` 搬到合成宿主（第 408 行那段）：名稱是真的，位置是我們擺的。真的 App 裡那些控制項跟著資料長出來。有搬過範本的畫面一律 `incomplete`，不然消費端會據此說「鍵盤到得了」 | QuillNest 的 ProjectReviewDialog |
 
 ## 沒做的、知道的
