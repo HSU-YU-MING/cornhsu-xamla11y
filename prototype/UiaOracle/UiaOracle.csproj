@@ -20,6 +20,11 @@
     <PackageReference Include="HandyControl" Version="3.5.1" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <None Include="facts/*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 固定案例是「別人的 XAML」，只複製過去給匯出端讀，不編譯（UseWPF 會把 *.xaml 當成要編的 Page） -->
+    <None Include="fixtures/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <Page Remove="fixtures/**/*.xaml" />
+    <ApplicationDefinition Remove="fixtures/**/*.xaml" />
+    <Compile Remove="fixtures/**/*.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Items.cs" LogicalName="Items.cs" />

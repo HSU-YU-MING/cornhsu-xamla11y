@@ -106,26 +106,9 @@ internal static partial class WindowCheck
             ids.TryAdd(e, "q" + ids.Count);
 
         var missing = new HashSet<string>(StringComparer.Ordinal);
-        Window? window = null;
-        HashSet<string> tainted = [];
-        string? error = null;
-        for (var attempt = 0; attempt < 25 && window is null; attempt++)
-        {
-            var (xaml, touched) = cleaner.Document(doc.Root, ids, missing);
-            tainted = touched;
-            try
-            {
-                window = Host(SafeMarkup.Parse(xaml, TypeNamed));
-            }
-            catch (Exception ex)
-            {
-                error = ex.GetBaseException().Message.Split('\n')[0];
-                if (Environment.GetEnvironmentVariable("ORACLE_DUMP") is not null && error.Contains("Parameter")) Console.WriteLine(ex.GetBaseException().StackTrace + xaml);
-                // 「Cannot find resource named 'X'」→ 拿掉用到它的屬性，那些元素不比
-                var m = MissingRegex().Match(error);
-                if (!m.Success || !missing.Add(m.Groups[1].Value)) break;
-            }
-        }
+        var loaded = TryLoad(cleaner, doc, ids, missing, out var error);
+        var window = loaded?.Window;
+        var tainted = loaded?.Tainted ?? [];
         if (window is null)
         {
             t.NotLoadable++;
@@ -144,18 +127,7 @@ internal static partial class WindowCheck
             (window.ShowActivated, window.ShowInTaskbar) = (false, false);
             window.Show();
             UiaOracle.Host.Pump();
-            Expand(window);
-            var handle = new WindowInteropHelper(window).Handle;
-            nodes.AddRange(UiaOracle.Host.Tree(handle));
-            foreach (var tabs in Visuals(window).OfType<TabControl>().ToList())
-                for (var i = 0; i < Math.Min(tabs.Items.Count, 12); i++)
-                {
-                    if (tabs.SelectedIndex == i) continue;
-                    tabs.SelectedIndex = i;
-                    UiaOracle.Host.Pump();
-                    Expand(window);
-                    nodes.AddRange(UiaOracle.Host.Tree(handle));
-                }
+            CaptureTree(window, new WindowInteropHelper(window).Handle, nodes);
             if (axe) hits = UiaOracle.Host.Axe();
         }
         catch (Exception ex)
@@ -193,6 +165,32 @@ internal static partial class WindowCheck
         }
     }
 
+    /// <summary>載起來的畫面，加上「這些元素被動過，量到的不算」。</summary>
+    internal sealed record Loaded(Window Window, HashSet<string> Tainted, HashSet<string> Substituted);
+
+    /// <summary>
+    /// 一份文件載成真的視窗。載不起來通常是用到載不到的資源：把那個鍵記下來、拿掉用到它的屬性，再試一次
+    /// （最多 25 輪）。回 null 表示載不起來，原因寫在 error。
+    /// </summary>
+    private static Loaded? TryLoad(Cleaner cleaner, XamlDoc doc, Dictionary<XElement, string> ids, HashSet<string> missing, out string? error)
+    {
+        error = null;
+        for (var attempt = 0; attempt < 25; attempt++)
+        {
+            var (xaml, touched) = cleaner.Document(doc.Root, ids, missing);
+            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted]); }
+            catch (Exception ex)
+            {
+                error = ex.GetBaseException().Message.Split('\n')[0];
+                if (Environment.GetEnvironmentVariable("ORACLE_DUMP") is not null && error.Contains("Parameter")) Console.WriteLine(ex.GetBaseException().StackTrace + xaml);
+                // 「Cannot find resource named 'X'」→ 拿掉用到它的屬性，那些元素不比
+                var m = MissingRegex().Match(error);
+                if (!m.Success || !missing.Add(m.Groups[1].Value)) break;
+            }
+        }
+        return null;
+    }
+
     private static Window Host(object root)
     {
         if (root is Window w) return w;
@@ -206,6 +204,25 @@ internal static partial class WindowCheck
         yield return o;
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
             foreach (var c in Visuals(VisualTreeHelper.GetChild(o, i))) yield return c;
+    }
+
+    /// <summary>
+    /// 視窗上讀得到的 UIA 節點。沒選到的那一頁不在樹上，所以頁籤要一頁一頁切過去（最多 12 頁），
+    /// 收起來的 Expander、TreeViewItem 也要先打開。同一個 id 因此可能讀到多次。
+    /// </summary>
+    private static void CaptureTree(Window window, IntPtr handle, List<Node> nodes)
+    {
+        Expand(window);
+        nodes.AddRange(UiaOracle.Host.Tree(handle));
+        foreach (var tabs in Visuals(window).OfType<TabControl>().ToList())
+            for (var i = 0; i < Math.Min(tabs.Items.Count, 12); i++)
+            {
+                if (tabs.SelectedIndex == i) continue;
+                tabs.SelectedIndex = i;
+                UiaOracle.Host.Pump();
+                Expand(window);
+                nodes.AddRange(UiaOracle.Host.Tree(handle));
+            }
     }
 
     private static void Expand(Window window)
@@ -239,6 +256,10 @@ internal static partial class WindowCheck
         private HashSet<string> _missing = [];
         private HashSet<string> _touched = [];
         private HashSet<string> _localKeys = [];
+        private HashSet<string> _substituted = [];
+
+        /// <summary>這一輪文件裡名稱被換成字面值的元素：它們的名稱量到的不是這個專案的。</summary>
+        public HashSet<string> Substituted => _substituted;
 
         /// <summary>隱含樣式沒載進來、或專案替這個類別寫了樣式（換成基底之後就套不到）。</summary>
         public bool IsTainted(XElement e) =>
@@ -366,7 +387,7 @@ internal static partial class WindowCheck
 
         public (XElement Xaml, HashSet<string> Touched) Document(XElement root, Dictionary<XElement, string> ids, HashSet<string> missing)
         {
-            (_ids, _missing, _touched) = (ids, missing, []);
+            (_ids, _missing, _touched, _substituted) = (ids, missing, [], []);
             _localKeys = [.. root.Descendants().Select(d => (string?)d.Attribute(X + "Key")).OfType<string>()];
             var type = project.BaseOf(root) is { } b && Types.TryGetValue(b, out var bt) ? bt : null;
             var name = type is not null && typeof(Window).IsAssignableFrom(type) ? "Window" : type is not null && typeof(Page).IsAssignableFrom(type) ? "Page"
@@ -452,6 +473,22 @@ internal static partial class WindowCheck
         private static bool Matters(XElement setter) =>
             ((string?)setter.Attribute("Property"))?.Split('.').Last() is "Template" or "Content" or "Header" or "Text" or "ContentTemplate" or "HeaderTemplate" or "Command" or "Style" or "Name" or "HelpText"
                 or "ItemContainerStyle" or "ItemTemplate";
+
+        /// <summary>
+        /// 名稱換成了字面值（繫結、x:Static、載不到的資源）：形狀留著，值是我們塞的。
+        /// 比對判定時無妨（工具也只看得到「名稱來自看不見的地方」），但匯出時不能當成量到的名稱 ——
+        /// 那會把「我沒看到」寫成「看到了，有名稱」。
+        /// </summary>
+        private void Substitute(XElement e)
+        {
+            if (_ids.TryGetValue(e, out var id)) _substituted.Add(id);
+        }
+
+        private void Named(XElement copy, string name, XElement e)
+        {
+            copy.SetAttributeValue(name, "value");
+            Substitute(e);
+        }
 
         private void Touch(XElement e, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
         {
@@ -555,7 +592,7 @@ internal static partial class WindowCheck
                 if (k.Name.LocalName is "Binding" or "MultiBinding" or "PriorityBinding") { bound = true; continue; }
                 if (Clean(k) is { } cleaned) holder.Add(cleaned);
             }
-            if (bound && NameAttributes.Contains(property)) holder.Add("value");
+            if (bound && NameAttributes.Contains(property)) { holder.Add("value"); Substitute(owner); }
             if (holder.HasElements || holder.Value.Trim().Length > 0) copy.Add(holder);
             else if (c.HasElements && property is "Template" or "Content" or "Header" or "ContentTemplate" or "Style" or "Text" or "Inlines" or "Child" or "Children" or "Value") { if (owner.Name.LocalName != "Setter" || Matters(owner)) Touch(owner); }
         }
@@ -617,7 +654,7 @@ internal static partial class WindowCheck
                     {
                         if (!_missing.Contains(rk) && (_localKeys.Contains(rk) || _appKeys.Contains(rk))) { copy.SetAttributeValue(name, value); return; }
                         if (isName || name is "Style" or "Template" or "BasedOn" or "ContentTemplate" or "HeaderTemplate" or "Command" || (name == "Value" && Matters(e))) Touch(e);
-                        if (isName) copy.SetAttributeValue(name, "value");
+                        if (isName) Named(copy, name, e);
                         return;
                     }
                     if (XamlMarkup.TypeKey(value) is { } tk && !tk.Contains(':') && Types.ContainsKey(tk) && !_missing.Any(m => m.EndsWith("." + tk, StringComparison.Ordinal)))
@@ -641,7 +678,7 @@ internal static partial class WindowCheck
                 {
                     var arg = XamlMarkup.Arguments(value).FirstOrDefault().Value ?? "";
                     if (!arg.Contains(':') && Types.ContainsKey(arg.Split('.')[0])) { copy.SetAttributeValue(name, value); return; }
-                    if (isName) copy.SetAttributeValue(name, "value");
+                    if (isName) Named(copy, name, e);
                     return;
                 }
                 case "Binding":
@@ -651,14 +688,14 @@ internal static partial class WindowCheck
                     if (args.Any(x => x.Key is "ElementName" or "RelativeSource") && args.All(x => x.Key is "" or "Path" or "ElementName" or "RelativeSource" or "Mode")
                         && !value.Contains(':', StringComparison.Ordinal) && (isName || name is "AutomationProperties.LabeledBy" or "Target" or "Binding"))
                     { copy.SetAttributeValue(name, value); return; }
-                    if (isName) { copy.SetAttributeValue(name, "value"); return; }
+                    if (isName) { Named(copy, name, e); return; }
                     if (name is "Style" or "Template") Touch(e);
                     return;
                 }
                 default:
                     // {materialDesign:PackIcon X} 是圖示元素，不是文字
                     if (isName && XamlMarkup.ExtensionName(value) is { } ext && (ext.Contains("Icon", StringComparison.Ordinal) || ext.Contains("Image", StringComparison.Ordinal))) Touch(e);
-                    if (isName) copy.SetAttributeValue(name, "value");
+                    if (isName) Named(copy, name, e);
                     return;
             }
         }

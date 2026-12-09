@@ -1,0 +1,7 @@
+<!-- uiaoracle check-export 的固定案例。不是給人用的 App，只是讓匯出端有一個 App.xaml 可以合併資源。 -->
+<Application xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Application.Resources>
+    <ResourceDictionary/>
+  </Application.Resources>
+</Application>
