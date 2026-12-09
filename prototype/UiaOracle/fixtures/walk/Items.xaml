@@ -1,0 +1,22 @@
+<!--
+  資料範本裡的控制項。沙箱為了量得到範本裡的名稱，會把每一份 DataTemplate 搬到視窗底部的合成宿主裡
+  （見 WindowCheck 的 Cleaner：「資料範本也要看得到」）。名稱是真的，**位置不是** —— 真的 App 裡
+  rowEdit 跟著資料長出來，可能有 0 個也可能有 50 個，在 Tab 順序的哪裡靜態與沙箱都講不出來。
+
+  所以這個視窗的 operation 一定是 incomplete：報 complete 等於拿沙箱擺出來的順序當專案的 Tab 順序，
+  消費端就會據此說「鍵盤到得了」。期望寫在 facts/export-walk.txt。
+-->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Items" Width="400" Height="200">
+  <StackPanel>
+    <Button x:Name="addRow" Content="Add"/>
+    <ItemsControl x:Name="rows">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Button x:Name="rowEdit" Content="Edit"/>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</Window>

@@ -166,7 +166,7 @@ internal static partial class WindowCheck
     }
 
     /// <summary>載起來的畫面，加上「這些元素被動過，量到的不算」。</summary>
-    internal sealed record Loaded(Window Window, HashSet<string> Tainted, HashSet<string> Substituted);
+    internal sealed record Loaded(Window Window, HashSet<string> Tainted, HashSet<string> Substituted, HashSet<string> Hoisted);
 
     /// <summary>
     /// 一份文件載成真的視窗。載不起來通常是用到載不到的資源：把那個鍵記下來、拿掉用到它的屬性，再試一次
@@ -178,7 +178,7 @@ internal static partial class WindowCheck
         for (var attempt = 0; attempt < 25; attempt++)
         {
             var (xaml, touched) = cleaner.Document(doc.Root, ids, missing);
-            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted]); }
+            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted], [.. cleaner.Hoisted]); }
             catch (Exception ex)
             {
                 error = ex.GetBaseException().Message.Split('\n')[0];
@@ -257,9 +257,13 @@ internal static partial class WindowCheck
         private HashSet<string> _touched = [];
         private HashSet<string> _localKeys = [];
         private HashSet<string> _substituted = [];
+        private HashSet<string> _hoisted = [];
 
         /// <summary>這一輪文件裡名稱被換成字面值的元素：它們的名稱量到的不是這個專案的。</summary>
         public HashSet<string> Substituted => _substituted;
+
+        /// <summary>搬到合成宿主裡的資料範本內容：名稱量得到，但它在畫面上的位置是我們擺的。</summary>
+        public HashSet<string> Hoisted => _hoisted;
 
         /// <summary>隱含樣式沒載進來、或專案替這個類別寫了樣式（換成基底之後就套不到）。</summary>
         public bool IsTainted(XElement e) =>
@@ -387,7 +391,7 @@ internal static partial class WindowCheck
 
         public (XElement Xaml, HashSet<string> Touched) Document(XElement root, Dictionary<XElement, string> ids, HashSet<string> missing)
         {
-            (_ids, _missing, _touched, _substituted) = (ids, missing, [], []);
+            (_ids, _missing, _touched, _substituted, _hoisted) = (ids, missing, [], [], []);
             _localKeys = [.. root.Descendants().Select(d => (string?)d.Attribute(X + "Key")).OfType<string>()];
             var type = project.BaseOf(root) is { } b && Types.TryGetValue(b, out var bt) ? bt : null;
             var name = type is not null && typeof(Window).IsAssignableFrom(type) ? "Window" : type is not null && typeof(Page).IsAssignableFrom(type) ? "Page"
@@ -414,6 +418,10 @@ internal static partial class WindowCheck
                 foreach (var d in templates)
                 {
                     if (Clean(d) is not { } ct) continue;
+                    // 這些控制項的名稱量得到，但位置是我們擺的（真的 App 裡它們跟著資料長出來）：
+                    // 記下來，焦點軌跡那一段不能把這裡的順序當成專案的 Tab 順序。
+                    foreach (var inner in d.DescendantsAndSelf())
+                        if (_ids.TryGetValue(inner, out var hoistedId)) _hoisted.Add(hoistedId);
                     ct.Attribute(X + "Key")?.Remove();
                     ct.Attribute("DataType")?.Remove();
                     host.Add(new XElement(Wpf + "ContentControl", new XAttribute("Content", "value"), new XElement(Wpf + "ContentControl.ContentTemplate", ct)));

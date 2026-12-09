@@ -41,9 +41,8 @@ The manifest supplies what cannot be measured: `tools` with the four versions an
 screen cannot claim a revision other than the one it measured. It exits 2 on a manifest or project it cannot use, 1 when a
 screen it wrote fails the shared schema, and 3 when it wrote no screen or measured no control.
 
-It writes `accessibility` only. Text measurement, resource lookups, colours and focus images have no producer yet, so those
-sections are absent rather than empty — shared format 1.9. Every exported screen therefore returns exit 3 from `recording`,
-because no operation was recorded; the findings in it are still real.
+It writes `accessibility` and the keyboard trace. Text measurement, resource lookups, colours and focus images have no
+producer yet, so those sections are absent rather than empty — shared format 1.9.
 
 The exporter loads other people's XAML through the same sandbox as `check-windows`, which rewrites the markup. Two consequences
 for the data:
@@ -59,9 +58,47 @@ so the two sides can be reconciled. `uiaoracle check-windows <same folder>` clas
 WRONG. Control IDs are the element's `x:Name` when it has one and a positional `n<index>` otherwise; positional IDs move when
 the XAML moves, which is what `fingerprint.inputs` is for. The scenario name comes from the file path.
 
+### The keyboard trace
+
+The exporter records `operation` by driving WPF's own focus traversal — `MoveFocus`, which is what `KeyboardNavigation` runs
+when Tab is pressed — from the window's first tab stop until focus returns to a stop it already visited. It does not inject key
+events: that needs the window in the foreground, which would take the keyboard away from whoever is building. A control that
+handles Tab in its own `KeyDown` (a `TextBox` with `AcceptsTab`, a `DataGrid`) therefore behaves differently in the real app
+than in this trace, and that is a blind spot of this section.
+
+Every step is `navigate`. **No `activate` and no dialog steps, on purpose**: the sandbox loads cleaned XAML with no code-behind,
+no commands and no event handlers, so pressing Space here cannot do anything. Recording `activate` with `succeeded: false`
+would make the consumer report "The focused node did not activate" about an app where it does activate — a fabricated finding,
+which is worse than a missing one. Neither omission turns into a pass: `DialogFocusRule` produces no decision at all when there
+are no dialog steps.
+
+`operation.state` is `complete` only when the focus cycle closed. Two things leave it `incomplete`, and the consumer then
+refuses to judge keyboard reachability for that screen:
+
+- Focus never landed, the traversal hit a dead end, or it ran past 200 stops.
+- The screen carries a `DataTemplate`. The sandbox hoists every template into a synthetic host so the names inside it can be
+  measured, so those controls' names are real but **their position in the Tab order is the sandbox's, not the project's** — in
+  the real app they appear with the data, zero times or fifty. Claiming a complete cycle there would hand the consumer a Tab
+  order that does not exist.
+
+Focus is read from `Keyboard.FocusedElement` while the window holds keyboard focus, and from the window's own focus scope
+otherwise; when neither can be read the step records `readFailed`, not `noFocus`. A `Menu` or a `ToolBar` is its own focus
+scope, so asking only the window returns nothing while focus is really inside the menu. When focus lands on a template part —
+an editable `ComboBox` puts it on `PART_EditableTextBox` — the step names the control that owns the part, because that is where
+the user and the screen reader consider focus to be. A stop the static audit never judged keeps its `x:Name`, or gets a
+positional `f<index>`; it appears in the trace but not in `controls`, which only carries measurements.
+
+Each run prints how the recorded order compares with the static Tab walk (`TabWalk`), restricted to the elements both sides
+name. The static walk reports when it is knowingly partial — the traversal was cut, it stopped at a focus trap, some stops
+start hidden, some are in popups, some it is unsure about — and those screens are counted as not compared rather than as
+disagreements: a disagreement there would dress "I did not see it" up as "I saw something different". Across Cornea, Kindling
+and QuillNest (41 screens, 637 steps) 8 screens were comparable and all 8 agreed.
+
 `uiaoracle check-export` runs the exporter on the fixed cases in [fixtures/names](../prototype/UiaOracle/fixtures/names) and
-compares the result with [facts/export-names.txt](../prototype/UiaOracle/facts/export-names.txt), one line per name source. Run it
-after any change to how the sandbox rewrites markup.
+[fixtures/walk](../prototype/UiaOracle/fixtures/walk), and compares the result with
+[facts/export-names.txt](../prototype/UiaOracle/facts/export-names.txt), one line per name source, and
+[facts/export-walk.txt](../prototype/UiaOracle/facts/export-walk.txt), one line per step. Run it after any change to how the
+sandbox rewrites markup or to how focus is read.
 
 ## Demo cases and native checks
 
