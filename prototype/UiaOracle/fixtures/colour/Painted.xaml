@@ -1,0 +1,59 @@
+<!--
+  合成顏色的四種結果，同一個視窗裡各一個。期望寫在 facts/export-colour.txt。
+    plain     明寫的字色疊明寫的底色 → 量得到，就是寫下去的那兩個值。
+    dim       祖先有 Opacity="0.5"，而那個祖先**包著**畫底色的那一層 → 字與底一起被調暗，
+              量到的底色已經是調暗之後的，字卻算不出來：螢幕上的字 = 不透明度 × 字色 + (1−不透明度) × 更後面那層，
+              而「更後面那層」不在這張圖裡。兩個未知數一條式子，解不出來 → readFailed。
+              不是硬算一個出來：算出來的那一組顏色解釋不了畫面，就不交（見 Explains）。
+              不透明度只調暗字自己的時候算得出來，而且畫面會證實它 —— Kindling 的 SequenceTrackView
+              宣告 #A0A0A0、畫出來 #6d6d6d（2.89:1，靜態掃描看不到），那一組就量到了。
+    same      字色跟底色一模一樣 → 那條線縮成一個點，什麼都驗不了 → readFailed。
+              分不出「這個 App 真的畫了看不見的字」跟「沙箱沒照 App 的樣子畫」，而第二種實際發生過：
+              QuillNest 的 CalendarView 有 55 個控制項是這樣來的（筆刷解析成全透明）。
+              捏造 55 筆比漏報 1 筆糟。
+    textdim   不透明度只在字自己身上，底色沒被調暗 → 算得出來，而且畫面會證實它。
+              這一格守的是不透明度鏈：拿掉它，量到的會是宣告的 #EEEEEE，而畫面上是混過的。
+    gradient  字疊在漸層上 → 背景不是單一顏色 → backgroundNotUniform，沒有顏色值。
+    two       一個控制項裡兩段不同色的字 → runsDisagree，沒有顏色值。
+              格式一個控制項只放一組值，挑一組就是在替別人做判斷。
+  範本換成光禿禿的 Border，底色才是寫下去的那一個（預設範本自己會畫邊框與漸層）。
+-->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Painted" Width="360" Height="300">
+  <Window.Resources>
+    <ControlTemplate x:Key="Bare" TargetType="Button">
+      <Border Background="{TemplateBinding Background}" Padding="10">
+        <ContentPresenter/>
+      </Border>
+    </ControlTemplate>
+  </Window.Resources>
+  <StackPanel Background="#FFFFFF">
+    <Button x:Name="plain" Content="Save changes" Template="{StaticResource Bare}"
+            Background="#202020" Foreground="#EEEEEE" FontSize="14"/>
+    <Border Opacity="0.5">
+      <Button x:Name="dim" Content="Save changes" Template="{StaticResource Bare}"
+              Background="#202020" Foreground="#EEEEEE" FontSize="14"/>
+    </Border>
+    <Button x:Name="same" Content="Invisible" Template="{StaticResource Bare}"
+            Background="#FFFFFF" Foreground="#FFFFFF" FontSize="14"/>
+    <Button x:Name="textdim" Template="{StaticResource Bare}" Background="#202020" FontSize="14">
+      <TextBlock Text="Dimmed text" Foreground="#EEEEEE" Opacity="0.5"/>
+    </Button>
+    <Button x:Name="gradient" Content="Over a gradient" Template="{StaticResource Bare}"
+            Foreground="#EEEEEE" FontSize="14">
+      <Button.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+          <GradientStop Color="#102040" Offset="0"/>
+          <GradientStop Color="#405080" Offset="1"/>
+        </LinearGradientBrush>
+      </Button.Background>
+    </Button>
+    <Button x:Name="two" Template="{StaticResource Bare}" Background="#202020" FontSize="14">
+      <StackPanel>
+        <TextBlock Text="One colour" Foreground="#EEEEEE"/>
+        <TextBlock Text="Another colour" Foreground="#A0A0A0"/>
+      </StackPanel>
+    </Button>
+  </StackPanel>
+</Window>

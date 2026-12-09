@@ -27,9 +27,10 @@
 | 第三方控制項與佈景 | `data/known-controls.json` |
 | 測試 | `tests/XamlA11y.Tests/`，一個主題一個檔；共用的在 `Kit.cs` |
 | 跟真的 WPF、NVDA 比 | `prototype/UiaOracle/` |
-| 把真的專案匯出成共用畫面格式 | `prototype/UiaOracle/ScreenExport.cs`（`uiaoracle export-screen`：accessibility、鍵盤軌跡，加 `--focus` 還有焦點框，見 `docs/recordings.md`） |
+| 把真的專案匯出成共用畫面格式 | `prototype/UiaOracle/ScreenExport.cs`（`uiaoracle export-screen`：accessibility、鍵盤軌跡，加 `--focus` 還有焦點框，加 `--colours` 還有合成顏色，見 `docs/recordings.md`） |
 | 匯出端怎麼走鍵盤、焦點歸給誰 | `prototype/UiaOracle/OperationTrace.cs`（用 WPF 自己的 `MoveFocus`，不注入按鍵；對照 `TabWalk`） |
 | 匯出端怎麼量焦點框看不看得見 | `prototype/UiaOracle/FocusCapture.cs`（比像素；正向對照取最明顯的那一個；文字輸入的插入點拍不到 → readFailed） |
+| 匯出端怎麼量實際畫出來的顏色 | `prototype/UiaOracle/ColourCapture.cs`（背景從隱去文字的那一張取樣；算出來的顏色要解釋得了畫面，不然不交） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
 統計與可解析率另外分「檢查」（`control-names`…，見 `findings.json` 的 `checks`，`gate` 的四項才算可解析率）。**沒有 R1、R2 這種編號**，不要加回來。
@@ -62,7 +63,7 @@
 1. 在 `prototype/UiaOracle/facts/*.txt` 加案例（項目名稱 `items.txt`、沒聲音的停留點 `silent.txt` 用 `check-items` 單獨跑；走訪 `walk.txt`、畫面的字 `labels.txt` 用 `check-walk`）（一行一案，引號寫單引號）。
 2. `dotnet build prototype/UiaOracle -c Release`，跑 `uiaoracle check`（約 4 分鐘，會在螢幕左上角開小視窗、搶焦點）。**任何一個 WRONG 都不能放過。**
 3. `uiaoracle check-corpus <專案資料夾…>`：真實專案的形狀。`uiaoracle check-windows <專案資料夾…>`：整個檔案連樣式、資源載進真的 WPF（視窗在螢幕外，不搶焦點；49 個專案約 40 分鐘，開四個平行約 15 分鐘）。
-   `uiaoracle check-export`：匯出端把名稱的每一種來源寫成什麼（`fixtures/names` → `facts/export-names.txt`）、鍵盤軌跡每一步走到哪（`fixtures/walk` → `facts/export-walk.txt`）、焦點框看不看得見（`fixtures/focus` → `facts/export-focus.txt`，實跑帶 `--focus`）—— 動到 `Cleaner` 或焦點怎麼讀、怎麼拍就要跑。
+   `uiaoracle check-export`：匯出端把名稱的每一種來源寫成什麼（`fixtures/names` → `facts/export-names.txt`）、鍵盤軌跡每一步走到哪（`fixtures/walk` → `facts/export-walk.txt`）、焦點框看不看得見（`fixtures/focus` → `facts/export-focus.txt`，實跑帶 `--focus`）、實際畫出來的顏色（`fixtures/colour` → `facts/export-colour.txt`，實跑帶 `--colours`）—— 動到 `Cleaner`，或焦點、顏色怎麼讀怎麼拍就要跑。
    別人的 XAML 一律過 `SafeMarkup`（白名單）才交給 XamlReader；改它之後跑 `uiaoracle check-hostile`。
    名稱的規則大改之後，用真的 NVDA 再走一次：`node prototype/UiaOracle/nvda.mjs … zh_TW` 與 `… en`（各約 4 分鐘，會出聲、搶焦點，先講；只在自己的視窗是前景時按鍵），`nvda-merge.mjs` 合成 `nvda-facts.json`。走訪的另外跑：最後加 `nvda-walk.txt`（各約 3 分鐘），`nvda-merge.mjs --walk` 合成 `nvda-walk-facts.json`。
 4. `uiaoracle record tests/XamlA11y.Tests/uia-facts.json`：把 WPF 的答案錄給跨平台的測試。**只錄真值，不錄工具的答案。**
@@ -164,6 +165,10 @@
 | 77 | 用 `FocusManager.GetFocusedElement(window)` 讀焦點 | `Menu`、`ToolBar` 自己是一個焦點範圍，焦點進去之後 window 那一層回 null —— Kindling 的 WorkspaceView 有 21 個停留點，軌跡卻記成「一步都沒走」。要先看 `Keyboard.FocusedElement`（視窗握著鍵盤焦點時），兩個都讀不到才是 `readFailed` | 匯出端實跑三個 App |
 | 79 | 文字輸入框「焦點框看不見」 | 插入點畫在保留的視覺樹外面，`RenderTargetBitmap` 拍不到。七筆「畫不出焦點框」裡有五筆是這一類（Cornea 兩個可編輯 ComboBox、Kindling 三個 TextBox），當成 finding 就是捏造。焦點落在 `TextBoxBase`／`PasswordBox` 上又一個像素都沒變 → `readFailed` | 匯出端實跑三個 App |
 | 80 | 正向對照取第一個看得見的 | 拿一個自己都快看不見的當保證。可編輯 ComboBox 的焦點框只有 15 個像素，普通按鈕是 485：對照要取改最多像素的那一個，而整個畫面一個都看不見時全部 `readFailed`（坑 2 的同一條） | 固定案例變異測試 |
+| 81 | 把「算出來的顏色」當成「量到的顏色」 | QuillNest 的 CalendarView 有 55 個控制項，`Tag="Active"` 的觸發器把 `Foreground` 設成 `White`、`Background` 設成一個解析成 `#00FFFFFF`（全透明）的 `DynamicResource`：白字留著、底色沒了，量起來是白疊白 1.00:1。算出來的那一組顏色必須解釋得了畫面（每個像素都落在兩色之間、而且有像素靠到前景那一端），不然不交 | 匯出端實跑三個 App |
+| 82 | `RenderTargetBitmap` 的字是不滿 alpha 的預乘值 | 229×15 的一行字裡有 932 個像素 alpha 不是 255，底色那一塊是 255。不先疊回背景就比，一整個畫面的正常字都會被判成「解釋不了」 | 同上 |
+| 83 | 顏色沿用焦點框那個加 8 像素的框 | 那 8 像素把控制項的邊框吃進取樣框，單一背景的比率從 87% 掉到 45%。焦點框畫在元素外緣，顏色不是 | 同上 |
+| 84 | 不透明度在畫底色那一層之上，還硬算前景 | 字與底一起被調暗，螢幕上的字 = 不透明度 × 字色 + (1−不透明度) × 更後面那層，而更後面那層不在圖裡。兩個未知數一條式子 → `readFailed`。只調暗字自己的時候算得出來（Kindling 宣告 `#A0A0A0`、畫出來 `#6d6d6d`，2.89:1） | 固定案例與實跑 |
 | 78 | 把沙箱排出來的 Tab 順序當成專案的 | Cleaner 為了量得到範本裡的名稱，會把每一份 `DataTemplate` 搬到合成宿主（第 408 行那段）：名稱是真的，位置是我們擺的。真的 App 裡那些控制項跟著資料長出來。有搬過範本的畫面一律 `incomplete`，不然消費端會據此說「鍵盤到得了」 | QuillNest 的 ProjectReviewDialog |
 
 ## 沒做的、知道的
