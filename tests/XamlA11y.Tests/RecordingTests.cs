@@ -100,6 +100,68 @@ public sealed class RecordingTests
         }
     }
 
+    /// <summary>
+    /// 七個共用樣本 × 這支工具的三條規則，答案一律來自 <c>expectations.json</c> 自己那三欄。
+    ///
+    /// 為什麼不自己寫一份預期：那樣就變成「這支工具同意自己」。那張表是四支工具共同的答案，
+    /// 上游改了表（或改了樣本）這裡就會紅 —— 那正是要的，落差不可以靜靜地存在。
+    ///
+    /// ⚠ 表裡的欄位名是**規則**（會報出來的那個名字），這支工具內部分的是**檢查**，兩套名字不一樣，
+    ///   所以下面要有一張對照。不寫對照而去改其中一邊的名字，就會讓共用樣本對不上別支工具。
+    /// </summary>
+    [Theory]
+    [InlineData("pass")]
+    [InlineData("violation")]
+    [InlineData("missing")]
+    [InlineData("colours-measured")]
+    [InlineData("colours-only")]
+    [InlineData("operation-complete")]
+    [InlineData("operation-interrupted")]
+    public void Every_shared_sample_matches_the_tables_verdict_for_each_rule(string sample)
+    {
+        (string Column, string Check)[] rules =
+        [
+            ("recorded-missing-name", Checks.RecordedNames),
+            ("task-node-unreachable", Checks.TaskReachability),
+            ("dialog-focus-not-restored", Checks.DialogFocus),
+        ];
+
+        using var input = File.OpenRead(Shared(sample));
+        using var fingerprint = File.OpenRead(Shared("expected-fingerprint"));
+        using var expectations = File.OpenRead(Shared("expectations"));
+        var result = Auditor.Run(ScreenRecording.Read(input), ScreenRecording.ReadFingerprint(fingerprint),
+            ScenarioExpectations.Read(expectations));
+
+        var table = ReadJson(Shared("expectations"))["samples"]![sample + ".json"]!.AsObject();
+
+        foreach (var (column, check) in rules)
+        {
+            var want = table[column]!.GetValue<string>();
+            var decision = result.Decisions.SingleOrDefault(d => d.Check == check);
+
+            switch (want)
+            {
+                case "pass":
+                    Assert.NotNull(decision);
+                    Assert.Equal(Verdict.Pass, decision.Verdict);
+                    break;
+                case "rule-violation":
+                    Assert.NotNull(decision);
+                    Assert.NotNull(decision.Finding);
+                    break;
+                case "missing-measurement":
+                    // 「沒量到」有兩種形狀，而且兩種都**不是**通過：採集失敗（有這一段、讀不出來），
+                    // 或整段不在（這個樣本沒有這條規則要的資料，共用格式 1.9）。
+                    Assert.True(decision is null || decision.Verdict == Verdict.CaptureFailed,
+                        $"{sample} 的 {column}：表說沒量到，工具卻給了 {decision?.Verdict.ToString() ?? "null"}");
+                    break;
+                default:
+                    Assert.Fail($"{sample} 的 {column} 寫了這支工具不認得的預期：{want}");
+                    break;
+            }
+        }
+    }
+
     [Theory]
     [InlineData("operation-complete", 0, 3, 0)]
     [InlineData("operation-interrupted", 3, 1, 1)]
