@@ -1,0 +1,15 @@
+# 焦點框看不看得見。固定案例在 fixtures/focus，uiaoracle check-export 會實跑匯出端（帶 --focus）再比這張表。
+# control|<情境>|<控制項 id>|<focus.state>|<indicatorVisible，readFailed 時寫 ->|<正向對照是誰，readFailed 時寫 ->
+#
+# Blind：整個視窗沒有一個控制項看得到焦點框 → 沒有正向對照 → 全部 readFailed。
+#        報 indicatorVisible: false 等於在沙箱壞掉的時候把「我們看不到」寫成「這個 App 的焦點全看不見」。
+control|Blind|one|readFailed|-|-
+control|Blind|two|readFailed|-|-
+#
+# Seen：plain 是預設範本的按鈕，焦點框畫得出來，所以它同時是這個畫面的正向對照。
+#       bare 的範本換成光禿禿的 Border 而且 FocusVisualStyle={x:Null}，真的什麼都沒畫。
+control|Seen|bare|observed|false|plain
+# note 是文字輸入框，拔掉 FocusVisualStyle 之後畫面上一個像素都沒變 —— 但插入點本來就拍不到，
+#      所以這是「沒讀到」，不是「沒有」。這一條守的是那五筆假 finding 不會回來。
+control|Seen|note|readFailed|-|-
+control|Seen|plain|observed|true|plain
