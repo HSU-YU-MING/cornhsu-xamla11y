@@ -12,7 +12,7 @@ Use a dedicated baseline per entry. `--write-baseline <file>` records known find
 
 ## Shared screen input, version 1
 
-The three positional files are the screen recording, an independently supplied expected fingerprint, and the version-controlled scenario expectations. The reader validates the screen against the [byte-identical copy of XamlAudit's schema](../schemas/screen.schema.json). The [complete and interrupted XamlAudit samples](../samples/shared-recordings) use the same reader.
+The three positional files are the screen recording, an independently supplied expected fingerprint, and the version-controlled scenario expectations. The reader validates the screen against the [byte-identical copy of XamlAudit's schema](../schemas/screen.schema.json). The [complete and interrupted XamlAudit samples](../samples/shared-screens) use the same reader.
 
 | Input | Contract |
 |---|---|

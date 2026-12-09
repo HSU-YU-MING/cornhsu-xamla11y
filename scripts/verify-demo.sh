@@ -63,7 +63,7 @@ try {
     if (missing) assert.equal(r.summary.resolutionDenominator, 0);
     console.log("ok: recording " + name);
   }
-  const shared = "samples/shared-recordings";
+  const shared = "samples/shared-screens";
   for (const [name, exit, judged, missing] of [["operation-complete", 0, 3, 0], ["operation-interrupted", 3, 1, 1]]) {
     const report = join(tmp, name + ".json");
     const run = spawnSync("dotnet", ["run", "--project", "src/XamlA11y.Cli", "-c", "Release", "--no-build", "--",

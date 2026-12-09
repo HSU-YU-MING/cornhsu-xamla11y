@@ -378,7 +378,7 @@ public sealed class RecordingTests
     }
 
     private static string Shared(string name) =>
-        Path.Combine(ActionContractTests.RepoRoot(), "samples", "shared-recordings", name + ".json");
+        Path.Combine(ActionContractTests.RepoRoot(), "samples", "shared-screens", name + ".json");
 
     private static JsonObject ReadJson(string path) => JsonNode.Parse(File.ReadAllText(path))!.AsObject();
 
