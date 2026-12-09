@@ -41,6 +41,8 @@ internal static partial class WindowCheck
     private sealed class ExportTally
     {
         public int Screens, Controls, Observed, Substituted, Tainted, NotInTree, Ambiguous, LineBreaks, NotLoadable, Invalid;
+        // 拿位置型 id 的控制項：情境清單指名不到它們（見下面 Positional 那一段）。
+        public int Positional;
         public int LookupFound, LookupNotFound, LookupUnknown, LookupNone, LookupNotInTree, LookupEnvironmentIncomplete, LookupStyleSkipped;
         public string LookupWhy = "";
         public int Traces, Steps, Incomplete, Hoisted, WalkSame, WalkDiffer, WalkPartial, FocusOnly;
@@ -133,6 +135,11 @@ internal static partial class WindowCheck
         Console.WriteLine($"screens: {t.Screens} written, {t.NotLoadable} windows not loadable; controls {t.Controls}: "
             + $"observed {t.Observed}, not observed {t.Controls - t.Observed} (names we substituted {t.Substituted}, "
             + $"touched {t.Tainted}, not in the UIA tree {t.NotInTree}, two readings disagree {t.Ambiguous})");
+        if (t.Positional > 0)
+            Console.WriteLine($"  !! {t.Positional} of {t.Controls} control(s) have no x:Name, so this run gave them a "
+                + "positional id (nXX). The scenario list cannot name them: an unrelated XAML edit renumbers them, "
+                + "and the other producer's fallback (lineNN) does not match these either. "
+                + "Add x:Name to the ones the scenario list has to name.");
         Console.WriteLine($"operation: {t.Traces} keyboard trace(s), {t.Steps} step(s); {t.Incomplete} did not close the focus cycle, "
             + $"{t.Hoisted} carry data-driven controls whose Tab position the sandbox decides; "
             + $"against the static walk {t.WalkSame} agree, {t.WalkDiffer} differ, {t.WalkPartial} not compared "
@@ -477,9 +484,17 @@ internal static partial class WindowCheck
         {
             if (ids.ContainsKey(j.Element)) continue;
             // x:Name 是專案自己給的、改 XAML 才會變，比位置穩：拿不到才退回位置。
+            //
+            // ⚠ 退回位置的那些**情境清單指名不到**：`expectations.json` 的 requiredControls 與 controls
+            //   都是用 id 指名的，而 n<序號> 會隨一段無關的 XAML 編輯重新編號（XamlFit 的 baseline 鍵
+            //   刻意不含行號，同一個理由）。第二支產出端（XamlFit 的 CorpusRender）退回的是 line<行號>，
+            //   所以兩支的退路還**互相對不起來** —— 2026-12-09 拿 Cornea 實跑：61 個控制項裡 32 個
+            //   （52.5%）拿位置型 id。所以這裡要數出來、印出來：指名不到不能是靜默的。
+            //   XamlAudit 的 1.8 因此定了「要寫進情境清單的控制項必須有 x:Name」。
             var name = XamlMarkup.NameOf(j.Element);
-            ids[j.Element] = name is not null && NodeIdRegex().IsMatch(name) && used.Add(name)
-                ? name : Unique("n" + ids.Count, used);
+            var named = name is not null && NodeIdRegex().IsMatch(name) && used.Add(name);
+            if (!named) t.Positional++;
+            ids[j.Element] = named ? name! : Unique("n" + ids.Count, used);
         }
 
         var scenario = Scenario(doc.File, scenarios);

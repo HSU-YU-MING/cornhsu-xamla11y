@@ -27,7 +27,7 @@
 | 第三方控制項與佈景 | `data/known-controls.json` |
 | 測試 | `tests/XamlA11y.Tests/`，一個主題一個檔；共用的在 `Kit.cs` |
 | 跟真的 WPF、NVDA 比 | `prototype/UiaOracle/` |
-| 把真的專案匯出成共用畫面格式 | `prototype/UiaOracle/ScreenExport.cs`（`uiaoracle export-screen`：accessibility、鍵盤軌跡，加 `--focus` 還有焦點框，加 `--colours` 還有合成顏色，加 `--text` 還有文字量測，加 `--lookups` 還有資源查找，見 `docs/recordings.md`） |
+| 把真的專案匯出成共用畫面格式 | `prototype/UiaOracle/ScreenExport.cs`（`uiaoracle export-screen`：accessibility、鍵盤軌跡，加 `--focus` 還有焦點框，加 `--colours` 還有合成顏色，加 `--text` 還有文字量測，加 `--lookups` 還有資源查找，見 `docs/recordings.md`）。**第二支產出端是 XamlFit 的 `prototype/CorpusRender`**（只寫 `text` 那一段，2026-12-09 兩支逐筆對照過） |
 | 匯出端怎麼走鍵盤、焦點歸給誰 | `prototype/UiaOracle/OperationTrace.cs`（用 WPF 自己的 `MoveFocus`，不注入按鍵；對照 `TabWalk`） |
 | 匯出端怎麼量焦點框看不看得見 | `prototype/UiaOracle/FocusCapture.cs`（比像素；正向對照取最明顯的那一個；文字輸入的插入點拍不到 → readFailed） |
 | 匯出端怎麼量實際畫出來的顏色 | `prototype/UiaOracle/ColourCapture.cs`（背景從隱去文字的那一張取樣；算出來的顏色要解釋得了畫面，不然不交） |
@@ -179,6 +179,7 @@
 | 90 | 排除 `obj`／`bin` 拿絕對路徑比 | 固定案例自己就住在 `bin/Release/.../fixtures` 底下，整份被濾掉 —— 於是 `lookups-code` 掃不到那個 `.cs`，環境被判成完整，`NotFound` 照寫。手跑（相對路徑）跟 `check-export`（絕對路徑）對同一個資料夾得到相反的答案。要對「相對於專案根」的路徑逐段比 | `check-export` 與手跑不一致 |
 | 91 | 查找的範圍只收元素自己的屬性 | 實跑 Cornea：61 個控制項、**0 次查找**。真的 App 的筆刷幾乎都寫在樣式裡。放寬到樣式鏈的 Setter 與自訂範本之後 QuillNest 有 1009 次。但樣式那一半有條線：`ChainsOf` 回好幾條、或鏈有一段在專案外時，「這個控制項會不會查這個鍵」本身就不確定 —— 那種只收自己的屬性，並且計數印出來 | 匯出端實跑兩個 App |
 | 78 | 把沙箱排出來的 Tab 順序當成專案的 | Cleaner 為了量得到範本裡的名稱，會把每一份 `DataTemplate` 搬到合成宿主（第 408 行那段）：名稱是真的，位置是我們擺的。真的 App 裡那些控制項跟著資料長出來。有搬過範本的畫面一律 `incomplete`，不然消費端會據此說「鍵盤到得了」 | QuillNest 的 ProjectReviewDialog |
+| 92 | **沒有 `x:Name` 的控制項，匯出的 id 指名不到** | 退回 `n<序號>` 是**位置型**的：改一段無關的 XAML 就重新編號，而版控裡的情境清單（`expectations.json`）的 `requiredControls` 與 `controls` 就是用 id 指名控制項的。而且第二支產出端（XamlFit 的 CorpusRender）退回的是 `line<行號>`，兩支的退路**互相也對不起來** —— 拿 Cornea 實跑，61 個控制項裡 32 個（52.5%）拿位置型 id。XamlAudit 的 1.8 因此定了「要寫進情境清單的控制項必須有 `x:Name`」，而這裡的工作是**把數字印出來**（`!! 32 of 61 control(s) have no x:Name…`）：指名不到不能是靜默的。範本長出來的控制項是明文例外（範本裡的 `x:Name` 是另一個名稱範圍，坑 78 的 `incomplete` 蓋住那一塊） | 真 App 實跑（Cornea）+ 兩支產出端對照 |
 
 ## 沒做的、知道的
 
