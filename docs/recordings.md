@@ -33,7 +33,7 @@ Keep native role and name observations separate from spoken output. For NVDA or 
 On Windows, the prototype exporter writes screen data for every window of a real WPF project:
 
 ```sh
-dotnet run -c Release --project prototype/UiaOracle -- export-screen <project folder> <manifest.json> <output folder> [--focus] [--colours] [--text]
+dotnet run -c Release --project prototype/UiaOracle -- export-screen <project folder> <manifest.json> <output folder> [--focus] [--colours] [--text] [--lookups]
 ```
 
 The manifest supplies what cannot be measured: `tools` with the four versions and dirty states, and optionally `appCommit`
@@ -42,8 +42,8 @@ screen cannot claim a revision other than the one it measured. It exits 2 on a m
 screen it wrote fails the shared schema, and 3 when it wrote no screen or measured no control.
 
 It writes `accessibility`, the keyboard trace, with `--focus` the focus images, with `--colours` the composited
-colours and with `--text` the text measurements. Resource lookups have no producer yet, so that section is absent
-rather than empty — shared format 1.9.
+colours, with `--text` the text measurements and with `--lookups` the resource lookups. Every optional section of
+shared format 1 now has a producer.
 
 The exporter loads other people's XAML through the same sandbox as `check-windows`, which rewrites the markup. Two consequences
 for the data:
@@ -94,6 +94,54 @@ name. The static walk reports when it is knowingly partial — the traversal was
 start hidden, some are in popups, some it is unsure about — and those screens are counted as not compared rather than as
 disagreements: a disagreement there would dress "I did not see it" up as "I saw something different". Across Cornea, Kindling
 and QuillNest (41 screens, 637 steps) 8 screens were comparable and all 8 agreed.
+
+### Recorded resource lookups
+
+`--lookups` adds the `resourceLookups` section. A static scan can see that a key is referenced and whether the
+dictionaries it can find define it; this records what a lookup resolved to on a screen that really rendered.
+
+**This section is unlike the other three: it has a state that fails a build.** XamlKeys turns `NotFound` into a
+`RecordedViolation`, which gates; `Found` and `Unknown` are only counted. So the dangerous mistake here is not missing
+a broken key — it is inventing one. A fabricated `NotFound` turns a green build red, and the reason would be that this
+sandbox was missing a dictionary.
+
+**So `NotFound` is only written when the resource environment can be shown to be complete.** Three things can make it
+incomplete, and each was found by looking rather than by reasoning:
+
+- **A dictionary this sandbox could not load.** `Cleaner.LoadDictionary` used to walk straight past a `Source` it could
+  not resolve in the project (another assembly, a generated file), with no record at all, and a theme that failed to
+  parse only printed a line under `ORACLE_VERBOSE`. Both now go into `Cleaner.UnloadedDictionaries`.
+- **Code that touches resources.** Theme switching is almost always done in code-behind, and the sandbox does not run
+  code-behind, so those keys are invisible to it. Any `.cs` or `.vb` in the project that mentions `MergedDictionaries`,
+  `SetResourceReference`, `.Resources[`, `FindResource` or `Application.LoadComponent` is enough. A mention in a comment
+  counts too: over-counting pushes results toward `Unknown`, which is the safe direction.
+- **Hoisted templates.** WPF resolves a key by walking up the tree, and hoisting moves a template to a synthetic host
+  (note 78), so the path up is not the app's.
+
+When any of these holds, every lookup on that screen is `Unknown` and the exporter prints why — it does not go quiet:
+
+```
+resource lookups: 10 decided (10 found, 0 not found), 2 unknown (of those, 0 on controls that were not in the tree); 0 control(s) reached no lookup
+  1 screen(s) could not be asked whether a key is missing — Theme.cs uses MergedDictionaries, so code adds or replaces resources this sandbox never runs
+```
+
+The positive control is built into the fixtures rather than asserted in a comment: `fixtures/lookups` and
+`fixtures/lookups-code` hold **the same XAML, byte for byte**, and differ only by one `.cs` file that calls
+`MergedDictionaries.Add`. In the first, `NoSuchBrush` is `NotFound`; in the second the same key is `Unknown`.
+`check-export` runs both. Reverting the fix that made this work (comparing the absolute path instead of the
+project-relative one when skipping `obj`/`bin`) makes `lookups-code` write two `NotFound`s and the check exits 2.
+
+**What counts as a lookup of a control** is its own attributes plus the `Setter` values of the style chain applied to
+it and its custom template. The first version recorded only the element's own attributes, and on Cornea that produced
+61 controls and **zero lookups** — real apps put their brushes in styles. With the style half included, QuillNest
+yields 1009. But the style half stops at a line: when `StyleIndex.ChainsOf` returns more than one chain, or the chain
+reaches outside the project, whether this control looks that key up is itself uncertain, so only the element's own
+attributes are recorded and the count is printed. Property-element form
+(`<Button.Background><StaticResource …/></Button.Background>`) is still not read. Recording less does not lie: a key
+that never appears is `key-never-observed` on the XamlKeys side — a gap, not a failure.
+
+Fed a real QuillNest screen, XamlKeys reports 14 lookups decided, all found, and 131 keys the static scan knows about
+that this run never reached — keys used only in dialogs nobody opened. Exit 0.
 
 ### Measured text
 

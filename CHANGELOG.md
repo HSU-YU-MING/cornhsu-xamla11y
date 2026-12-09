@@ -5,6 +5,30 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **The screen exporter records resource lookups.** `uiaoracle export-screen --lookups` writes the shared format's
+  `resourceLookups` section. With this, every optional section of shared format 1 has a producer.
+
+  Unlike the colour and text sections, this one has a state that fails a build: XamlKeys turns `NotFound` into a
+  recorded violation. So the dangerous mistake is not missing a broken key but inventing one — a fabricated `NotFound`
+  turns a green build red because *this sandbox* was missing a dictionary. `NotFound` is therefore written only when
+  the resource environment can be shown to be complete: no dictionary this sandbox failed to load, no hoisted
+  templates, and no source file in the project that touches resources from code (theme switching almost always does,
+  and the sandbox does not run code-behind). Otherwise every lookup on that screen is `Unknown`, and the exporter says
+  why rather than going quiet.
+
+  The positive control is in the fixtures, not in a comment: `fixtures/lookups` and `fixtures/lookups-code` hold the
+  same XAML byte for byte and differ only by one `.cs` file calling `MergedDictionaries.Add`. The first reports
+  `NotFound` for the dangling key; the second reports `Unknown` for it.
+
+  Two things came out of running it rather than reasoning about it:
+
+  - `Cleaner.LoadDictionary` walked straight past a `Source` it could not resolve, keeping no record, so "this key is
+    missing" could not be told apart from "we never loaded the dictionary that defines it".
+  - Recording only the element's own attributes gave Cornea 61 controls and zero lookups — real apps put their
+    brushes in styles. Including the style chain's setters and the custom template brings QuillNest to 1009.
+
+  *簡單說：查找那一段補上了，四個入口全部有產出端；會擋版的 NotFound 只在證明得了環境完整時才寫。*
+
 - **The screen exporter measures text.** `uiaoracle export-screen --text` writes the shared format's `text` section,
   which until now had no producer at all: XamlFit's reading half (`xamlfit screen`) had never read a real recording.
   Fed the new fixture, it answers `text-clipped` for text that was really cut, `text-overflows` for text wider than its

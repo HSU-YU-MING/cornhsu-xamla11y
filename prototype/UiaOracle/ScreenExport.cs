@@ -41,6 +41,8 @@ internal static partial class WindowCheck
     private sealed class ExportTally
     {
         public int Screens, Controls, Observed, Substituted, Tainted, NotInTree, Ambiguous, LineBreaks, NotLoadable, Invalid;
+        public int LookupFound, LookupNotFound, LookupUnknown, LookupNone, LookupNotInTree, LookupEnvironmentIncomplete, LookupStyleSkipped;
+        public string LookupWhy = "";
         public int Traces, Steps, Incomplete, Hoisted, WalkSame, WalkDiffer, WalkPartial, FocusOnly;
         public int FocusObserved, FocusInvisible, FocusNotObserved, FocusRead, FocusBlind, FocusCaret;
         public int ColourMeasured, ColourUnresolved, ColourDisagree, ColourUnowned, ColourSeeThrough, ColourUnexplained, ColourThemeless;
@@ -109,9 +111,11 @@ internal static partial class WindowCheck
         var wantFocus = extra.Contains("--focus");
         var wantColours = extra.Contains("--colours");
         var wantText = extra.Contains("--text");
-        if (extra.Any(a => a is not ("--focus" or "--colours" or "--text")) || extra.Distinct().Count() != extra.Length)
+        var wantLookups = extra.Contains("--lookups");
+        var code = wantLookups ? WindowCheck.CodeEnvironment(project.Root) : new WindowCheck.ResourceEnvironment(false, "not asked for");
+        if (extra.Any(a => a is not ("--focus" or "--colours" or "--text" or "--lookups")) || extra.Distinct().Count() != extra.Length)
         {
-            Console.Error.WriteLine("the extra options are --focus, --colours and --text, each at most once");
+            Console.Error.WriteLine("the extra options are --focus, --colours, --text and --lookups, each at most once");
             return 2;
         }
 
@@ -122,7 +126,8 @@ internal static partial class WindowCheck
         {
             var cleaner = new Cleaner(project);
             cleaner.LoadApp(group.Key, verbose);
-            foreach (var doc in group) OneScreen(project, audit, cleaner, doc, fingerprint, args[2], scenarios, t, verbose, wantFocus, wantColours, wantText);
+            // 程式碼有沒有碰資源：一個專案算一次。不完整的話，查找一律 Unknown（不能說 NotFound）。
+            foreach (var doc in group) OneScreen(project, audit, cleaner, doc, fingerprint, args[2], scenarios, t, verbose, wantFocus, wantColours, wantText, wantLookups, code);
         }
 
         Console.WriteLine($"screens: {t.Screens} written, {t.NotLoadable} windows not loadable; controls {t.Controls}: "
@@ -167,6 +172,19 @@ internal static partial class WindowCheck
                 Console.WriteLine($"  {t.TextFontless} screen(s) declare a font this sandbox cannot carry (a path or a pack:// uri): no text on them is measured, because WPF would silently draw another font and the width would be that font's");
         }
         if (t.LineBreaks > 0) Console.WriteLine($"  {t.LineBreaks} accessible name(s) contain a line break, which the format cannot carry: reported as not observed");
+        if (wantLookups)
+        {
+            var decided = t.LookupFound + t.LookupNotFound;
+            Console.WriteLine($"resource lookups: {decided} decided ({t.LookupFound} found, {t.LookupNotFound} not found), "
+                + $"{t.LookupUnknown} unknown (of those, {t.LookupNotInTree} on controls that were not in the tree); "
+                + $"{t.LookupNone} control(s) reached no lookup");
+            if (t.LookupStyleSkipped > 0)
+                Console.WriteLine($"  {t.LookupStyleSkipped} control(s) had their style's keys left out: the style chain is ambiguous or reaches outside the project");
+            // 不能安靜地退讓：為什麼整批變成 Unknown 一定要印出來。
+            if (t.LookupEnvironmentIncomplete > 0)
+                Console.WriteLine($"  {t.LookupEnvironmentIncomplete} screen(s) could not be asked whether a key is missing — {t.LookupWhy}");
+        }
+
         if (t.Invalid > 0) { Console.Error.WriteLine($"{t.Invalid} written screen(s) failed the shared schema — that is a bug in this exporter"); return 1; }
         if (t.Screens == 0) { Console.Error.WriteLine("no screen was written"); return 3; }
         if (t.Observed == 0) { Console.Error.WriteLine("not one control was measured"); return 3; }
@@ -181,7 +199,11 @@ internal static partial class WindowCheck
         + InFixture("walk", CheckWalk)
         + InFixture("focus", CheckFocus, "--focus")
         + InFixture("colour", CheckColour, "--colours")
-        + InFixture("text", CheckText, "--text");
+        + InFixture("text", CheckText, "--text")
+        // 兩份同樣的 XAML，差一個碰 MergedDictionaries 的 .cs。乾淨那份敢寫 NotFound，
+        // 有那個 .cs 的那份整批變 Unknown —— 正向對照寫進固定案例，不是寫在註解裡。
+        + InFixture("lookups", d => CheckLookups(d, "export-lookups.txt"), "--lookups")
+        + InFixture("lookups-code", d => CheckLookups(d, "export-lookups-code.txt"), "--lookups");
 
     private static int InFixture(string fixture, Func<string, int> compare, params string[] extra)
     {
@@ -310,6 +332,46 @@ internal static partial class WindowCheck
     }
 
     /// <summary>
+    /// 資源查找（facts/export-lookups.txt、export-lookups-code.txt）：每一次查找解析到什麼。
+    /// 守的是這一段唯一真正危險的事 —— **什麼時候才敢寫 NotFound**（XamlKeys 拿它擋版）。
+    /// 兩份固定案例的 XAML 一模一樣，差別只有一個碰 MergedDictionaries 的 .cs；
+    /// 乾淨那份的 NoSuchBrush 是 NotFound，有 .cs 那份同一個鍵是 Unknown。
+    /// </summary>
+    private static int CheckLookups(string outDir, string facts)
+    {
+        var wrong = 0;
+        var expected = Facts(facts);
+        var screens = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var parts in expected)
+        {
+            if (parts is not ["control", var scenario, var id, var want])
+            {
+                Console.WriteLine($"  WRONG {facts}: " + string.Join("|", parts));
+                wrong++;
+                continue;
+            }
+            if (!screens.TryGetValue(scenario, out var screen))
+            {
+                var file = Path.Combine(outDir, scenario + ".json");
+                if (!File.Exists(file)) { Console.WriteLine($"  WRONG {scenario}: not exported"); wrong++; continue; }
+                using var written = File.OpenRead(file);
+                screens[scenario] = screen = JsonNode.Parse(written) as JsonObject
+                    ?? throw new InvalidDataException(scenario + " is not a JSON object");
+            }
+            var control = (screen["controls"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["id"] == id);
+            if (control is null) { Console.WriteLine($"  WRONG {scenario}/{id}: not exported"); wrong++; continue; }
+
+            // 整段不在、空陣列、有幾筆：三件不同的事，facts 要分得開。
+            var got = control["resourceLookups"] is not JsonArray keys ? "(no section)"
+                : keys.Count == 0 ? "(no lookup)"
+                : string.Join(" ", keys.OfType<JsonObject>().Select(k => $"{(string?)k["key"]}={(string?)k["result"]?["state"]}"));
+            if (got != want) { Console.WriteLine($"  WRONG {scenario}/{id}: {got} — expected {want}"); wrong++; }
+        }
+        Console.WriteLine($"{facts[..^4]}: {expected.Count} controls, {wrong} WRONG");
+        return wrong;
+    }
+
+    /// <summary>
     /// 文字量測（facts/export-text.txt）：量到的那幾種，以及量不到的兩種各自記成什麼。
     /// 守的是三件事：字型有沒有被帶到畫面上（Cleaner 原本整個丟掉）、「被切掉」是觀測不是推論、
     /// 可用寬度是祖先交集不是元素自己的寬。
@@ -400,7 +462,8 @@ internal static partial class WindowCheck
         static string Where(OperationFocus focus) => focus.FocusedControl ?? focus.State;
     }
     private static void OneScreen(Project project, AuditResult audit, Cleaner cleaner, XamlDoc doc, JsonObject fingerprint,
-        string outDir, HashSet<string> scenarios, ExportTally t, bool verbose, bool wantFocus, bool wantColours, bool wantText)
+        string outDir, HashSet<string> scenarios, ExportTally t, bool verbose, bool wantFocus, bool wantColours, bool wantText,
+        bool wantLookups, WindowCheck.ResourceEnvironment code)
     {
         if (XamlFiles.IsApplication(doc.Root, doc.File) || doc.Root.Name.LocalName == "ResourceDictionary") return;
         // 匯出端的分母就是靜態掃描判過的那些元素：兩邊看的是同一批，對不上才對得出東西來。
@@ -427,6 +490,7 @@ internal static partial class WindowCheck
         Dictionary<string, JsonObject>? focus = null;
         Dictionary<string, JsonObject>? colours = null;
         Dictionary<string, JsonObject>? text = null;
+        Dictionary<string, JsonArray>? lookups = null;
         // combination 說的是「在哪一格量的」，不是量出來的值：視窗沒畫出來的時候，那一格還是我們要的那一格。
         double width = 1200, height = 900, scale = 1;
         string language = "en-us", theme = SystemParameters.HighContrast ? "high-contrast" : "default";
@@ -455,6 +519,7 @@ internal static partial class WindowCheck
                 if (wantFocus) focus = CaptureFocus(loaded, ids, outDir, scenario, t);
                 if (wantColours) colours = CaptureColours(loaded, t);
                 if (wantText) text = CaptureText(loaded, t);
+                if (wantLookups) lookups = CaptureLookups(project, loaded, ids.Select(p => (p.Key, p.Value)), code, t);
                 if (window.ActualWidth > 0 && window.ActualHeight > 0) (width, height) = (window.ActualWidth, window.ActualHeight);
                 scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
                 language = window.Language.IetfLanguageTag;
@@ -480,6 +545,7 @@ internal static partial class WindowCheck
             if (focus is not null && focus.TryGetValue(id, out var measured)) control["focus"] = measured;
             if (colours is not null && colours.TryGetValue(id, out var ink)) control["colourMeasurement"] = ink;
             if (text is not null && text.TryGetValue(id, out var measuredText)) control["text"] = measuredText;
+            if (lookups is not null && lookups.TryGetValue(id, out var keys)) control["resourceLookups"] = keys;
             controls.Add(control);
         }
 

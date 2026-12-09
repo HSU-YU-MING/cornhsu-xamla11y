@@ -1,0 +1,44 @@
+<!-- 資源查找的固定案例。這個專案裡沒有任何 .cs，App.xaml 也沒有合併外部字典 ——
+     所以資源環境是「可以斷言完整」的，查不到的鍵才敢寫 NotFound。
+     這一份是 lookups 的變異版： XAML 加一個碰 MergedDictionaries 的 .cs，那邊全部變 Unknown。 -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="400" Height="300">
+  <Window.Resources>
+    <ControlTemplate x:Key="Bare" TargetType="Button">
+      <TextBlock Text="{TemplateBinding Content}" />
+    </ControlTemplate>
+  </Window.Resources>
+  <StackPanel>
+
+    <!-- 查到了：App.xaml 有這個鍵。 -->
+    <Button x:Name="found" AutomationProperties.AutomationId="found"
+            Template="{StaticResource Bare}" Content="Save"
+            Background="{StaticResource PanelBrush}" />
+
+    <!-- 查不到，而且環境完整 → NotFound（這是 XamlKeys 會擋版的那一個狀態）。 -->
+    <Button x:Name="missing" AutomationProperties.AutomationId="missing"
+            Template="{StaticResource Bare}" Content="Save"
+            Background="{StaticResource NoSuchBrush}" />
+
+    <!-- 同一個控制項兩次查找，一個查到一個沒有。單位是「一次查找」，所以兩筆都在。 -->
+    <Button x:Name="both" AutomationProperties.AutomationId="both"
+            Template="{StaticResource Bare}" Content="Save"
+            Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource NoSuchBrush}" />
+
+    <!-- 同一個鍵在同一個元素上用兩次：結果一定一樣，所以去重成一筆。 -->
+    <Button x:Name="twice" AutomationProperties.AutomationId="twice"
+            Template="{StaticResource Bare}" Content="Save"
+            Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelBrush}" />
+
+    <!-- DynamicResource 也是一次查找。 -->
+    <Button x:Name="dynamic" AutomationProperties.AutomationId="dynamic"
+            Template="{StaticResource Bare}" Content="Save"
+            Foreground="{DynamicResource InkBrush}" />
+
+    <!-- 一個鍵都沒引用：空陣列，不是「沒有這一段」。 -->
+    <Button x:Name="nokeys" AutomationProperties.AutomationId="nokeys"
+            Template="{StaticResource Bare}" Content="Save" />
+
+  </StackPanel>
+</Window>
