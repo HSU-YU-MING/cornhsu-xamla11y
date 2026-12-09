@@ -1,0 +1,22 @@
+<!--
+  焦點讀得到讀不到的三種難處，一個視窗走完：
+    menu      Menu／MenuItem 自己是一個「焦點範圍」。問 window 那一層的 FocusManager 會回 null，
+              真的焦點在 Keyboard.FocusedElement 上 —— 只讀前者的話整個視窗會變成「一步都沒走」。
+    combo     IsEditable 的 ComboBox：焦點真的落在範本裡的 PART_EditableTextBox 上。
+              對使用者與螢幕閱讀器來說那就是「焦點在這個 ComboBox 上」，所以要往上歸給 ComboBox，
+              不要另外發一個 id —— 不歸的話順序跟靜態走訪就對不起來。
+    last      普通按鈕，確認走完一圈會繞回第一站。
+  期望寫在 facts/export-walk.txt。
+-->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Parts" Width="400" Height="200">
+  <StackPanel>
+    <Menu>
+      <MenuItem x:Name="fileMenu" Header="File"/>
+      <MenuItem x:Name="editMenu" Header="Edit"/>
+    </Menu>
+    <ComboBox x:Name="combo" IsEditable="True"/>
+    <Button x:Name="last" Content="Close"/>
+  </StackPanel>
+</Window>

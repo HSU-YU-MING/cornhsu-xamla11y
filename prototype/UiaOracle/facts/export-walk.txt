@@ -1,0 +1,19 @@
+# 匯出端記下來的鍵盤軌跡。固定案例在 fixtures/walk，uiaoracle check-export 會實跑匯出端再比這張表。
+# screen|<情境>|<operation.state>|<wait.satisfied>
+# step|<步驟 id>|<按鍵>|<動作>|<步驟 state>|<succeeded>|<焦點前>|<焦點後>
+#
+# Items：資料範本被沙箱搬到合成宿主裡，所以它在 Tab 順序的位置是我們擺的 → 一定是 incomplete。
+#        f0 就是那個合成宿主。報 complete 等於把沙箱的順序當成專案的 Tab 順序。
+screen|Items|incomplete|true
+step|s1|Tab|navigate|observed|true|f0|rowEdit
+step|s2|Tab|navigate|observed|true|rowEdit|addRow
+step|s3|Tab|navigate|observed|true|addRow|rows
+step|s4|Tab|navigate|observed|true|rows|f0
+#
+# Parts：焦點進得了 Menu 的焦點範圍（fileMenu／editMenu 讀得到，不是 readFailed），
+#        而 IsEditable 的 ComboBox 焦點落在 PART_EditableTextBox 上，要歸給 combo 自己。
+screen|Parts|complete|true
+step|s1|Tab|navigate|observed|true|fileMenu|editMenu
+step|s2|Tab|navigate|observed|true|editMenu|combo
+step|s3|Tab|navigate|observed|true|combo|last
+step|s4|Tab|navigate|observed|true|last|fileMenu

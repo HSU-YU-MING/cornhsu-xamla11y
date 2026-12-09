@@ -41,6 +41,7 @@ internal static partial class WindowCheck
     private sealed class ExportTally
     {
         public int Screens, Controls, Observed, Substituted, Tainted, NotInTree, Ambiguous, LineBreaks, NotLoadable, Invalid;
+        public int Traces, Steps, Incomplete, Hoisted, WalkSame, WalkDiffer, WalkPartial, FocusOnly;
     }
 
     /// <summary>uiaoracle export-screen &lt;專案資料夾&gt; &lt;manifest.json&gt; &lt;輸出資料夾&gt;</summary>
@@ -112,6 +113,12 @@ internal static partial class WindowCheck
         Console.WriteLine($"screens: {t.Screens} written, {t.NotLoadable} windows not loadable; controls {t.Controls}: "
             + $"observed {t.Observed}, not observed {t.Controls - t.Observed} (names we substituted {t.Substituted}, "
             + $"touched {t.Tainted}, not in the UIA tree {t.NotInTree}, two readings disagree {t.Ambiguous})");
+        Console.WriteLine($"operation: {t.Traces} keyboard trace(s), {t.Steps} step(s); {t.Incomplete} did not close the focus cycle, "
+            + $"{t.Hoisted} carry data-driven controls whose Tab position the sandbox decides; "
+            + $"against the static walk {t.WalkSame} agree, {t.WalkDiffer} differ, {t.WalkPartial} not compared "
+            + $"(the static walk says it is partial); {t.FocusOnly} focus stop(s) the static scan had not judged");
+        if (t.Traces > 0 && t.Traces == t.Incomplete + t.Hoisted)
+            Console.WriteLine("  not one focus cycle closed, so every screen is marked incomplete: the consumer will not trust them (exit 3 there)");
         if (t.LineBreaks > 0) Console.WriteLine($"  {t.LineBreaks} accessible name(s) contain a line break, which the format cannot carry: reported as not observed");
         if (t.Invalid > 0) { Console.Error.WriteLine($"{t.Invalid} written screen(s) failed the shared schema — that is a bug in this exporter"); return 1; }
         if (t.Screens == 0) { Console.Error.WriteLine("no screen was written"); return 3; }
@@ -120,46 +127,99 @@ internal static partial class WindowCheck
     }
 
     /// <summary>
-    /// 固定案例：名稱的每一種來源該匯出成什麼，寫在 facts/export-names.txt。
-    /// 這條守的是「我們自己塞進去的字面值不能當成量到的名稱」——  清理那邊改壞了，這裡就紅。
+    /// 固定案例：匯出端把每一種情況寫成什麼，寫在 facts/export-names.txt（名稱）與 facts/export-walk.txt（鍵盤軌跡）。
+    /// 這兩條守的是「我們自己塞進去、自己擺出來的東西不能當成量到的」—— 清理或焦點那邊改壞了，這裡就紅。
     /// </summary>
-    public static int CheckExport()
+    public static int CheckExport() => InFixture("names", CheckNames) + InFixture("walk", CheckWalk);
+
+    private static int InFixture(string fixture, Func<string, int> compare)
     {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", "names");
+        var dir = Path.Combine(AppContext.BaseDirectory, "fixtures", fixture);
         var outDir = Path.Combine(Path.GetTempPath(), "uiaoracle-export-" + Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            var code = ExportScreens([fixture, Path.Combine(fixture, "manifest.json"), outDir]);
-            if (code != 0) { Console.WriteLine($"export-names: the exporter returned {code}"); return 1; }
-            ScreenRecording screen;
-            using (var written = File.OpenRead(Path.Combine(outDir, "MainWindow.json"))) screen = ScreenRecording.Read(written);
-            var expected = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "facts", "export-names.txt"))
-                .Where(line => line.Length > 0 && !line.StartsWith('#')).Select(line => line.Split('|')).ToList();
-            var wrong = 0;
-            if (expected.Count != screen.Controls.Length)
-            {
-                Console.WriteLine($"  WRONG {screen.Controls.Length} control(s) exported, {expected.Count} expected");
-                wrong++;
-            }
-            foreach (var parts in expected)
-            {
-                var control = screen.Controls.FirstOrDefault(c => c.Id == parts[0]);
-                if (control is null) { Console.WriteLine($"  WRONG {parts[0]}: not exported"); wrong++; continue; }
-                var got = control.Accessibility switch
-                {
-                    null => "(no accessibility section)||",
-                    { State: "observed" } a => $"observed|{a.Role}|{a.Name}",
-                    var other => $"{other.State}||",
-                };
-                var want = $"{parts[1]}|{parts[2]}|{parts[3]}";
-                if (got != want) { Console.WriteLine($"  WRONG {parts[0]}: {got} — expected {want}"); wrong++; }
-            }
-            Console.WriteLine($"export-names: {expected.Count} controls, {wrong} WRONG");
-            return wrong;
+            var code = ExportScreens([dir, Path.Combine(dir, "manifest.json"), outDir]);
+            if (code != 0) { Console.WriteLine($"fixtures/{fixture}: the exporter returned {code}"); return 1; }
+            return compare(outDir);
         }
         finally { try { Directory.Delete(outDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 
+    private static List<string[]> Facts(string name) =>
+        [.. File.ReadLines(Path.Combine(AppContext.BaseDirectory, "facts", name))
+            .Where(line => line.Length > 0 && !line.StartsWith('#')).Select(line => line.Split('|'))];
+
+    /// <summary>名稱的每一種來源（facts/export-names.txt）。</summary>
+    private static int CheckNames(string outDir)
+    {
+        ScreenRecording screen;
+        using (var written = File.OpenRead(Path.Combine(outDir, "MainWindow.json"))) screen = ScreenRecording.Read(written);
+        var expected = Facts("export-names.txt");
+        var wrong = 0;
+        if (expected.Count != screen.Controls.Length)
+        {
+            Console.WriteLine($"  WRONG {screen.Controls.Length} control(s) exported, {expected.Count} expected");
+            wrong++;
+        }
+        foreach (var parts in expected)
+        {
+            var control = screen.Controls.FirstOrDefault(c => c.Id == parts[0]);
+            if (control is null) { Console.WriteLine($"  WRONG {parts[0]}: not exported"); wrong++; continue; }
+            var got = control.Accessibility switch
+            {
+                null => "(no accessibility section)||",
+                { State: "observed" } a => $"observed|{a.Role}|{a.Name}",
+                var other => $"{other.State}||",
+            };
+            var want = $"{parts[1]}|{parts[2]}|{parts[3]}";
+            if (got != want) { Console.WriteLine($"  WRONG {parts[0]}: {got} — expected {want}"); wrong++; }
+        }
+        Console.WriteLine($"export-names: {expected.Count} controls, {wrong} WRONG");
+        return wrong;
+    }
+
+    /// <summary>鍵盤軌跡（facts/export-walk.txt）：一圈走完了沒有，每一步的焦點歸給誰。</summary>
+    private static int CheckWalk(string outDir)
+    {
+        var wrong = 0;
+        var screens = new List<(string Scenario, string Want, List<string> Steps)>();
+        foreach (var parts in Facts("export-walk.txt"))
+        {
+            if (parts is ["screen", var scenario, var state, var wait]) screens.Add((scenario, $"{state}|{wait}", []));
+            else if (parts is ["step", ..] && screens.Count > 0) screens[^1].Steps.Add(string.Join("|", parts[1..]));
+            else { Console.WriteLine("  WRONG export-walk.txt: " + string.Join("|", parts)); wrong++; }
+        }
+
+        var total = 0;
+        foreach (var (scenario, want, steps) in screens)
+        {
+            total += steps.Count;
+            var file = Path.Combine(outDir, scenario + ".json");
+            if (!File.Exists(file)) { Console.WriteLine($"  WRONG {scenario}: not exported"); wrong++; continue; }
+            ScreenRecording screen;
+            using (var written = File.OpenRead(file)) screen = ScreenRecording.Read(written);
+            if (screen.Operation is not { } operation) { Console.WriteLine($"  WRONG {scenario}: no operation section"); wrong++; continue; }
+
+            var got = $"{operation.State}|{Bool(operation.Wait.Satisfied)}";
+            if (got != want) { Console.WriteLine($"  WRONG {scenario}: {got} — expected {want}"); wrong++; }
+            if (operation.Steps.Length != steps.Count)
+            {
+                Console.WriteLine($"  WRONG {scenario}: {operation.Steps.Length} step(s), {steps.Count} expected");
+                wrong++;
+            }
+            for (var i = 0; i < Math.Min(operation.Steps.Length, steps.Count); i++)
+            {
+                var step = operation.Steps[i];
+                var line = $"{step.Id}|{step.Key}|{step.Action}|{step.State}|{Bool(step.Succeeded)}|{Where(step.FocusBefore)}|{Where(step.FocusAfter)}";
+                if (line != steps[i]) { Console.WriteLine($"  WRONG {scenario}: {line} — expected {steps[i]}"); wrong++; }
+            }
+        }
+        Console.WriteLine($"export-walk: {screens.Count} screens, {total} steps, {wrong} WRONG");
+        return wrong;
+
+        static string Bool(bool? value) => value is null ? "null" : value.Value ? "true" : "false";
+        static string Where(OperationFocus focus) => focus.FocusedControl ?? focus.State;
+    }
     private static void OneScreen(Project project, AuditResult audit, Cleaner cleaner, XamlDoc doc, JsonObject fingerprint,
         string outDir, HashSet<string> scenarios, ExportTally t, bool verbose)
     {
@@ -183,6 +243,7 @@ internal static partial class WindowCheck
         var missing = new HashSet<string>(StringComparer.Ordinal);
         var loaded = TryLoad(cleaner, doc, ids, missing, out var error);
         List<Node> nodes = [];
+        FocusTrace? trace = null;
         // combination 說的是「在哪一格量的」，不是量出來的值：視窗沒畫出來的時候，那一格還是我們要的那一格。
         double width = 1200, height = 900, scale = 1;
         string language = "en-us", theme = SystemParameters.HighContrast ? "high-contrast" : "default";
@@ -203,6 +264,9 @@ internal static partial class WindowCheck
                 (window.ShowActivated, window.ShowInTaskbar) = (false, false);
                 window.Show();
                 UiaOracle.Host.Pump();
+                // 焦點軌跡要在 CaptureTree 之前：CaptureTree 會一頁一頁切頁籤，切完視窗已經不是剛打開的樣子，
+                // 而使用者按第一下 Tab 的時候看到的就是剛打開的那一頁。
+                trace = TraceFocus(loaded, used, t);
                 CaptureTree(window, new WindowInteropHelper(window).Handle, nodes);
                 if (window.ActualWidth > 0 && window.ActualHeight > 0) (width, height) = (window.ActualWidth, window.ActualHeight);
                 scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
@@ -246,6 +310,32 @@ internal static partial class WindowCheck
             ["fingerprint"] = fingerprint.DeepClone(),
             ["controls"] = controls,
         };
+        if (trace is { } recorded)
+        {
+            screen["operation"] = recorded.Operation;
+            t.Traces++;
+            if (recorded.Hoisted) t.Hoisted++;
+            else if (!recorded.Complete) t.Incomplete++;
+            else
+            {
+                var (match, why, predicted, observed) = CompareCycle(project, doc, ids, recorded.Order);
+                if (match == WalkMatch.Same) t.WalkSame++;
+                else if (match == WalkMatch.Differs) t.WalkDiffer++;
+                else t.WalkPartial++;
+                if (verbose || match == WalkMatch.Differs)
+                {
+                    var verdict = match switch
+                    {
+                        WalkMatch.Same => "walk ok",
+                        WalkMatch.Differs => "WALK DIFFERS",
+                        _ => "static walk is partial, not compared",
+                    };
+                    Console.WriteLine($"  {verdict} {doc.File}{(why is null ? "" : " — " + why)}");
+                    Console.WriteLine($"    static   {predicted}");
+                    Console.WriteLine($"    observed {observed}");
+                }
+            }
+        }
 
         var file = Path.Combine(outDir, scenario + ".json");
         File.WriteAllText(file, screen.ToJsonString(new JsonSerializerOptions
