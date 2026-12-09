@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Add `xamla11y recording` for existing accessibility trees and keyboard traces. XamlA11y now has eighteen kinds of finding across the two entries.
   The three recording rules warn by default. Failed or incomplete capture returns exit 3 and cannot prune a baseline.
 
+- `recording` accepts screen data from a producer that only measured part of a screen. A control without an accessibility
+  or focus section is out of scope rather than a capture failure; a screen with no accessibility measurement at all is
+  reported once and still returns exit 3, because nothing was judged.
+- `scripts/verify-shared-format.sh` checks in CI that the vendored copies of XamlAudit's screen format are byte-identical
+  to the upstream originals.
+
 ### Upgrading
 
 - Use a separate baseline for each entry. A recording also needs an independently supplied expected capture fingerprint.

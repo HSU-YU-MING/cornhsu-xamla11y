@@ -61,6 +61,8 @@ internal static class ScreenSchema
             return false;
         if (rule.TryGetProperty("oneOf", out var variants) && variants.EnumerateArray().Count(variant => Matches(variant, value)) != 1)
             return false;
+        if (rule.TryGetProperty("anyOf", out var branches) && !branches.EnumerateArray().Any(branch => Matches(branch, value)))
+            return false;
         if (rule.TryGetProperty("required", out var required) && (value.ValueKind != JsonValueKind.Object
             || !required.EnumerateArray().All(name => value.TryGetProperty(name.GetString()!, out _)))) return false;
         if (rule.TryGetProperty("properties", out var properties) && (value.ValueKind != JsonValueKind.Object

@@ -631,10 +631,15 @@
         "singleLine": false
       },
       "required": [
-        "id",
-        "accessibility",
-        "resourceLookups",
-        "focus"
+        "id"
+      ],
+      "anyOf": [
+        { "required": ["text"] },
+        { "required": ["accessibility"] },
+        { "required": ["resourceLookups"] },
+        { "required": ["focus"] },
+        { "required": ["foreground"] },
+        { "required": ["background"] }
       ]
     }
   }

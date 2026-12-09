@@ -48,14 +48,21 @@ public static class Auditor
 
         if (recording.Controls.Length == 0)
             ctx.Missing(Checks.RecordedNames, "The platform accessibility tree was not captured.", last);
+        else if (!recording.Controls.Any(control => control.Accessibility is not null))
+            ctx.Missing(Checks.RecordedNames, "The screen data carries no accessibility measurement.", last);
         foreach (var control in recording.Controls)
         {
-            if (control.Accessibility.State != "observed")
-                ctx.Missing(Checks.RecordedNames, "The platform did not supply the accessible name.", last with { ExpectedNode = control.Id });
-            else if (requiredIds.Contains(control.Id) || RecordedNameRule.IsInteractive(control.Accessibility.Role))
-                RecordedNameRule.Check(ctx, control, last);
+            // 這一段不在，是產出端沒量它（共用格式 1.9），不是採集失敗：不點名、不進分母。
+            // 整份都沒有這一段時上面已經記了一筆，而且一個都沒判就會回 exit 3。
+            if (control.Accessibility is { } accessibility)
+            {
+                if (accessibility.State != "observed")
+                    ctx.Missing(Checks.RecordedNames, "The platform did not supply the accessible name.", last with { ExpectedNode = control.Id });
+                else if (requiredIds.Contains(control.Id) || RecordedNameRule.IsInteractive(accessibility.Role))
+                    RecordedNameRule.Check(ctx, control.Id, accessibility, last);
+            }
 
-            if (control.Focus.State != "observed")
+            if (control.Focus is { } focus && focus.State != "observed")
                 ctx.Missing("focus-measurement", "The focus image has no visible positive control or settled capture.", last with { ExpectedNode = control.Id });
         }
 

@@ -10,9 +10,9 @@ internal static class RecordedNameRule
         or "menuitem" or "radiobutton" or "scrollbar" or "slider" or "spinner" or "splitbutton" or "switch"
         or "tab" or "tabitem" or "textbox" or "togglebutton" or "tree" or "treeitem";
 
-    public static void Check(RecordingContext ctx, RecordedControl control, OperationEvidence evidence)
+    public static void Check(RecordingContext ctx, string id, RecordedAccessibility accessibility, OperationEvidence evidence)
     {
-        ctx.Judge(Kinds.RecordedMissingName, control.Accessibility.Name == "" ? "The platform reported an empty accessible name." : null,
-            evidence with { ExpectedNode = control.Id });
+        ctx.Judge(Kinds.RecordedMissingName, accessibility.Name == "" ? "The platform reported an empty accessible name." : null,
+            evidence with { ExpectedNode = id });
     }
 }

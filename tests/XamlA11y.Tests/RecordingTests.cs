@@ -128,6 +128,47 @@ public sealed class RecordingTests
         Assert.Equal(exit, folder.Run("recording", screen, Shared("expected-fingerprint"), Shared("expectations")).Exit);
     }
 
+    // 共用格式 1.9：產出端可以只匯得出別支工具要的欄位。那份資料要讀得進來（不是 exit 2），
+    // 但這支工具一個都沒判，所以不能說「沒問題」。缺的是整份資料的那一段，不是每個控制項
+    // 各缺一次 —— 兩個控制項都沒有無障礙資料，記的是一筆，不是兩筆。
+    [Fact]
+    public void A_producer_that_only_exports_colours_is_read_but_not_trusted()
+    {
+        var screen = Shared("colours-only");
+        using var input = File.OpenRead(screen);
+        using var fingerprint = File.OpenRead(Shared("expected-fingerprint"));
+        using var expectations = File.OpenRead(Shared("expectations"));
+        var recording = ScreenRecording.Read(input);
+        Assert.NotEmpty(recording.Controls);
+        Assert.All(recording.Controls, control =>
+        {
+            Assert.Null(control.Accessibility);
+            Assert.Null(control.Focus);
+        });
+        var result = Auditor.Run(recording, ScreenRecording.ReadFingerprint(fingerprint),
+            ScenarioExpectations.Read(expectations));
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Judged);
+        Assert.Equal(new[] { Checks.RecordedNames, "operation" }, result.Decisions.Select(d => d.Check));
+        Assert.All(result.Decisions, d => Assert.Equal(Verdict.CaptureFailed, d.Verdict));
+        Assert.NotNull(Trust.Why(result, Lang.En));
+        using var folder = new Folder();
+        Assert.Equal(3, folder.Run("recording", screen, Shared("expected-fingerprint"), Shared("expectations")).Exit);
+    }
+
+    // 至少要有一段量測。一段都沒有的控制項會讓彙整看起來有資料、實際上誰都判不了，
+    // 共用格式用 control 的 anyOf 擋它 —— 這條測試是那個關鍵字真的被讀到的證據。
+    [Fact]
+    public void A_control_with_no_measurement_at_all_is_an_input_error()
+    {
+        using var folder = new Folder();
+        var screen = ReadJson(Shared("colours-only"));
+        var control = screen["controls"]![0]!.AsObject();
+        control.Remove("foreground");
+        control.Remove("background");
+        Assert.Equal(2, RunShared(folder, screen));
+    }
+
     [Theory]
     [InlineData("policy", false)]
     [InlineData("requiredControls", false)]
