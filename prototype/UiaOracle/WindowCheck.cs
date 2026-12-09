@@ -166,7 +166,8 @@ internal static partial class WindowCheck
     }
 
     /// <summary>載起來的畫面，加上「這些元素被動過，量到的不算」。</summary>
-    internal sealed record Loaded(Window Window, HashSet<string> Tainted, HashSet<string> Substituted, HashSet<string> Hoisted);
+    internal sealed record Loaded(Window Window, HashSet<string> Tainted, HashSet<string> Substituted, HashSet<string> Hoisted,
+        HashSet<string> DroppedColours);
 
     /// <summary>
     /// 一份文件載成真的視窗。載不起來通常是用到載不到的資源：把那個鍵記下來、拿掉用到它的屬性，再試一次
@@ -178,7 +179,7 @@ internal static partial class WindowCheck
         for (var attempt = 0; attempt < 25; attempt++)
         {
             var (xaml, touched) = cleaner.Document(doc.Root, ids, missing);
-            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted], [.. cleaner.Hoisted]); }
+            try { return new Loaded(Host(SafeMarkup.Parse(xaml, TypeNamed)), touched, [.. cleaner.Substituted], [.. cleaner.Hoisted], [.. cleaner.DroppedColours]); }
             catch (Exception ex)
             {
                 error = ex.GetBaseException().Message.Split('\n')[0];
@@ -258,6 +259,18 @@ internal static partial class WindowCheck
         private HashSet<string> _localKeys = [];
         private HashSet<string> _substituted = [];
         private HashSet<string> _hoisted = [];
+        private HashSet<string> _droppedColours = [];
+
+        /// <summary>這一輪文件裡查不到、因此被丟掉的畫色資源鍵。有一個，畫面上的顏色就不是這個專案的。</summary>
+        public HashSet<string> DroppedColours => _droppedColours;
+
+        private static readonly HashSet<string> PaintProperties =
+            new(StringComparer.Ordinal) { "Background", "Foreground", "BorderBrush", "Fill", "Stroke", "OpacityMask" };
+
+        /// <summary>這個屬性畫不畫顏色（Setter 的 Value 看它設的是哪一個屬性）。</summary>
+        private static bool Paints(string name, XElement e) =>
+            PaintProperties.Contains(name)
+            || (name == "Value" && ((string?)e.Attribute("Property"))?.Split('.').Last() is { } p && PaintProperties.Contains(p));
 
         /// <summary>這一輪文件裡名稱被換成字面值的元素：它們的名稱量到的不是這個專案的。</summary>
         public HashSet<string> Substituted => _substituted;
@@ -391,7 +404,7 @@ internal static partial class WindowCheck
 
         public (XElement Xaml, HashSet<string> Touched) Document(XElement root, Dictionary<XElement, string> ids, HashSet<string> missing)
         {
-            (_ids, _missing, _touched, _substituted, _hoisted) = (ids, missing, [], [], []);
+            (_ids, _missing, _touched, _substituted, _hoisted, _droppedColours) = (ids, missing, [], [], [], []);
             _localKeys = [.. root.Descendants().Select(d => (string?)d.Attribute(X + "Key")).OfType<string>()];
             var type = project.BaseOf(root) is { } b && Types.TryGetValue(b, out var bt) ? bt : null;
             var name = type is not null && typeof(Window).IsAssignableFrom(type) ? "Window" : type is not null && typeof(Page).IsAssignableFrom(type) ? "Page"
@@ -661,6 +674,8 @@ internal static partial class WindowCheck
                     if (XamlMarkup.ResourceKey(value) is { } rk)
                     {
                         if (!_missing.Contains(rk) && (_localKeys.Contains(rk) || _appKeys.Contains(rk))) { copy.SetAttributeValue(name, value); return; }
+                        // 這一筆查不到，所以屬性會留在預設值 —— 畫出來的顏色是我們的，不是這個專案的（坑 9）。
+                        if (Paints(name, e)) _droppedColours.Add(rk);
                         if (isName || name is "Style" or "Template" or "BasedOn" or "ContentTemplate" or "HeaderTemplate" or "Command" || (name == "Value" && Matters(e))) Touch(e);
                         if (isName) Named(copy, name, e);
                         return;

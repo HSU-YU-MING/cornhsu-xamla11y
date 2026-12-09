@@ -28,7 +28,7 @@ check() {
 }
 
 check schemas/screen.schema.json schemas/screen.schema.json
-for sample in expectations colours-only operation-complete operation-interrupted; do
+for sample in expectations colours-only colours-measured operation-complete operation-interrupted; do
   check "samples/shared-recordings/$sample.json" "samples/screens/$sample.json"
 done
 

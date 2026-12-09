@@ -43,9 +43,10 @@ internal static partial class WindowCheck
         public int Screens, Controls, Observed, Substituted, Tainted, NotInTree, Ambiguous, LineBreaks, NotLoadable, Invalid;
         public int Traces, Steps, Incomplete, Hoisted, WalkSame, WalkDiffer, WalkPartial, FocusOnly;
         public int FocusObserved, FocusInvisible, FocusNotObserved, FocusRead, FocusBlind, FocusCaret;
+        public int ColourMeasured, ColourUnresolved, ColourDisagree, ColourUnowned, ColourSeeThrough, ColourUnexplained, ColourThemeless;
     }
 
-    /// <summary>uiaoracle export-screen &lt;專案資料夾&gt; &lt;manifest.json&gt; &lt;輸出資料夾&gt; [--focus]</summary>
+    /// <summary>uiaoracle export-screen &lt;專案資料夾&gt; &lt;manifest.json&gt; &lt;輸出資料夾&gt; [--focus] [--colours]</summary>
     public static int ExportScreens(string[] args)
     {
         var root = args[0];
@@ -103,8 +104,14 @@ internal static partial class WindowCheck
 
         // 焦點框那一段是選用的：它會多開一輪渲染、而且每個控制項寫一張真 App 畫面的 PNG 進 CI 的 artifact，
         // 所以要明講才做。（不搶焦點 —— 螢幕外、沒 Activate 的視窗也量得到，見 FocusCapture 的註解。）
-        var wantFocus = args.Length > 3 && args[3] == "--focus";
-        if (args.Length > 3 && !wantFocus) { Console.Error.WriteLine("the only extra option is --focus"); return 2; }
+        var extra = args[3..];
+        var wantFocus = extra.Contains("--focus");
+        var wantColours = extra.Contains("--colours");
+        if (extra.Any(a => a is not ("--focus" or "--colours")) || extra.Distinct().Count() != extra.Length)
+        {
+            Console.Error.WriteLine("the extra options are --focus and --colours, each at most once");
+            return 2;
+        }
 
         var apps = project.Docs.Where(d => XamlFiles.IsApplication(d.Root, d.File)).ToList();
         var scenarios = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -113,7 +120,7 @@ internal static partial class WindowCheck
         {
             var cleaner = new Cleaner(project);
             cleaner.LoadApp(group.Key, verbose);
-            foreach (var doc in group) OneScreen(project, audit, cleaner, doc, fingerprint, args[2], scenarios, t, verbose, wantFocus);
+            foreach (var doc in group) OneScreen(project, audit, cleaner, doc, fingerprint, args[2], scenarios, t, verbose, wantFocus, wantColours);
         }
 
         Console.WriteLine($"screens: {t.Screens} written, {t.NotLoadable} windows not loadable; controls {t.Controls}: "
@@ -134,6 +141,18 @@ internal static partial class WindowCheck
             if (t.FocusBlind > 0)
                 Console.WriteLine("  a screen with no positive control cannot tell 「nothing was drawn」 from 「we could not see it」: its focus is readFailed");
         }
+        if (wantColours)
+        {
+            Console.WriteLine($"colour: {t.ColourMeasured} control(s) measured, {t.ColourUnresolved} unresolved "
+                + $"(of which {t.ColourDisagree} because their own text runs disagree); "
+                + $"{t.ColourUnowned} rendered text run(s) belong to no exported control");
+            if (t.ColourThemeless > 0)
+                Console.WriteLine($"  {t.ColourThemeless} screen(s) reference a paint resource the sandbox could not find: every colour on them is readFailed, because what was drawn is ours and not the project's");
+            if (t.ColourUnexplained > 0)
+                Console.WriteLine($"  {t.ColourUnexplained} run(s) whose pair does not explain the picture (a colour emoji, a neighbour's text in the same box, or text the same colour as its background)");
+            if (t.ColourSeeThrough > 0)
+                Console.WriteLine($"  {t.ColourSeeThrough} run(s) sit where the window painted no background: what is behind the text is not in the capture");
+        }
         if (t.LineBreaks > 0) Console.WriteLine($"  {t.LineBreaks} accessible name(s) contain a line break, which the format cannot carry: reported as not observed");
         if (t.Invalid > 0) { Console.Error.WriteLine($"{t.Invalid} written screen(s) failed the shared schema — that is a bug in this exporter"); return 1; }
         if (t.Screens == 0) { Console.Error.WriteLine("no screen was written"); return 3; }
@@ -147,7 +166,8 @@ internal static partial class WindowCheck
     /// </summary>
     public static int CheckExport() => InFixture("names", CheckNames)
         + InFixture("walk", CheckWalk)
-        + InFixture("focus", CheckFocus, "--focus");
+        + InFixture("focus", CheckFocus, "--focus")
+        + InFixture("colour", CheckColour, "--colours");
 
     private static int InFixture(string fixture, Func<string, int> compare, params string[] extra)
     {
@@ -192,6 +212,44 @@ internal static partial class WindowCheck
             if (got != want) { Console.WriteLine($"  WRONG {parts[0]}: {got} — expected {want}"); wrong++; }
         }
         Console.WriteLine($"export-names: {expected.Count} controls, {wrong} WRONG");
+        return wrong;
+    }
+
+    /// <summary>
+    /// 合成顏色（facts/export-colour.txt）：量到的那一組，以及量不到的三種原因各自記成什麼。
+    /// 守的是「算出來的顏色要解釋得了畫面」：QuillNest 的 CalendarView 有 55 個控制項，
+    /// 筆刷解析成全透明之後量起來是白疊白 1.00:1 —— 交出去就是 55 筆憑空捏造的 finding。
+    /// </summary>
+    private static int CheckColour(string outDir)
+    {
+        var wrong = 0;
+        var expected = Facts("export-colour.txt");
+        var screens = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var parts in expected)
+        {
+            if (parts is not ["control", var scenario, var id, var state, var fore, var back])
+            {
+                Console.WriteLine("  WRONG export-colour.txt: " + string.Join("|", parts));
+                wrong++;
+                continue;
+            }
+            if (!screens.TryGetValue(scenario, out var screen))
+            {
+                var file = Path.Combine(outDir, scenario + ".json");
+                if (!File.Exists(file)) { Console.WriteLine($"  WRONG {scenario}: not exported"); wrong++; continue; }
+                using var written = File.OpenRead(file);
+                screens[scenario] = screen = JsonNode.Parse(written) as JsonObject
+                    ?? throw new InvalidDataException(scenario + " is not a JSON object");
+            }
+            var control = (screen["controls"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["id"] == id);
+            if (control is null) { Console.WriteLine($"  WRONG {scenario}/{id}: not exported"); wrong++; continue; }
+            var got = control["colourMeasurement"] is not JsonObject ink
+                ? "(no colour section)|-|-"
+                : $"{(string?)ink["state"]}|{(string?)ink["foreground"] ?? "-"}|{(string?)ink["background"] ?? "-"}";
+            var want = $"{state}|{fore}|{back}";
+            if (got != want) { Console.WriteLine($"  WRONG {scenario}/{id}: {got} — expected {want}"); wrong++; }
+        }
+        Console.WriteLine($"export-colour: {expected.Count} controls, {wrong} WRONG");
         return wrong;
     }
 
@@ -280,7 +338,7 @@ internal static partial class WindowCheck
         static string Where(OperationFocus focus) => focus.FocusedControl ?? focus.State;
     }
     private static void OneScreen(Project project, AuditResult audit, Cleaner cleaner, XamlDoc doc, JsonObject fingerprint,
-        string outDir, HashSet<string> scenarios, ExportTally t, bool verbose, bool wantFocus)
+        string outDir, HashSet<string> scenarios, ExportTally t, bool verbose, bool wantFocus, bool wantColours)
     {
         if (XamlFiles.IsApplication(doc.Root, doc.File) || doc.Root.Name.LocalName == "ResourceDictionary") return;
         // 匯出端的分母就是靜態掃描判過的那些元素：兩邊看的是同一批，對不上才對得出東西來。
@@ -305,6 +363,7 @@ internal static partial class WindowCheck
         List<Node> nodes = [];
         FocusTrace? trace = null;
         Dictionary<string, JsonObject>? focus = null;
+        Dictionary<string, JsonObject>? colours = null;
         // combination 說的是「在哪一格量的」，不是量出來的值：視窗沒畫出來的時候，那一格還是我們要的那一格。
         double width = 1200, height = 900, scale = 1;
         string language = "en-us", theme = SystemParameters.HighContrast ? "high-contrast" : "default";
@@ -331,6 +390,7 @@ internal static partial class WindowCheck
                 CaptureTree(window, new WindowInteropHelper(window).Handle, nodes);
                 // 焦點框排在 CaptureTree 之後：它會把焦點搬來搬去，而 CaptureTree 要的是剛打開的那一棵樹。
                 if (wantFocus) focus = CaptureFocus(loaded, ids, outDir, scenario, t);
+                if (wantColours) colours = CaptureColours(loaded, t);
                 if (window.ActualWidth > 0 && window.ActualHeight > 0) (width, height) = (window.ActualWidth, window.ActualHeight);
                 scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
                 language = window.Language.IetfLanguageTag;
@@ -354,6 +414,7 @@ internal static partial class WindowCheck
             var control = new JsonObject { ["id"] = id, ["accessibility"] = Accessibility(cleaner, loaded, element, id, byId, t) };
             // 量不到的那一段整段不寫（格式 1.9），不是寫一個空的進去。
             if (focus is not null && focus.TryGetValue(id, out var measured)) control["focus"] = measured;
+            if (colours is not null && colours.TryGetValue(id, out var ink)) control["colourMeasurement"] = ink;
             controls.Add(control);
         }
 

@@ -1,0 +1,22 @@
+# 畫面上的字實際是什麼顏色疊什麼顏色。固定案例在 fixtures/colour，uiaoracle check-export 會實跑匯出端
+# （帶 --colours）再比這張表。
+# control|<情境>|<控制項 id>|<state>|<foreground，沒有寫 ->|<background，沒有寫 ->
+#
+# Painted：四種結果各一個。
+#   plain 是唯一量到的一組，值就是 XAML 裡寫下去的那兩個。
+#   dim 的不透明度包著畫底色的那一層，字與底一起被調暗，字算不出來（兩個未知數一條式子）→ readFailed。
+#   gradient 的背景真的不是單一顏色 → backgroundNotUniform。
+#   two 一個控制項裡兩段不同色的字 → runsDisagree，格式一個控制項只放一組值，挑一組就是在替別人做判斷。
+control|Painted|dim|readFailed|-|-
+control|Painted|gradient|backgroundNotUniform|-|-
+control|Painted|plain|measured|#eeeeee|#202020
+# same 的字色跟底色一樣：驗不了，所以不交（那 55 筆就是這一類）。
+control|Painted|same|readFailed|-|-
+# textdim 的不透明度只調暗字自己：算得出來，而且畫面證實了它。宣告 #eeeeee，畫出來是混過的。
+control|Painted|textdim|measured|#878787|#202020
+control|Painted|two|runsDisagree|-|-
+#
+# Themeless：有一個畫色的資源鍵查不到 → 整個畫面 readFailed，連底色寫死的 beside 也一樣。
+#            挑「哪些還能用」就是在猜（坑 9）。
+control|Themeless|beside|readFailed|-|-
+control|Themeless|themed|readFailed|-|-

@@ -33,7 +33,7 @@ Keep native role and name observations separate from spoken output. For NVDA or 
 On Windows, the prototype exporter writes screen data for every window of a real WPF project:
 
 ```sh
-dotnet run -c Release --project prototype/UiaOracle -- export-screen <project folder> <manifest.json> <output folder> [--focus]
+dotnet run -c Release --project prototype/UiaOracle -- export-screen <project folder> <manifest.json> <output folder> [--focus] [--colours]
 ```
 
 The manifest supplies what cannot be measured: `tools` with the four versions and dirty states, and optionally `appCommit`
@@ -41,8 +41,9 @@ The manifest supplies what cannot be measured: `tools` with the four versions an
 screen cannot claim a revision other than the one it measured. It exits 2 on a manifest or project it cannot use, 1 when a
 screen it wrote fails the shared schema, and 3 when it wrote no screen or measured no control.
 
-It writes `accessibility`, the keyboard trace, and with `--focus` the focus images. Text measurement, resource lookups
-and colours have no producer yet, so those sections are absent rather than empty — shared format 1.9.
+It writes `accessibility`, the keyboard trace, with `--focus` the focus images and with `--colours` the composited
+colours. Text measurement and resource lookups have no producer yet, so those sections are absent rather than empty —
+shared format 1.9.
 
 The exporter loads other people's XAML through the same sandbox as `check-windows`, which rewrites the markup. Two consequences
 for the data:
@@ -94,6 +95,60 @@ start hidden, some are in popups, some it is unsure about — and those screens 
 disagreements: a disagreement there would dress "I did not see it" up as "I saw something different". Across Cornea, Kindling
 and QuillNest (41 screens, 637 steps) 8 screens were comparable and all 8 agreed.
 
+### Composited colours
+
+`--colours` adds the `colourMeasurement` section (shared format 1.10). What a static scan can read is the colour a style
+declares; what this measures is the colour that ends up on the screen. Those differ, and the difference is the whole
+point: ZeroCel reported a screen on 2026-11-25 where XamlContrast passed all 757 pairs while the running app showed
+black text on a purple field at 2.66:1. The tool had not miscalculated — it was grading a colour that never got painted.
+
+The background is read from a capture taken with the text hidden, sampled inside the text's own bounds. Hiding means
+setting `Foreground` to `Transparent`, not collapsing the element, so the layout cannot move and the sample box still
+describes the same piece of screen; across 40 screens of three projects the layout never moved. The bounds carry no
+margin: the focus section adds 8 pixels because a focus ring is drawn outside the element, and reusing that margin here
+pulled the control's own border into the sample and dropped the share of text sitting on a single colour from 87% to 45%.
+Sampling the colour at the edge of drawn glyphs is what the format's `backgroundFromTextHiddenCapture` exists to rule
+out: those pixels are antialiasing, a blend that is neither the text nor the background.
+
+The foreground is the live `Foreground` brush — after styles, themes and triggers — composited over the measured
+background through its own alpha and the opacity chain above it. Of 955 rendered text runs, every single foreground was
+an opaque solid brush, so the compositing step rarely changes anything; it is still done, because what the format
+guarantees is that the value has been composited.
+
+**Nothing is published that the picture does not confirm.** Every pixel in the box, composited over the measured
+background, has to fall between the two measured colours, and at least one pixel has to reach the foreground end. Three
+things fail that test, all of them found by running it:
+
+- Text the same colour as its background. The segment collapses to a point, so there is nothing to verify, and "this app
+  really draws invisible text" cannot be told from "the sandbox did not paint this screen the way the app does". The
+  second really happens: QuillNest's `CalendarView` has 55 controls whose `Tag="Active"` trigger sets `Foreground` to
+  `White` and `Background` to a `DynamicResource` that resolves to `#00FFFFFF` — fully transparent. The white text
+  survives, the field behind it does not, and the pair measures as white on white at 1.00:1. Fabricating 55 findings is
+  worse than missing one.
+- A colour emoji. `📅` and `⚙️` are not drawn in the foreground brush at all, so their pixels are nowhere near the
+  segment.
+- A neighbour's text in the same box. Text bounds overlap, and a neighbour's glyphs are usually a different colour.
+
+Glyph pixels in a `RenderTargetBitmap` are premultiplied and not fully opaque — in one 229×15 run, 932 of its pixels
+carried an alpha below 255 while the background around them was 255. They have to be composited back over the background
+before they can be compared; without that step a whole screen of ordinary text fails the check, which is how this was
+found.
+
+A screen that references a paint resource the sandbox could not find reports `readFailed` for every control on it,
+including the ones whose colours are written out literally. A dropped `DynamicResource` leaves the property at its
+default, so what was drawn is ours and not the project's, and picking which controls on that screen are still usable
+would be a guess.
+
+Across Cornea, Kindling and QuillNest: 164 controls measured, 305 unresolved, and 541 rendered text runs that belong to
+no exported control — the section's unit is the control, and half the text on a screen sits in something the exporter
+does not export. Of the 164 measured pairs, six fall below 4.5:1, and no pair measures 1.00:1. Four of the six are one
+Kindling view whose text declares `#A0A0A0` on `#272727` — 5.3:1 on paper — and draws `#6d6d6d` on `#272727`, 2.89:1,
+because an opacity above it dims the text and not the field behind it. That is the case a static scan cannot reach.
+
+When an opacity sits above the element that paints the background, both colours are dimmed and the foreground cannot be
+recovered: the screen shows `opacity × text + (1 − opacity) × whatever is further back`, and what is further back is not
+in the capture. Two unknowns, one equation. Those report `readFailed` rather than a computed guess.
+
 ### Focus indicators
 
 `--focus` adds the `focus` section. It is off by default because it renders the window once per control and writes one
@@ -140,11 +195,13 @@ the shared format has no field for the amount. The data is recorded so that the 
 than on a guess.
 
 `uiaoracle check-export` runs the exporter on the fixed cases in [fixtures/names](../prototype/UiaOracle/fixtures/names),
-[fixtures/walk](../prototype/UiaOracle/fixtures/walk) and [fixtures/focus](../prototype/UiaOracle/fixtures/focus), and compares
-the result with [facts/export-names.txt](../prototype/UiaOracle/facts/export-names.txt), one line per name source,
-[facts/export-walk.txt](../prototype/UiaOracle/facts/export-walk.txt), one line per step, and
-[facts/export-focus.txt](../prototype/UiaOracle/facts/export-focus.txt), one line per control. Run it after any change to how
-the sandbox rewrites markup or to how focus is read or captured.
+[fixtures/walk](../prototype/UiaOracle/fixtures/walk), [fixtures/focus](../prototype/UiaOracle/fixtures/focus) and
+[fixtures/colour](../prototype/UiaOracle/fixtures/colour), and compares the result with
+[facts/export-names.txt](../prototype/UiaOracle/facts/export-names.txt), one line per name source,
+[facts/export-walk.txt](../prototype/UiaOracle/facts/export-walk.txt), one line per step,
+[facts/export-focus.txt](../prototype/UiaOracle/facts/export-focus.txt), one line per control, and
+[facts/export-colour.txt](../prototype/UiaOracle/facts/export-colour.txt), one line per control. Run it after any change to
+how the sandbox rewrites markup, or to how focus or colour is read.
 
 ## Demo cases and native checks
 

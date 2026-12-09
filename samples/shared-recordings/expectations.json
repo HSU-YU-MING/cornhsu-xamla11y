@@ -50,6 +50,14 @@
       "task-node-unreachable": "missing-measurement",
       "dialog-focus-not-restored": "missing-measurement"
     },
+    "colours-measured.json": {
+      "text-contrast": "rule-violation",
+      "resource-key-resolves": "missing-measurement",
+      "text-fits": "missing-measurement",
+      "recorded-missing-name": "missing-measurement",
+      "task-node-unreachable": "missing-measurement",
+      "dialog-focus-not-restored": "missing-measurement"
+    },
     "colours-only.json": {
       "text-contrast": "pass",
       "resource-key-resolves": "missing-measurement",
