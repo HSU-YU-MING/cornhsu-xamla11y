@@ -156,6 +156,44 @@ public sealed class RecordingTests
         Assert.Equal(3, folder.Run("recording", screen, Shared("expected-fingerprint"), Shared("expectations")).Exit);
     }
 
+    // 共用格式 1.7 答應過：同一個版本只會加選填欄位，現有的讀取端跳過不認得的就好。
+    // colourMeasurement 是 1.10 新加的一段，這支工具的模型沒有欄位放它 —— 這兩條測試是那句
+    // 承諾的證據。第一條：有一段這支讀得懂的量測、再掛上那一段不認得的，判定要一模一樣。
+    [Fact]
+    public void A_section_this_tool_does_not_know_changes_nothing()
+    {
+        var plain = ReadJson(Shared("colours-only"));
+        var grafted = ReadJson(Shared("colours-only"));
+        var newSection = ReadJson(Shared("colours-measured"))["controls"]![0]!["colourMeasurement"]!;
+        foreach (var control in grafted["controls"]!.AsArray())
+            control!.AsObject()["colourMeasurement"] = newSection.DeepClone();
+
+        using var folder = new Folder();
+        Assert.Equal(3, RunShared(folder, plain));
+        Assert.Equal(3, RunShared(folder, grafted));
+        Assert.Equal(Verdicts(plain), Verdicts(grafted));
+    }
+
+    // 第二條：產出端只匯得出那一段新的，這支還是讀得進來（不是 exit 2），而且一個都沒判。
+    [Fact]
+    public void A_producer_that_only_exports_the_new_section_is_read_but_not_trusted()
+    {
+        using var folder = new Folder();
+        Assert.Equal(3, RunShared(folder, ReadJson(Shared("colours-measured"))));
+        Assert.Equal(Verdicts(ReadJson(Shared("colours-only"))), Verdicts(ReadJson(Shared("colours-measured"))));
+    }
+
+    private static string Verdicts(JsonObject screen)
+    {
+        using var fingerprint = File.OpenRead(Shared("expected-fingerprint"));
+        using var expectations = File.OpenRead(Shared("expectations"));
+        using var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(screen.ToJsonString()));
+        var result = Auditor.Run(ScreenRecording.Read(input),
+            ScreenRecording.ReadFingerprint(fingerprint), ScenarioExpectations.Read(expectations));
+        return string.Join(";", result.Decisions.Select(d => d.Check + "=" + d.Verdict))
+            + "|judged=" + result.Judged + "|findings=" + result.Findings.Count;
+    }
+
     // 至少要有一段量測。一段都沒有的控制項會讓彙整看起來有資料、實際上誰都判不了，
     // 共用格式用 control 的 anyOf 擋它 —— 這條測試是那個關鍵字真的被讀到的證據。
     [Fact]
