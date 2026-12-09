@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 - The package page and SARIF link to https://cornhsu.com/xaml-audit/xamla11y.
+- All seven shared samples from XamlAudit are now vendored and checked for drift, and a test asserts this
+  tool's verdict for each of its three rules against `expectations.json`'s own columns. `pass.json`,
+  `violation.json` and `missing.json` were missing before, which is to say the three samples that carry a
+  real pass, a real violation and a real "not measured" for `recorded-missing-name` were the ones not being
+  run. The table's answers match this tool on all seven; when upstream changes the table or a sample, the
+  test goes red instead of the gap sitting there quietly.
 - Add `xamla11y recording` for existing accessibility trees and keyboard traces. XamlA11y now has eighteen kinds of finding across the two entries.
   The three recording rules warn by default. Failed or incomplete capture returns exit 3 and cannot prune a baseline.
 
