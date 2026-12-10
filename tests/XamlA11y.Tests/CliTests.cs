@@ -19,6 +19,72 @@ public sealed class CliTests
         Assert.Equal(1, p.Run("recording", capture, fingerprint, Kit.RecordingSample("expectations"), "--fail-on", "warn").Exit);
     }
 
+    /// <summary>
+    /// 第二個入口的三種寫法**輸出要逐字相同**。
+    ///
+    /// ⚠ 比的是整份 stdout，不是退出碼：只比退出碼的話，三條路各讀了不同的檔也會一起 0。
+    /// 旗標那一組是四件套共同的寫法（另外三支只能是旗標 —— 它們的第一個位置參數是掃描根，
+    /// 而那是 XamlContrast 1.x 的凍結語法）；位置參數與 `recording` 子指令 0.1 就有，所以留著。
+    /// </summary>
+    [Fact]
+    public void The_three_ways_to_name_a_recording_print_the_same_thing()
+    {
+        using var p = new Folder();
+        string[] inputs = [Kit.RecordingSample("unreachable"), Kit.RecordingSample("expected-fingerprint"), Kit.RecordingSample("expectations")];
+        var positional = p.Run("recording", inputs[0], inputs[1], inputs[2]);
+        var flagged = p.Run("recording", "--screen", inputs[0], "--expect-fingerprint", inputs[1], "--expectations", inputs[2]);
+        var atRoot = p.Run("--screen", inputs[0], "--expect-fingerprint", inputs[1], "--expectations", inputs[2]);
+
+        Assert.Equal(0, positional.Exit);
+        Assert.Equal(positional.Exit, flagged.Exit);
+        Assert.Equal(positional.Exit, atRoot.Exit);
+        Assert.Equal(positional.Out, flagged.Out);
+        Assert.Equal(positional.Out, atRoot.Out);
+    }
+
+    /// <summary>
+    /// ⚠ 混用兩種寫法是用法錯誤，不是「旗標贏」或「位置參數贏」。挑一邊贏的話，另一邊那份
+    /// 畫面資料被靜靜丟掉，而輸出長得跟讀對了一模一樣 —— 沒有人會發現讀的是另一份。
+    /// </summary>
+    [Fact]
+    public void Mixing_the_two_spellings_is_a_usage_error()
+    {
+        using var p = new Folder();
+        var one = Kit.RecordingSample("normal");
+        var run = p.Run("recording", one, Kit.RecordingSample("expected-fingerprint"), Kit.RecordingSample("expectations"), "--screen", one);
+        Assert.Equal(2, run.Exit);
+        Assert.Contains("not both", run.Err, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ⚠ `audit` 沒有旗標白名單，所以 `Options` 一收這三個旗標，`audit . --screen x` 就會
+    /// **默默忽略**它、照常稽核專案 —— 輸出看起來完全正常。三個指令都要擋，而且要指去對的地方
+    /// （`fix` 的通用訊息說 "belongs to 'xamla11y audit'"，對這三個是錯的指路）。
+    /// </summary>
+    [Theory]
+    [InlineData("audit")]
+    [InlineData("walk")]
+    [InlineData("fix")]
+    public void The_recording_flags_are_refused_by_the_project_commands(string command)
+    {
+        using var p = new Folder();
+        p.Add("a.xaml", "<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' />");
+        var run = p.Run(command, p.Root, "--screen", Kit.RecordingSample("normal"));
+        Assert.Equal(2, run.Exit);
+        Assert.Contains("reads recorded screen data", run.Err, StringComparison.Ordinal);
+    }
+
+    /// <summary>三個輸入缺一個就是用法錯誤：少一個就讀不成，不要猜一個預設檔名。</summary>
+    [Fact]
+    public void The_flag_spelling_needs_all_three_inputs()
+    {
+        using var p = new Folder();
+        var run = p.Run("--screen", Kit.RecordingSample("normal"));
+        Assert.Equal(2, run.Exit);
+        Assert.Contains("--expect-fingerprint", run.Err, StringComparison.Ordinal);
+        Assert.Contains("--expectations", run.Err, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Help_works_after_the_command()
     {

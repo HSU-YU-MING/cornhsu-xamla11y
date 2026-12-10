@@ -13,35 +13,68 @@ internal static class RecordingCommand
     private static readonly HashSet<string> Supported = new(StringComparer.Ordinal)
     {
         "--json", "--lang", "--standard", "--level", "--config", "--fail-on",
-        "--baseline", "--write-baseline", "--prune-baseline"
+        "--baseline", "--write-baseline", "--prune-baseline",
+        "--screen", "--expect-fingerprint", "--expectations"
     };
 
+    /// <summary>
+    /// 兩種寫法都認：三個位置參數（0.1 就有的，不能拿掉），或
+    /// <c>--screen … --expect-fingerprint … --expectations …</c>。
+    ///
+    /// ⚠ 四件套對齊：旗標那一組是**四支共同的寫法**，而且方向只能是「加」。
+    /// 另外三支的第二個入口只能是旗標 —— XamlContrast 與 XamlKeys 的第一個位置參數是掃描根，
+    /// 裸的 <c>screen</c> 關鍵字會跟同名資料夾撞，而命令列語法是 XamlContrast 1.x 的凍結面
+    /// （第 1 面），所以它永遠加不了子指令。這支的子指令與位置參數先有，所以是加別名、不是改名
+    /// （跟 <c>rules</c>／<c>--rules</c> 同一個處理）。
+    ///
+    /// ⚠ 兩種寫法**不可以混用**。混著給的話「哪一個贏」沒有一個不會讓人猜錯的答案，
+    /// 而猜錯的代價是讀了另一份畫面資料還以為讀的是這一份。
+    /// </summary>
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
     {
-        if (args.Length < 3 || args[..3].Any(arg => arg.StartsWith('-')))
+        var positional = args.Length > 0 && !args[0].StartsWith('-');
+        if (positional && (args.Length < 3 || args[..3].Any(arg => arg.StartsWith('-'))))
             return Error("recording needs a screen file, an expected fingerprint file, and a scenario expectations file");
-        var (opts, error) = Options.Parse(args[3..]);
+        var (opts, error) = Options.Parse(positional ? args[3..] : args);
         if (error is not null) return Error(error);
-        if (opts.Root is not null) return Error("unexpected positional argument after the scenario expectations file");
+        if (opts.Root is not null)
+            return Error(positional
+                ? "unexpected positional argument after the scenario expectations file"
+                : $"unexpected positional argument: {opts.Root} -- with --screen the three inputs are flags");
         if (opts.Given.FirstOrDefault(s => !Supported.Contains(s)) is { } unsupported)
             return Error($"{unsupported} is not supported by 'xamla11y recording'");
+
+        string screenPath, fingerprintPath, expectationsPath;
+        if (positional)
+        {
+            // 混用是用法錯誤，不是「旗標贏」或「位置參數贏」—— 讀錯一份畫面資料不會有人發現
+            if (new[] { opts.Screen, opts.ExpectFingerprint, opts.Expectations }.OfType<string>().Any())
+                return Error("give the three inputs either as positional arguments or as --screen/--expect-fingerprint/--expectations, not both");
+            (screenPath, fingerprintPath, expectationsPath) = (args[0], args[1], args[2]);
+        }
+        else
+        {
+            if (opts.Screen is null || opts.ExpectFingerprint is null || opts.Expectations is null)
+                return Error("--screen needs --expect-fingerprint <file> and --expectations <file> as well");
+            (screenPath, fingerprintPath, expectationsPath) = (opts.Screen, opts.ExpectFingerprint, opts.Expectations);
+        }
         if (opts.PruneBaseline && opts.Baseline is null) return Error("--prune-baseline needs --baseline <file>");
         if (opts.WriteBaseline is not null && (opts.Baseline is not null || opts.Json is not null))
             return Error("--write-baseline cannot be combined with --baseline or --json");
 
         try
         {
-            var inputs = new[] { args[0], args[1], args[2], opts.Baseline, opts.Config }.OfType<string>().Select(Path.GetFullPath).ToArray();
+            var inputs = new[] { screenPath, fingerprintPath, expectationsPath, opts.Baseline, opts.Config }.OfType<string>().Select(Path.GetFullPath).ToArray();
             var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
             if (new[] { opts.Json, opts.WriteBaseline }.OfType<string>().Any(p => inputs.Contains(Path.GetFullPath(p), pathComparer))
                 || opts.PruneBaseline && inputs.Take(3).Contains(Path.GetFullPath(opts.Baseline!), pathComparer))
                 return Error("an output path would overwrite a recording input");
 
-            opts.Root = Path.GetDirectoryName(Path.GetFullPath(args[0]));
+            opts.Root = Path.GetDirectoryName(Path.GetFullPath(screenPath));
             if (Setup.Load(opts, stderr) is not { } setup) return 2;
-            using var input = Open(args[0]);
-            using var fingerprint = Open(args[1]);
-            using var expectations = Open(args[2]);
+            using var input = Open(screenPath);
+            using var fingerprint = Open(fingerprintPath);
+            using var expectations = Open(expectationsPath);
             var r = Auditor.Run(ScreenRecording.Read(input), ScreenRecording.ReadFingerprint(fingerprint),
                 ScenarioExpectations.Read(expectations), setup.Audit);
             var why = Trust.Why(r, setup.Lang);

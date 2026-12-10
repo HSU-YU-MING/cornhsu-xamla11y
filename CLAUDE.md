@@ -79,6 +79,29 @@
 4. `uiaoracle record tests/XamlA11y.Tests/uia-facts.json`：把 WPF 的答案錄給跨平台的測試。**只錄真值，不錄工具的答案。**
 5. `scripts/corpus-fetch.sh` 抓語料（`docs/corpus.tsv`，commit 釘死），`scripts/corpus-run.sh <輸出資料夾>` 前後各一次，`node scripts/corpus-diff.mjs 前 後` 逐類抽樣看原始碼，`node scripts/docs-corpus.mjs <輸出> --update` 重貼 `docs/verification.md`、`驗證.md` 的表。Oracle 抓規則想錯，語料抓規則想漏 —— 兩個都要。
 
+## 第二個入口的共同寫法是**旗標**
+
+```bash
+xamla11y --screen <screen.json> --expect-fingerprint <fp.json> --expectations <e.json>
+```
+
+四支工具同一個寫法。**為什麼是旗標而不是子指令**：XamlContrast 與 XamlKeys 的第一個位置
+參數是掃描根，裸的 `screen` 關鍵字會跟專案裡同名的資料夾撞，而命令列語法是 XamlContrast
+1.x 的凍結面（第 1 面）—— 它永遠加不了子指令。以 `-` 開頭的字則永遠不可能是子指令名，
+所以旗標是唯一四支都容得下的形狀。（跟 `rules`／`--rules` 同一個推理。）
+
+這支的 `recording` 子指令與三個位置參數 0.1 就有，**留著當別名，不是改名**。三種寫法的
+stdout 逐字相同，`The_three_ways_to_name_a_recording_print_the_same_thing` 比的是整份輸出
+不是退出碼 —— 只比退出碼的話，三條路各讀了不同的檔也會一起 0。
+
+⚠ **兩種寫法不可以混用**（exit 2）。挑一邊贏的話，另一邊那份畫面資料被靜靜丟掉，
+而輸出長得跟讀對了一模一樣。
+
+⚠ **`audit` 沒有旗標白名單**（`walk` 與 `fix` 有），所以 `Options` 一收這三個旗標，
+`audit . --screen x` 就會默默忽略它、照常稽核專案。三個指令都擋，而且用的是同一句話
+（`Options.RecordingFlag`）—— `fix` 的通用訊息說「belongs to 'xamla11y audit'」，
+對這三個是錯的指路，因為 `audit` 也不收。
+
 ## `dotnet format` 是 CI 的一關（2026-12-10 起）
 
 **送 PR 前跑一次 `dotnet format XamlA11y.slnx`**，不然會為了縮排來回一趟。XamlContrast 從一開始
