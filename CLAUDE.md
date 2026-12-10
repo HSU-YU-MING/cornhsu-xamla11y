@@ -66,6 +66,14 @@
 2. `dotnet build prototype/UiaOracle -c Release`，跑 `uiaoracle check`（約 4 分鐘，會在螢幕左上角開小視窗、搶焦點）。**任何一個 WRONG 都不能放過。**
 3. `uiaoracle check-corpus <專案資料夾…>`：真實專案的形狀。`uiaoracle check-windows <專案資料夾…>`：整個檔案連樣式、資源載進真的 WPF（視窗在螢幕外，不搶焦點；49 個專案約 40 分鐘，開四個平行約 15 分鐘）。
    `uiaoracle check-export`：匯出端把名稱的每一種來源寫成什麼（`fixtures/names` → `facts/export-names.txt`）、鍵盤軌跡每一步走到哪（`fixtures/walk` → `facts/export-walk.txt`）、焦點框看不看得見（`fixtures/focus` → `facts/export-focus.txt`，實跑帶 `--focus`）、實際畫出來的顏色（`fixtures/colour` → `facts/export-colour.txt`，實跑帶 `--colours`）、文字排出來多寬（`fixtures/text` → `facts/export-text.txt`，實跑帶 `--text`）、資源查找解析到什麼（`fixtures/lookups` 與 `fixtures/lookups-code` → `facts/export-lookups.txt`、`export-lookups-code.txt`，實跑帶 `--lookups`；兩份 XAML 逐字相同，差一個碰 `MergedDictionaries` 的 `.cs`，守的是「什麼時候才敢寫 NotFound」）—— 動到 `Cleaner`，或焦點、顏色、文字、查找怎麼讀怎麼量就要跑。
+   **這七個案例 CI 的 `windows` job 也跑一次**（2026-12-10 起）：`check-export` 收案例名當篩選，不給就全部跑，所以本機這一行一個字都沒變。
+   ⚠ **為什麼七個都進得了 CI，是量出來的不是推的。** 原本預期 `focus`／`colour`／`text` 那三個會在 runner 上掛掉或飄 ——
+   它們要開真的 WPF 視窗**再讀像素**（焦點框看不看得見、合成出來的顏色、文字排出來多寬），而桌面、DPI、字型都是 runner 說了算。
+   實際在 `windows-latest` 上跑出來跟本機**逐字相同**：`names` 3 控制項、`walk` 2 畫面 8 步、`focus` 5（2 量到、1 沒畫、1 讀不到、2 不可信）、
+   `colour` 8（2 量到、6 不確定）、`text` 8（6 量到）、`lookups` 12 決定（10 found、2 not found）、`lookups-code` 10 決定 + 2 unknown，七個都 0 WRONG。
+   ⚠ **哪天它因為 runner 的字型或 DPI 變動而紅，先拿上面那組數字對是哪一個案例飄了，把那一個從 ci.yml 那一行拿掉並寫下理由** ——
+   一個會隨機紅的閘門會被關掉（憲法第 4 條），而**整行拿掉就等於回到查找那條線沒有 CI 的狀態**，那是這一步要修的事。
+   ⚠ `check-export` 的案例名**打錯一律 exit 2**，不當成「沒有符合的案例」靜靜跑完 0 個然後綠：那個綠燈長得跟「七個案例都過了」一模一樣。
    別人的 XAML 一律過 `SafeMarkup`（白名單）才交給 XamlReader；改它之後跑 `uiaoracle check-hostile`。
    名稱的規則大改之後，用真的 NVDA 再走一次：`node prototype/UiaOracle/nvda.mjs … zh_TW` 與 `… en`（各約 4 分鐘，會出聲、搶焦點，先講；只在自己的視窗是前景時按鍵），`nvda-merge.mjs` 合成 `nvda-facts.json`。走訪的另外跑：最後加 `nvda-walk.txt`（各約 3 分鐘），`nvda-merge.mjs --walk` 合成 `nvda-walk-facts.json`。
 4. `uiaoracle record tests/XamlA11y.Tests/uia-facts.json`：把 WPF 的答案錄給跨平台的測試。**只錄真值，不錄工具的答案。**
