@@ -5,6 +5,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`--rules` as an alias for the `rules` subcommand.** Byte-identical output; `--lang` works on both,
+  and the usage message now names whichever one you typed instead of always saying `rules`.
+
+  The other three tools in the set can only take this as a flag — a bare `rules` keyword would be
+  ambiguous with a folder of that name, and for XamlContrast 1.x the command syntax is frozen. The
+  subcommand came first here and is not going away, so this is an addition, not a rename.
+
 - **The screen exporter records resource lookups.** `uiaoracle export-screen --lookups` writes the shared format's
   `resourceLookups` section. With this, every optional section of shared format 1 has a producer.
 

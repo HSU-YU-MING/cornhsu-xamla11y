@@ -51,6 +51,25 @@ public sealed class CliTests
         Assert.Equal(2, f.Run("rules", "extra").Exit);
     }
 
+    [Fact] // 四件套對齊：另外三支的規則目錄只能是旗標（裸的 rules 關鍵字會跟同名資料夾撞，
+           // 而那是 XamlContrast 1.x 的凍結語法）。這裡的子指令先有，所以加別名、不改名
+    public void The_rules_flag_is_the_same_as_the_rules_subcommand()
+    {
+        using var f = new Folder();
+        Assert.Equal(f.Run("rules").Out, f.Run("--rules").Out);
+        Assert.Equal(f.Run("rules", "--lang", "zh-Hant").Out, f.Run("--rules", "--lang", "zh-Hant").Out);
+        Assert.Equal(0, f.Run("--rules").Exit);
+        Assert.Equal(2, f.Run("--rules", "--lang", "zh").Exit);
+    }
+
+    [Fact] // 訊息永遠寫 rules 的話，打 --rules 的人會以為這個旗標不支援
+    public void The_usage_message_names_whichever_one_was_typed()
+    {
+        using var f = new Folder();
+        Assert.Contains("usage: xamla11y rules", f.Run("rules", "--lang", "zh").Err, StringComparison.Ordinal);
+        Assert.Contains("usage: xamla11y --rules", f.Run("--rules", "--lang", "zh").Err, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("--standard", "wcag30", "--standard takes one of: wcag22, wcag21, wcag20, en301549, en301549-v4, section508")]
     [InlineData("--level", "AAA", "--level takes 'A' or 'AA'")]
