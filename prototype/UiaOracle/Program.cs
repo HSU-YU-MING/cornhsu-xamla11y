@@ -31,7 +31,7 @@ internal static class Program
                 case "check-corpus": return CorpusCheck.Run(args[1..]);
                 case "check-windows": return WindowCheck.Run(args[1..]);
                 case "export-screen" when args.Length is >= 4 and <= 6: return WindowCheck.ExportScreens(args[1..]);
-                case "check-export": return WindowCheck.CheckExport();
+                case "check-export": return WindowCheck.CheckExport(args[1..]);
                 case "export-screen": Console.Error.WriteLine("usage: uiaoracle export-screen <project folder> <manifest.json> <output folder> [--focus] [--colours]"); return 2;
                 case "record": Check.Record(args[1]); break;
                 case "record-dialog" when args.Length == 4: return RecordedDialog.Run(args[1], args[2], args[3]);
@@ -42,7 +42,7 @@ internal static class Program
                 case "check-hostile": return SafeMarkup.SelfTest();
                 case "axe-pid": Diag.AxePid(int.Parse(args[1])); break;
                 case "label": Diag.LabelTarget(); break;
-                default: Console.Error.WriteLine("modes: check | check-names [facts file] | check-keys | check-corpus <dirs> | check-windows [--axe] <dirs> | export-screen <dir> <manifest.json> <out dir> [--focus] [--colours] | check-export | check-hostile | axe-pid <pid> | record <json> | names [--axe] | templates | themes | tabs | focus | label"); return 2;
+                default: Console.Error.WriteLine("modes: check | check-names [facts file] | check-keys | check-corpus <dirs> | check-windows [--axe] <dirs> | export-screen <dir> <manifest.json> <out dir> [--focus] [--colours] | check-export [case…] | check-hostile | axe-pid <pid> | record <json> | names [--axe] | templates | themes | tabs | focus | label"); return 2;
             }
         }
         finally { app.Shutdown(); }

@@ -317,14 +317,22 @@ large or contrasty enough to count is a size and contrast judgment, which is Xam
 the shared format has no field for the amount. The data is recorded so that the rule can be written on evidence rather
 than on a guess.
 
-`uiaoracle check-export` runs the exporter on the fixed cases in [fixtures/names](../prototype/UiaOracle/fixtures/names),
-[fixtures/walk](../prototype/UiaOracle/fixtures/walk), [fixtures/focus](../prototype/UiaOracle/fixtures/focus) and
-[fixtures/colour](../prototype/UiaOracle/fixtures/colour), and compares the result with
-[facts/export-names.txt](../prototype/UiaOracle/facts/export-names.txt), one line per name source,
-[facts/export-walk.txt](../prototype/UiaOracle/facts/export-walk.txt), one line per step,
-[facts/export-focus.txt](../prototype/UiaOracle/facts/export-focus.txt), one line per control, and
-[facts/export-colour.txt](../prototype/UiaOracle/facts/export-colour.txt), one line per control. Run it after any change to
-how the sandbox rewrites markup, or to how focus or colour is read.
+`uiaoracle check-export` runs the exporter on seven fixed cases and compares the result with a frozen file,
+one line per name source, step or control: [fixtures/names](../prototype/UiaOracle/fixtures/names) against
+[facts/export-names.txt](../prototype/UiaOracle/facts/export-names.txt),
+[fixtures/walk](../prototype/UiaOracle/fixtures/walk) against [facts/export-walk.txt](../prototype/UiaOracle/facts/export-walk.txt),
+[fixtures/focus](../prototype/UiaOracle/fixtures/focus) against [facts/export-focus.txt](../prototype/UiaOracle/facts/export-focus.txt),
+[fixtures/colour](../prototype/UiaOracle/fixtures/colour) against [facts/export-colour.txt](../prototype/UiaOracle/facts/export-colour.txt),
+[fixtures/text](../prototype/UiaOracle/fixtures/text) against [facts/export-text.txt](../prototype/UiaOracle/facts/export-text.txt), and
+[fixtures/lookups](../prototype/UiaOracle/fixtures/lookups) and [fixtures/lookups-code](../prototype/UiaOracle/fixtures/lookups-code)
+against [facts/export-lookups.txt](../prototype/UiaOracle/facts/export-lookups.txt) and
+[facts/export-lookups-code.txt](../prototype/UiaOracle/facts/export-lookups-code.txt). Run it after any change to
+how the sandbox rewrites markup, or to how focus, colour, text or a lookup is read.
+
+Naming cases runs only those: `check-export lookups lookups-code`. A name that is not a case is an error, not an
+empty run — a run of nothing green looks exactly like all seven passing. CI runs all seven on a Windows runner,
+which is what keeps `NotFound` honest: it is the only lookup state that stops a build, and until then nothing
+outside this machine checked when the exporter dares to write it.
 
 ## Demo cases and native checks
 
