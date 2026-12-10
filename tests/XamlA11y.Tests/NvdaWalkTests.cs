@@ -1,9 +1,9 @@
 using System.Text.Json;
+using XamlA11y.Core.Analysis;
 using XamlA11y.Core.Report;
 using XamlA11y.Core.Rules;
 using XamlA11y.Core.Walk;
 using XamlA11y.Core.Xaml;
-using XamlA11y.Core.Analysis;
 
 namespace XamlA11y.Tests;
 

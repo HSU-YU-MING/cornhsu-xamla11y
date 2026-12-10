@@ -1,5 +1,5 @@
-using XamlA11y.Core.Report;
 using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Report;
 
 namespace XamlA11y.Tests;
 
