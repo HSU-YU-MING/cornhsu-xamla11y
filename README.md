@@ -69,7 +69,7 @@ lets you stop the number from growing and pay it down when you touch each view.
 |---|---|---|---|
 | `small-target` | 2.5.8 (AA) | warn | A size *you set* under 24 DIP, too close to its neighbour for the spacing exception. |
 
-`xamla11y rules` prints the same list with the fix for each; before and after for every one: [docs/fixes.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/fixes.md).
+`xamla11y rules` (or `xamla11y --rules`, to match the other three tools) prints the same list with the fix for each; before and after for every one: [docs/fixes.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/fixes.md).
 
 The three recording rules bring the total to 18 and also cover dialog focus order. Run `xamla11y recording <screen.json> <expected-fingerprint.json> <expectations.json>` on an existing recording. The three rules warn by default. Capture failures return exit 3. [Format, usage and examples](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/recordings.md)
 

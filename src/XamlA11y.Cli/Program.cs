@@ -28,7 +28,10 @@ public static class Program
             case "fix" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
             case "audit": return AuditCommand.Run(args[1..], stdout, stderr);
             case "fix": return FixCommand.Run(args[1..], stdout, stderr);
-            case "rules": return Usage.Rules(args[1..], stdout, stderr);
+            // 子指令 + 旗標兩種寫法都認。四件套對齊：另外三支的規則目錄只能是旗標
+            // （裸的 rules 關鍵字會跟同名資料夾撞，而那是 XamlContrast 1.x 的凍結語法），
+            // 這裡的子指令先有，不能拿掉 —— 所以加別名，不是改名。
+            case "rules" or "--rules": return Usage.Rules(args[1..], stdout, stderr, args[0]);
             default:
                 stderr.WriteLine($"unknown command: {Text.Safe(args[0])}");
                 stderr.WriteLine(Directory.Exists(args[0]) ? "that is a folder: did you mean 'xamla11y audit <folder>'?" : "run 'xamla11y --help' for usage");

@@ -17,6 +17,7 @@ internal static class Usage
           xamla11y recording <screen.json> <expected-fingerprint.json> <expectations.json> [--json <report>]
                                             audit an existing keyboard recording and its accessibility tree
           xamla11y rules [--lang zh-Hant]    what it looks for, why, and how to fix it
+                                            (also as a flag: xamla11y --rules, to match the other three tools)
           xamla11y --version
 
         what to check:
@@ -49,10 +50,12 @@ internal static class Usage
           <!-- xamla11y-ignore: decorative, the row itself is the control -->
         """);
 
-    public static int Rules(string[] args, TextWriter o, TextWriter stderr)
+    /// <param name="invokedAs">使用者實際打的那個字（<c>rules</c> 或 <c>--rules</c>）。
+    /// 訊息永遠寫 rules 的話，打 --rules 的人會以為這個旗標不支援。</param>
+    public static int Rules(string[] args, TextWriter o, TextWriter stderr, string invokedAs = "rules")
     {
         var lang = args switch { [] => Lang.En, ["--lang", var id] => Lang.ById(id), _ => null };
-        if (lang is null) { stderr.WriteLine($"usage: xamla11y rules [--lang {Lang.Ids.Replace(", ", "|", StringComparison.Ordinal)}]"); return 2; }
+        if (lang is null) { stderr.WriteLine($"usage: xamla11y {invokedAs} [--lang {Lang.Ids.Replace(", ", "|", StringComparison.Ordinal)}]"); return 2; }
         PrintRules(o, lang);
         return 0;
     }
