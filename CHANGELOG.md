@@ -6,6 +6,21 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **第二個入口多一種寫法：`xamla11y --screen <f> --expect-fingerprint <f> --expectations <f>`**。
+  三個輸入也可以當旗標給（`recording --screen … --expect-fingerprint … --expectations …`），
+  或者連 `recording` 都不用打。`xamla11y recording <screen> <fp> <expectations>` 完全沒變，
+  三種寫法的 stdout 逐字相同。
+
+  **為什麼要多這一種**：四件套的第二個入口以前有四種形狀，旗標是唯一四支都容得下的 ——
+  XamlContrast 與 XamlKeys 的第一個位置參數是掃描根，裸的關鍵字會跟同名資料夾撞，而命令列
+  語法是 XamlContrast 1.x 的凍結面。以 `-` 開頭的字永遠不可能是子指令名，所以方向只能是
+  **加別名**，不是改名。
+
+  ⚠ `recording` 子指令與三個位置參數**不會**被移除。
+
+  ⚠ 兩種寫法混用是用法錯誤（exit 2），不是「旗標贏」。挑一邊贏的話，另一邊那份畫面資料
+  被靜靜丟掉，而輸出長得跟讀對了一模一樣。
+
 - **`.axaml` is scanned.** It is Avalonia's own file extension, and this tool reads WPF only — so
   scanning it is not about auditing it, it is about **being able to see it**. Before, a real Avalonia
   project was `no .xaml files found` to this tool, and that sentence reads exactly like *you gave me
@@ -102,6 +117,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   *the tool looked and there is nothing there* — two situations with completely different next steps.
 
 ### Upgrading
+### Fixed
+
+- **`audit`／`walk`／`fix` 現在會拒收 `--screen`、`--expect-fingerprint`、`--expectations`。**
+  `audit` 沒有旗標白名單，所以這三個旗標一加進 `Options`，`audit . --screen x` 就會默默
+  忽略它、照常稽核專案 —— 輸出看起來完全正常，沒有人會發現那份畫面資料根本沒被讀。
+  三個指令共用同一句指路（`Options.RecordingFlag`）：`fix` 原本的通用訊息說
+  「belongs to 'xamla11y audit'」，對這三個是錯的，`audit` 也不收它們。
+
 
 - Use a separate baseline for each entry. A recording also needs an independently supplied expected capture fingerprint.
 

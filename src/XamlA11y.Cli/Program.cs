@@ -25,6 +25,12 @@ public static class Program
             case "walk": return WalkCommand.Run(args[1..], stdout, stderr);
             case "recording" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
             case "recording": return RecordingCommand.Run(args[1..], stdout, stderr);
+            // 四件套對齊：第二個入口的共同寫法是**旗標**，因為另外三支只能是旗標
+            // （XamlContrast 與 XamlKeys 的第一個位置參數是掃描根，裸的 screen 關鍵字會跟
+            // 同名資料夾撞，而那是 XamlContrast 1.x 的凍結語法）。這裡的子指令與位置參數
+            // 先有、不能拿掉 —— 所以加別名，不是改名（跟 rules／--rules 同一個處理）。
+            // ⚠ 以 - 開頭的字永遠不可能是子指令名，所以這一格不會跟任何東西撞。
+            case "--screen": return RecordingCommand.Run(args, stdout, stderr);
             case "fix" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
             case "audit": return AuditCommand.Run(args[1..], stdout, stderr);
             case "fix": return FixCommand.Run(args[1..], stdout, stderr);

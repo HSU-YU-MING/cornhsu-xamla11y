@@ -14,6 +14,9 @@ internal static class FixCommand
     {
         var (opts, error) = Options.Parse(args);
         if (error is not null) { stderr.WriteLine(Text.Safe(error)); return 2; }
+        // ⚠ 先問這一句：下面那個通用訊息說「belongs to 'xamla11y audit'」，而第二個入口的
+        //   三個旗標 audit 也不收 —— 那會把人指去一個同樣會拒收的地方。
+        if (Options.RecordingFlag(opts) is { } recording) { stderr.WriteLine(recording); return 2; }
         if (opts.Given.FirstOrDefault(g => !Allowed.Contains(g)) is { } other) { stderr.WriteLine($"{other} belongs to 'xamla11y audit'"); return 2; }
         if (opts.Root is null) { stderr.WriteLine("fix needs a folder, project or XAML file"); return 2; }
         if (Target.Resolve(opts) is { } wrong) { stderr.WriteLine(Text.Safe(wrong)); return 2; }

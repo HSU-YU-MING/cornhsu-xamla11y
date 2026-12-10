@@ -12,6 +12,7 @@ internal static class WalkCommand
     {
         var (opts, error) = Options.Parse(args);
         if (error is not null) { stderr.WriteLine(Text.Safe(error)); return 2; }
+        if (Options.RecordingFlag(opts) is { } recording) { stderr.WriteLine(recording); return 2; }
         if (opts.Given.FirstOrDefault(g => !Allowed.Contains(g)) is { } other) { stderr.WriteLine($"{other} does not belong to 'xamla11y walk'"); return 2; }
         if (opts.Root is null) { stderr.WriteLine("walk needs a XAML file"); return 2; }
         if (Target.Resolve(opts) is { } wrong) { stderr.WriteLine(Text.Safe(wrong)); return 2; }

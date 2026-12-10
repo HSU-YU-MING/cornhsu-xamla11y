@@ -13,6 +13,10 @@ internal static class AuditCommand
         if (error is not null) { stderr.WriteLine(Text.Safe(error)); return 2; }
         if (opts.Root is null) { stderr.WriteLine("audit needs a root directory"); return 2; }
         if (opts.Write || opts.Guess) { stderr.WriteLine("--write and --guess belong to 'xamla11y fix'"); return 2; }
+        // ⚠ audit 沒有旗標白名單（walk 與 fix 有），所以 Options 新收的旗標在這裡會被**默默忽略**。
+        //   這三個是第二個入口的輸入，加進 Options 的那一刻就在這裡開了一個洞：`audit . --screen x`
+        //   會照常稽核專案、一個字都不提那份畫面資料 —— 那正是「默默忽略比報錯糟」。
+        if (Options.RecordingFlag(opts) is { } recording) { stderr.WriteLine(recording); return 2; }
         if (Target.Resolve(opts) is { } wrong) { stderr.WriteLine(Text.Safe(wrong)); return 2; }
         if (opts.Baseline is not null && opts.WriteBaseline is not null) { stderr.WriteLine("--baseline and --write-baseline cannot be combined"); return 2; }
         if (opts.WriteBaseline is not null && (opts.Json ?? opts.Sarif ?? opts.Md ?? opts.Html) is not null || opts is { WriteBaseline: not null, MsBuild: true })
