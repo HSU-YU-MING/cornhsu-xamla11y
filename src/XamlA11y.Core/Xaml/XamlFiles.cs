@@ -86,7 +86,34 @@ public static class XamlFiles
     /// 列舉指定副檔名的檔案。比對相對路徑（掃描根位在 bin 或點開頭的目錄底下時不能全被排除）、
     /// 副檔名不分大小寫（Linux 的萬用字元分大小寫）、目錄剪枝、不進連結、排序。
     /// </summary>
+    /// <summary>
+    /// XAML 檔的兩種副檔名。
+    ///
+    /// ⚠ **".axaml" 是 Avalonia 的慣用副檔名**（它的範本產生的就是這個），而這支工具只讀 WPF ——
+    ///   所以收它不是為了分析，是為了**看得見**。只收 ".xaml" 的時候，一個真正的 Avalonia 專案
+    ///   在這支工具眼裡是「找不到 .xaml 檔」，而那句話跟「掃描根目錄打錯了」長得一模一樣。
+    ///   收進來之後走既有的 <see cref="DialectOf"/> 那條路：不稽核、點名、整份都是這樣就不可信 ——
+    ///   使用者看到的是「這 12 個檔是 Avalonia，我只讀 WPF」，那是一句可以行動的話。
+    ///   **憲法第 2 條要分開的兩件事裡，「工具沒看到」也包括「工具沒去找」。**
+    ///
+    /// ⚠ 一個 WPF 專案不會有 <c>.axaml</c>，所以這是純粒的「多收一種副檔名」：檔案清單逐位元組
+    ///   相同，結果不可能變。測試釘著這一點。**沒有拿語料跑過**（語料不在 repo 裡）—— 那句話是
+    ///   從改動的形狀推的，不是量的。
+    /// </summary>
+    public static readonly string[] XamlExtensions = [".xaml", ".axaml"];
+
     public static List<string> Enumerate(string root, string extension, IReadOnlyList<string> exclude, ScanGaps? gaps = null)
+        => Enumerate(root, [extension], exclude, gaps);
+
+    /// <summary>
+    /// 同上，一次收好幾種副檔名、走**一趟**。
+    ///
+    /// ⚠ 不要改成「每種副檔名各走一趟再接起來」：排序是在列舉的最後一次做的（檔案系統的順序
+    ///   在 Windows 與 Linux 不一樣，而報告與 baseline 不該隨機器變），分兩趟會得到兩段各自
+    ///   排好的清單。
+    /// </summary>
+    public static List<string> Enumerate(
+        string root, IReadOnlyList<string> extensions, IReadOnlyList<string> exclude, ScanGaps? gaps = null)
     {
         exclude = [.. exclude.Select(NormalizeExclude)];
         var stack = new Stack<string>();
@@ -112,7 +139,10 @@ public static class XamlFiles
 
             foreach (var f in files)
             {
-                if (!f.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) continue;
+                // ⚠ 比的是整個副檔名，不是「結尾符合任一個」。兩種寫法在 .xaml／.axaml 上答案相同
+                //   （"x.axaml" 不以 ".xaml" 結尾），但結尾比對在以後加第三種時會默默出錯
+                var ext = Path.GetExtension(f);
+                if (!extensions.Any(e => ext.Equals(e, StringComparison.OrdinalIgnoreCase))) continue;
                 // 連結的檔案不讀：公開 repo 的 PR 可以放 a.cs -> /dev/zero，或指到 repo 外面
                 if (IsFileLink(f)) continue;
                 var rel = "/" + Relative(root, f);

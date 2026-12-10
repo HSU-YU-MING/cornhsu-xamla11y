@@ -6,6 +6,24 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`.axaml` is scanned.** It is Avalonia's own file extension, and this tool reads WPF only — so
+  scanning it is not about auditing it, it is about **being able to see it**. Before, a real Avalonia
+  project was `no .xaml files found` to this tool, and that sentence reads exactly like *you gave me
+  the wrong path*. Now those files go down the path that already existed: found, named, not audited,
+  and not trustworthy if that is all there is. Passing a single `.axaml` file as the target used to
+  be rejected as `not a folder, project or XAML file`; it is now accepted and named.
+
+  A WPF project has no `.axaml`, so its file list is byte-identical and its results cannot change.
+
+- **`rules` / `--rules` now says which frameworks it reads**, in both languages, in the same place it
+  says what it looks for: `WPF` under *reads*, and `WinUI/UWP, Avalonia, .NET MAUI, Xamarin.Forms`
+  under *found, named, not audited*. The naming rules here were checked against real WPF windows, UI
+  Automation, Axe-Windows and NVDA; **claiming a framework without checking it is worse than not
+  supporting it**, so those files are named rather than guessed at.
+
+  The section also records what WinUI would actually take: the same UI Automation, so the rules would
+  port — but which control types get a name from their content differs by default `AutomationPeer`,
+  and that has to be checked against WinUI before the support can be claimed.
 - **`--rules` as an alias for the `rules` subcommand.** Byte-identical output; `--lang` works on both,
   and the usage message now names whichever one you typed instead of always saying `rules`.
 
@@ -77,6 +95,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   looked at that control's resource lookups and this run reached none; neither exporter observes lookups at all, so the
   section is now absent, which is what shared format 1.9 means by it. The committed demo recordings lost that field with
   nothing else changed, and a test holds them to it.
+
+### Changed
+- The untrustworthy reason for an empty scan now names both extensions (`no .xaml or .axaml files
+  found`). Saying only `.xaml` left an Avalonia user unable to tell *the tool did not look* from
+  *the tool looked and there is nothing there* — two situations with completely different next steps.
 
 ### Upgrading
 

@@ -21,7 +21,9 @@ public static class Trust
     {
         var inv = CultureInfo.InvariantCulture;
         string Say(string en, string zh) => lang.T(en + " — result is not trustworthy", zh + "，結果不可信");
-        if (r.Files == 0) return Say("no .xaml files found", "找不到 .xaml 檔");
+        // ⚠ 兩種副檔名都講出來。只說 .xaml 的時候，一個 Avalonia 專案（全是 .axaml）的使用者
+        //   會以為工具沒去找 —— 而事實上找了、那裡真的沒有，兩種情形的下一步完全不同
+        if (r.Files == 0) return Say("no .xaml or .axaml files found", "找不到 .xaml 或 .axaml 檔");
         if (r.Foreign.Count > 0 && r.Foreign.Count + r.ParseErrors.Count == r.Files) return Say($"none of the {r.Files} XAML file(s) is WPF", $"{r.Files} 個 XAML 檔都不是 WPF");
         if (r.ParseErrors.Count == r.Files) return Say("no XAML file could be parsed", "XAML 檔都讀不懂");
         var wpf = r.Files - r.Foreign.Count;

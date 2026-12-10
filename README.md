@@ -150,6 +150,32 @@ help, or causes something else, is dropped. What it is not sure of it leaves alo
 where Tab goes in and does not come out. The order was compared with real WPF windows, case by case. What templates, code and data add
 is not in it; what depends on them is marked `?`.
 
+## Which frameworks it reads
+
+```bash
+xamla11y --rules      # the frameworks section is in here, next to what it looks for
+```
+
+| | |
+|---|---|
+| **reads** | WPF |
+| **found, named, not audited** | WinUI/UWP, Avalonia, .NET MAUI, Xamarin.Forms |
+
+Both `.xaml` and `.axaml` are scanned. `.axaml` is Avalonia's own extension, and this tool reads
+WPF — so scanning it is not about auditing it, it is about being able to see it. A tool that never
+looks at `.axaml` tells an Avalonia project `no .xaml files found`, which reads exactly like *you
+gave me the wrong path*. Pointing it at a single `.axaml` file works too, and gets the same answer.
+
+The naming rules here were checked against real WPF windows, UI Automation, Axe-Windows and NVDA.
+**Claiming a framework without checking it is worse than not supporting it**, so files from another
+framework are named rather than guessed at.
+
+WinUI is the one that would port most easily — it is the same UI Automation — but *which control
+types get a name from their content* differs by default `AutomationPeer`, and that has to be
+checked against WinUI first. Avalonia has its own automation layer (UIA on Windows, AT-SPI on
+Linux, NSAccessibility on macOS), so it would also need a decision about which mapping is judged.
+MAUI means TalkBack and VoiceOver: two more sets of rules, not a port.
+
 ## How far to trust it
 
 - **Every rule was compared with the real thing.** Some 21,000 answers, against real WPF windows, a UI Automation client, pixels,
