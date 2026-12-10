@@ -40,5 +40,43 @@
     <Button x:Name="nokeys" AutomationProperties.AutomationId="nokeys"
             Template="{StaticResource Bare}" Content="Save" />
 
+    <!-- 屬性元素形式：鍵記下來，狀態 Unknown（這支匯出端刻意不解析那種寫法）。
+         ⚠ PanelBrush 這個鍵在這個專案裡**是找得到的** —— 所以這一筆的 Unknown 不是
+         「找不到」，是「我不讀這種寫法」。兩件事分得開才是重點。 -->
+    <Button x:Name="propelem" AutomationProperties.AutomationId="propelem"
+            Template="{StaticResource Bare}" Content="Save">
+      <Button.Background>
+        <StaticResource ResourceKey="PanelBrush" />
+      </Button.Background>
+    </Button>
+
+    <!-- 這個形狀以前會說謊：唯一的資源引用寫成屬性元素 → 空陣列 → XamlKeys 讀成
+         NoLookupReached（「一次查找都沒走到」）。語料實查找到真的有人這樣寫
+         （xamlbehaviors 的 CheckBox，唯一的引用就是 <CheckBox.Style>）。
+         ⚠ 刻意不給 Template，不然 Bare 那一次查找就會把陣列填滿，這一條就白寫了。 -->
+    <Button x:Name="onlypropelem" AutomationProperties.AutomationId="onlypropelem"
+            Content="Save">
+      <Button.Style>
+        <StaticResource ResourceKey="NoSuchStyle" />
+      </Button.Style>
+    </Button>
+
+    <!-- 同一個鍵兩種寫法都有：解析得出來的那一筆贏，不重複記一筆 Unknown。 -->
+    <Button x:Name="bothforms" AutomationProperties.AutomationId="bothforms"
+            Template="{StaticResource Bare}" Content="Save"
+            BorderBrush="{StaticResource PanelBrush}">
+      <Button.Background>
+        <StaticResource ResourceKey="PanelBrush" />
+      </Button.Background>
+    </Button>
+
+    <!-- <X.Resources> 裡面是資源**定義**，不是查找 —— 不能記成一次查找。 -->
+    <Button x:Name="aliasonly" AutomationProperties.AutomationId="aliasonly"
+            Template="{StaticResource Bare}" Content="Save">
+      <Button.Resources>
+        <StaticResource x:Key="Alias" ResourceKey="PanelBrush" />
+      </Button.Resources>
+    </Button>
+
   </StackPanel>
 </Window>

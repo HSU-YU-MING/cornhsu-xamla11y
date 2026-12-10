@@ -9,6 +9,15 @@
 #
 # 匯出端會把理由印出來（「Theme.cs uses MergedDictionaries, …」），不能安靜地退讓。
 
+# ⚠ 環境不完整**只影響「查不到」那一支**：查得到的鍵照樣是 Found，查不到的才從 NotFound 變 Unknown
+# （因為不能斷言一個鍵不存在）。第一次寫這份期望值時以為「全部變 Unknown」，實跑打回來。
+#
+# 屬性元素形式的四筆在這一份跟乾淨那一份**逐字相同** —— 那條路從來不解析，所以環境完不完整
+# 它都一樣。propelem 兩份都是 Bare=Found PanelBrush=Unknown。
+control|Measured|aliasonly|Bare=Found
+control|Measured|bothforms|Bare=Found PanelBrush=Found
+control|Measured|onlypropelem|NoSuchStyle=Unknown
+control|Measured|propelem|Bare=Found PanelBrush=Unknown
 control|Measured|both|Bare=Found NoSuchBrush=Unknown PanelBrush=Found
 control|Measured|dynamic|Bare=Found InkBrush=Found
 control|Measured|found|Bare=Found PanelBrush=Found

@@ -44,6 +44,8 @@ internal static partial class WindowCheck
         // 拿位置型 id 的控制項：情境清單指名不到它們（見下面 Positional 那一段）。
         public int Positional;
         public int LookupFound, LookupNotFound, LookupUnknown, LookupNone, LookupNotInTree, LookupEnvironmentIncomplete, LookupStyleSkipped;
+        // 屬性元素形式寫出來的鍵：記下來了，但刻意不解析（LookupCapture.cs 檔頭講為什麼）。
+        public int LookupPropertyElement;
         public string LookupWhy = "";
         public int Traces, Steps, Incomplete, Hoisted, WalkSame, WalkDiffer, WalkPartial, FocusOnly;
         public int FocusObserved, FocusInvisible, FocusNotObserved, FocusRead, FocusBlind, FocusCaret;
@@ -187,6 +189,9 @@ internal static partial class WindowCheck
                 + $"{t.LookupNone} control(s) reached no lookup");
             if (t.LookupStyleSkipped > 0)
                 Console.WriteLine($"  {t.LookupStyleSkipped} control(s) had their style's keys left out: the style chain is ambiguous or reaches outside the project");
+            // 這一行要印：它是「我看到有一次查找，但我不讀那種寫法」—— 跟「沒有查找」必須分得開。
+            if (t.LookupPropertyElement > 0)
+                Console.WriteLine($"  {t.LookupPropertyElement} key(s) were written as a property element (<X.Prop><StaticResource …/></X.Prop>) and are reported unknown, not resolved");
             // 不能安靜地退讓：為什麼整批變成 Unknown 一定要印出來。
             if (t.LookupEnvironmentIncomplete > 0)
                 Console.WriteLine($"  {t.LookupEnvironmentIncomplete} screen(s) could not be asked whether a key is missing — {t.LookupWhy}");
@@ -371,6 +376,9 @@ internal static partial class WindowCheck
         var wrong = 0;
         var expected = Facts(facts);
         var screens = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        // ⚠ 這一關本來只走 facts 的每一行 —— 固定案例的 XAML 多一個控制項、facts 忘了列，
+        //   它就靜靜跳過，而綠燈長得跟「全部對過了」一樣。CheckNames 早就有這個對帳，這裡補上。
+        var listed = expected.Where(p => p is ["control", _, _, _]).Select(p => (p[1], p[2])).ToHashSet();
         foreach (var parts in expected)
         {
             if (parts is not ["control", var scenario, var id, var want])
@@ -396,6 +404,13 @@ internal static partial class WindowCheck
                 : string.Join(" ", keys.OfType<JsonObject>().Select(k => $"{(string?)k["key"]}={(string?)k["result"]?["state"]}"));
             if (got != want) { Console.WriteLine($"  WRONG {scenario}/{id}: {got} — expected {want}"); wrong++; }
         }
+        foreach (var (scenario, screen) in screens)
+            foreach (var id in (screen["controls"] as JsonArray ?? []).OfType<JsonObject>().Select(c => (string?)c["id"]).OfType<string>())
+                if (!listed.Contains((scenario, id)))
+                {
+                    Console.WriteLine($"  WRONG {scenario}/{id}: exported but not listed in {facts}");
+                    wrong++;
+                }
         Console.WriteLine($"{facts[..^4]}: {expected.Count} controls, {wrong} WRONG");
         return wrong;
     }

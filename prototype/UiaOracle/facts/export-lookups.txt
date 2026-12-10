@@ -14,7 +14,19 @@
 #
 # Bare 是 <Window.Resources> 裡的範本，每個控制項都引用它 —— 那也是一次真的查找，照實記。
 
+# 屬性元素形式（<X.Prop><StaticResource …/></X.Prop>）：鍵記下來，狀態**一律 Unknown**。
+# 這支匯出端刻意不解析那種寫法（LookupCapture.cs 檔頭有語料的分佈與理由）。
+#   propelem      PanelBrush 這個鍵其實找得到 —— Unknown 是「我不讀這種寫法」，不是「找不到」。
+#   onlypropelem  唯一的引用就是屬性元素。以前這裡是空陣列，而空陣列是一句假的斷言
+#                 （XamlKeys 的 NoLookupReached =「一次查找都沒走到」）。
+#   bothforms     同一個鍵兩種寫法都有 → 解析得出來的那一筆贏，不另外記 Unknown。
+#   aliasonly     <Button.Resources> 裡的是資源**定義**，不是查找 → 完全不記。
+
+control|Measured|aliasonly|Bare=Found
 control|Measured|both|Bare=Found NoSuchBrush=NotFound PanelBrush=Found
+control|Measured|bothforms|Bare=Found PanelBrush=Found
+control|Measured|onlypropelem|NoSuchStyle=Unknown
+control|Measured|propelem|Bare=Found PanelBrush=Unknown
 control|Measured|dynamic|Bare=Found InkBrush=Found
 control|Measured|found|Bare=Found PanelBrush=Found
 control|Measured|missing|Bare=Found NoSuchBrush=NotFound
