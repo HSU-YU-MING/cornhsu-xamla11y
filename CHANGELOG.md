@@ -119,6 +119,27 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Upgrading
 ### Fixed
 
+- **產出端（`prototype/UiaOracle`）不再對屬性元素形式的資源查找說「一次查找都沒走到」。**
+  `<Button.Background><StaticResource ResourceKey="Foo"/></Button.Background>` 的鍵不在 attribute 裡，
+  而產出端只讀 attribute，所以那個鍵整個漏掉。漏掉本身只是 gap（`KeyNeverObserved`）——
+  **但一個控制項的所有資源引用都寫成屬性元素的時候，它拿到的是空陣列**，而空陣列在 XamlKeys
+  是 `NoLookupReached`，意思是「這次執行這個控制項一次查找都沒走到」。那是一句斷言，而且是假的。
+  語料實查找到真的有人這樣寫（`xamlbehaviors` 的 CheckBox，唯一的資源引用就是
+  `<CheckBox.Style><StaticResource …/></CheckBox.Style>`）。
+
+  現在那些鍵會以 `Unknown` 寫進紀錄。⚠ **刻意不解析成 Found／NotFound**：同樣的寫法在語料裡
+  有五種意思（屬性查找、`Setter.Value`、`.Resources` 裡的別名、集合元素、動畫影格值），分錯的代價
+  是捏造一筆 `NotFound` —— 而那是 XamlKeys 拿來擋版的狀態。`Unknown` 永遠不擋版，所以這條路
+  沒有假紅燈。固定案例 `lookups` 與 `lookups-code` 各加四個控制項把正反兩面都釘住。
+
+  語料的分佈（49 個公開專案、6088 個 XAML 檔）：真的是屬性查找的 4 筆 / 3 個專案，`Setter.Value`
+  0 筆（4325 個裡），資源別名 2 筆，集合元素 4 筆，動畫影格值 4 筆。數字由新增的
+  `scripts/corpus-markup-shape.mjs` 跑得出來，不是手數的。
+
+- **`check-export` 的 `lookups` 這一關會對帳控制項清單了。** 它本來只走 `facts` 的每一行，所以
+  固定案例的 XAML 多一個控制項、`facts` 忘了列，它就靜靜跳過 —— 而那個綠燈長得跟「全部對過了」
+  一模一樣。`check-names` 早就有這個對帳，這裡補上。
+
 - **`audit`／`walk`／`fix` 現在會拒收 `--screen`、`--expect-fingerprint`、`--expectations`。**
   `audit` 沒有旗標白名單，所以這三個旗標一加進 `Options`，`audit . --screen x` 就會默默
   忽略它、照常稽核專案 —— 輸出看起來完全正常，沒有人會發現那份畫面資料根本沒被讀。

@@ -70,7 +70,8 @@
    ⚠ **為什麼七個都進得了 CI，是量出來的不是推的。** 原本預期 `focus`／`colour`／`text` 那三個會在 runner 上掛掉或飄 ——
    它們要開真的 WPF 視窗**再讀像素**（焦點框看不看得見、合成出來的顏色、文字排出來多寬），而桌面、DPI、字型都是 runner 說了算。
    實際在 `windows-latest` 上跑出來跟本機**逐字相同**：`names` 3 控制項、`walk` 2 畫面 8 步、`focus` 5（2 量到、1 沒畫、1 讀不到、2 不可信）、
-   `colour` 8（2 量到、6 不確定）、`text` 8（6 量到）、`lookups` 12 決定（10 found、2 not found）、`lookups-code` 10 決定 + 2 unknown，七個都 0 WRONG。
+   `colour` 8（2 量到、6 不確定）、`text` 8（6 量到）、`lookups` 16 決定（14 found、2 not found）+ 2 unknown、`lookups-code` 14 決定 + 4 unknown，七個都 0 WRONG。
+   ⚠ 查找那兩格的數字 2026-12-10 動過（坑 95 加了四個控制項）：拿舊的 12／10 去對會以為飄了。改固定案例要回來改這一行。
    ⚠ **哪天它因為 runner 的字型或 DPI 變動而紅，先拿上面那組數字對是哪一個案例飄了，把那一個從 ci.yml 那一行拿掉並寫下理由** ——
    一個會隨機紅的閘門會被關掉（憲法第 4 條），而**整行拿掉就等於回到查找那條線沒有 CI 的狀態**，那是這一步要修的事。
    ⚠ `check-export` 的案例名**打錯一律 exit 2**，不當成「沒有符合的案例」靜靜跑完 0 個然後綠：那個綠燈長得跟「七個案例都過了」一模一樣。
@@ -241,9 +242,38 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 宣稱支援而沒實查過比不支援糟）。測試兩種語言各跑一次，還釘著 `AutomationPeer` 這個字樣 ——
 那是 WinUI 真正的成本（同一套 UIA，但「哪些控制項型別會從內容自動得到名稱」的預設 peer 不一樣），
 免得理由以後被縮成一句「不支援」 | 四件套對齊 |
+| 95 | **屬性元素形式的資源查找被整個漏掉，而「漏掉」在這裡會變成一句假話** | `<Button.Background><StaticResource ResourceKey="Foo"/></Button.Background>` 的鍵不在 attribute 裡，而產出端（`LookupCapture.cs`）只讀 `element.Attributes()`。原本的註解寫「少收不會說謊」，那只對了一半：漏掉的鍵變成 `KeyNeverObserved`（gap，對的），**但一個控制項的所有資源引用都寫成屬性元素的時候，它拿到空陣列**，而空陣列在 XamlKeys 是 `NoLookupReached` =「這次執行這個控制項一次查找都沒走到」。那是一句斷言，而且是假的。固定案例 `onlypropelem` 把舊行為釘住過：改之前實跑印 `(no lookup)`。做法是**記下鍵、狀態一律 `Unknown`，絕不解析** —— 因為同樣的寫法在語料裡有五種意思（屬性查找 4 筆／`Setter.Value` 0 筆／`.Resources` 裡的別名 2 筆／集合元素 4 筆／動畫影格值 4 筆，49 個專案 6088 個檔，`scripts/corpus-markup-shape.mjs` 跑得出來），分錯的代價是捏造一筆 `NotFound`，也就是假紅燈。`Unknown` 永遠不擋版，所以這條路沒有那個風險 | 語料實查（49 個公開專案）+ 固定案例正反對照 |
 
 ## 沒做的、知道的
 
+- **屬性元素形式的資源查找：記下來，但不解析。** `<X.Prop><StaticResource …/></X.Prop>` 的鍵會以
+  `Unknown` 寫進紀錄（坑 95），**刻意不去解析成 Found／NotFound**。語料實查的理由：49 個公開專案、
+  6088 個 XAML 檔裡，資源標記當成子元素有五種意思，而「真的是這個控制項的一次屬性查找」只佔少數 ——
+
+  | 寫法 | 意思 | 語料筆數 |
+  |---|---|---|
+  | `<Window.FontFamily><StaticResource …/>` | 真的是一次屬性查找 | 4 筆 / 3 個專案 |
+  | `<Setter.Value><StaticResource …/>` | 樣式 Setter 的值 | **0 筆**（4325 個 `Setter.Value` 裡） |
+  | `<X.Resources><StaticResource x:Key=…/>` | 資源**定義**（別名），不是查找 | 2 筆 / 1 個專案 —— 排除 |
+  | `<ModelVisual3D.Children><StaticResource …/>` | 往集合裡塞元素 | 4 筆 / 1 個專案 |
+  | `<DiscreteObjectKeyFrame.Value><StaticResource …/>` | 動畫關鍵影格的值 | 4 筆 / 1 個專案 |
+
+  數字由 `node scripts/corpus-markup-shape.mjs` 跑出來（語料先 `scripts/corpus-fetch.sh`），不是手數的。
+
+  **為什麼不解析**：要分對這五種才敢解析，分錯就是捏造一筆 `NotFound` —— 而 `NotFound` 是 XamlKeys
+  拿來擋版的那一個狀態。為四筆語料證據去冒假紅燈的險不划算。`Unknown` 永遠不擋版，所以現在這條路
+  **沒有任何假紅燈的可能**，同時也不再說「一次查找都沒走到」那句假話。
+  ⚠ 真 App 的筆刷幾乎都寫在 `ControlTemplate` 裡，而範本那條路本來就走每一層的 attribute
+  （`TemplateOfChain`）—— 這就是為什麼這個洞的語料筆數這麼小。**不要把小筆數讀成「語料不夠」。**
+  ⚠ `Setter.Value` 那一格是 0，程式碼還是收了它：形狀一樣、收它不多出風險（一律 `Unknown`），
+  固定案例也守得住。**不要因為語料是 0 就拿掉。**
+  ⚠ 這兩個數字第一次寫錯過，錯法值得記：分母用「配對成功的 `<Setter.Value>…</Setter.Value>`」數
+  （4061）而不是開標籤（4325）；命中用「區塊內**任何地方**出現資源元素」數（4）而不是**直接子元素**（0）——
+  那 4 筆其實是 `ControlTemplate` 裡的 `<Border.Resources>` 別名，是定義不是查找。
+  **「在這個區塊裡」跟「是這個屬性的值」是兩件事**，而寬鬆的那種數法會讓需求看起來比實際大。
+- **`prototype/UiaOracle` 不在 `XamlA11y.slnx` 裡，所以 `format` 那一關檢查不到它**（2026-12-10 實查：
+  `UiaOracle.cs` 51 筆、`WindowCheck.cs` 38 筆、`Check.cs` 7 筆、`LookupCapture.cs` 4 筆既有抱怨）。
+  改這個資料夾的時候自己跑 `dotnet format prototype/UiaOracle/UiaOracle.csproj`，並且**只看自己動過的檔**。
 - `ItemsControl` 沒有名稱：Axe 會報，這支不判（多半只是排版）。`ProgressBar`、`Calendar`（警告）、`Menu`、`ToolBar`（info）是 `widget-no-name`。清單、表格、樹是 `list-no-name`，警告、不進可解析率（49 個公開專案與 3 個 App 共 697 筆）。2026-11-24 實跑 QuillNest：Axe 在真的畫面上報的按鈕、輸入框名稱全部對得上，多出來的就是清單（後來做成 `list-no-name`）與「兄弟同名」兩類（後來做成 `same-name`，info）。Kindling、Cornea 同一天用複製品（資料夾改指暫存區）也對過，一樣一個不漏。
 - 高度引擎：`small-target` 只用明寫的大小與固定的 Grid 格子。沒設大小的是平台預設，WCAG 2.5.8 有例外，所以不需要算預設高度。
 - PresentationFramework.Fluent（.NET 9+ 的 ThemeMode）量過了（`focus-themes`），但沒有套件版本可比對，所以當沒量過。

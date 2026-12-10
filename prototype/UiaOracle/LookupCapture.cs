@@ -36,8 +36,34 @@
 // 把它記成一次查找、而且可能記成 NotFound，就是替別人填答案。所以只有**剛好一條、而且完整**
 // 的鏈才收樣式的鍵；其餘只收元素自己的屬性，並且計數印出來。
 //
-// 屬性元素形式（<Button.Background><StaticResource …/></Button.Background>）還是沒收。
-// 少收不會說謊：沒收到的鍵就是沒出現在紀錄裡，XamlKeys 那邊叫 KeyNeverObserved，是一個 gap、不是找不到。
+// 屬性元素形式（<Button.Background><StaticResource …/></Button.Background>）**收，但一律記 Unknown**。
+//
+// 以前整個不收。那句「少收不會說謊」對了一半：沒收到的鍵變成 KeyNeverObserved，那確實只是 gap。
+// 但一個控制項的**所有**資源引用都寫成屬性元素的時候，它拿到的是空陣列 —— 而空陣列在 XamlKeys
+// 那邊是 NoLookupReached，意思是「這次執行這個控制項一次查找都沒走到」。**那是一句斷言，不是 gap**，
+// 而且是假的。2026-12-10 在語料裡找到這個形狀：xamlbehaviors 的 CheckBox 唯一的資源引用就是
+// <CheckBox.Style><StaticResource ResourceKey="CheckBoxStyle"/></CheckBox.Style>。
+//
+// ⚠ 所以這裡只做「不要再斷言」，**不做解析**：鍵記下來、狀態一律 Unknown，絕不呼叫 TryFindResource。
+//   理由是語料實查的分佈（scripts/corpus-markup-shape.mjs，49 個公開專案、6088 個 XAML 檔）——
+//   資源標記當成子元素的寫法有五種意思，而「真的是這個控制項的一次屬性查找」只有四筆：
+//
+//     <Window.FontFamily><StaticResource …/>        真的是一次屬性查找        4 筆 / 3 個專案
+//     <Setter.Value><StaticResource …/>             樣式 Setter 的值          0 筆（4325 個 Setter.Value 裡）
+//     <X.Resources><StaticResource x:Key=…/>        資源**定義**（別名）      2 筆 —— 不是查找，排除
+//     <ModelVisual3D.Children><StaticResource …/>   往集合裡塞元素            4 筆 / 1 個專案
+//     <DiscreteObjectKeyFrame.Value><StaticResource…/> 動畫關鍵影格的值        4 筆 / 1 個專案
+//
+//   要分對這五種才敢解析，而分錯的代價是**捏造一筆 NotFound**（擋版）—— 檔頭第二段講的那個最危險
+//   的錯誤。為四筆語料證據去冒那個險不划算。Unknown 永遠不擋版，所以這條路沒有假紅燈。
+//
+// ⚠ Setter.Value 那一格是 0，但這裡還是收了它（PropertyElementKeys(setter)）。它在是因為**形狀一樣**，
+//   不是因為語料要求 —— 收它不會多出任何風險（一律 Unknown），而固定案例守得住。不要因為「語料是 0」
+//   就把它拿掉：真 App 的筆刷都在 ControlTemplate 裡，而範本那條路走的是每一層的 attribute，
+//   所以 0 是「這個洞剛好很小」，不是「沒有人用樣式」。
+//
+// ⚠ 只看屬性元素的**直接子元素**，不往下遞迴。<StackPanel.Children> 底下是別人的控制項，
+//   它們的查找是它們自己的 —— 往下走就是把別人的鍵記到這個控制項頭上。
 
 using System.IO;
 using System.Text.Json.Nodes;
@@ -99,6 +125,32 @@ internal static partial class WindowCheck
     }
 
     /// <summary>
+    /// 屬性元素形式寫出來的資源鍵：<c>&lt;Button.Background&gt;&lt;StaticResource ResourceKey="Foo"/&gt;&lt;/…&gt;</c>。
+    ///
+    /// ⚠ 只看屬性元素的**直接子元素**（見檔頭）。<c>.Resources</c> 排除：那裡面是資源**定義**，
+    ///   把定義記成查找是記錯了種類，不只是記多了。
+    /// </summary>
+    private static IEnumerable<string> PropertyElementKeys(XElement owner)
+    {
+        foreach (var property in owner.Elements())
+        {
+            var local = property.Name.LocalName;
+            var dot = local.IndexOf('.');
+            if (dot < 0) continue;                                   // 不是屬性元素，是子控制項
+            if (local.AsSpan(dot + 1).SequenceEqual("Resources")) continue;
+            foreach (var child in property.Elements())
+                if (IsResourceMarkup(child.Name.LocalName) && (string?)child.Attribute("ResourceKey") is { Length: > 0 } key)
+                    if (!key.Contains('\r') && !key.Contains('\n'))
+                        yield return key;
+        }
+    }
+
+    /// <summary>標籤名是不是資源標記。前綴已經被 LocalName 去掉了（<c>ui:StaticResource</c> 也算）。</summary>
+    private static bool IsResourceMarkup(string local) => local is
+        "StaticResource" or "DynamicResource" or "ThemeResource"
+        or "StaticResourceExtension" or "DynamicResourceExtension" or "ThemeResourceExtension";
+
+    /// <summary>
     /// 一個畫面的資源查找。回 null 表示這個畫面整段不寫（格式第 1.9 條：整段不在 ≠ 採集失敗）。
     /// </summary>
     private static Dictionary<string, JsonArray>? CaptureLookups(
@@ -124,15 +176,26 @@ internal static partial class WindowCheck
             // 同一個元素上同一個鍵引用兩次（Background 與 BorderBrush 都用它）是兩次查找，
             // 但結果一定一樣，所以去重；跨控制項不去重（上面第 4 條）。
             var markup = element.Attributes().Select(a => a.Value).ToList();
+            // 屬性元素形式的鍵**分開收**：它們一律 Unknown，不走下面那段解析（見檔頭）。
+            var unread = PropertyElementKeys(element).ToList();
             // 樣式鏈：剛好一條、而且沒有看不到的段落，才算得準。
             var chains = project.Styles.ChainsOf(element);
             if (chains is [{ Unknown: null } chain])
             {
                 foreach (var setter in chain.Styles.SelectMany(st => st.Setters.Values))
+                {
                     markup.AddRange(setter.Attributes().Select(a => a.Value));
+                    // <Setter Property="Background"><Setter.Value><StaticResource …/></Setter.Value></Setter>
+                    unread.AddRange(PropertyElementKeys(setter));
+                }
                 // 自訂範本裡的查找也是這個控制項的（範本零件的筆刷就長在那裡）。
                 if (project.Styles.TemplateOfChain(chain) is { Kind: TemplateKind.Custom, Template: { } tmpl })
+                {
                     markup.AddRange(tmpl.DescendantsAndSelf().SelectMany(e => e.Attributes()).Select(a => a.Value));
+                    // ⚠ 範本的每一層都要問一次：<Path.Data><StaticResource …/></Path.Data> 長在範本裡面
+                    //   （語料實查：wpfsamples 的 ThumbViewer 就是這樣寫的）。
+                    unread.AddRange(tmpl.DescendantsAndSelf().SelectMany(PropertyElementKeys));
+                }
             }
             else if (chains.Count > 0) t.LookupStyleSkipped++;
 
@@ -141,6 +204,13 @@ internal static partial class WindowCheck
                 .OfType<string>()
                 .Where(k => !k.Contains('\r') && !k.Contains('\n'))   // 格式的 key 不收換行
                 .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+            // 屬性元素的鍵：同一個鍵兩種寫法都出現過的話，解析得出來的那一筆才算，這裡不重複寫。
+            var unreadKeys = unread
+                .Distinct(StringComparer.Ordinal)
+                .Where(k => !keys.Contains(k, StringComparer.Ordinal))
                 .Order(StringComparer.Ordinal)
                 .ToList();
 
@@ -162,6 +232,15 @@ internal static partial class WindowCheck
                 }
                 array.Add(new JsonObject { ["key"] = key, ["result"] = new JsonObject { ["state"] = state } });
             }
+            // 讀不懂寫法的那些：記下鍵、狀態 Unknown。這一筆的作用就是讓陣列不是空的 ——
+            // 空陣列會被讀成「一次查找都沒走到」，而那是假的。
+            foreach (var key in unreadKeys)
+            {
+                array.Add(new JsonObject { ["key"] = key, ["result"] = new JsonObject { ["state"] = "Unknown" } });
+                t.LookupUnknown++;
+                t.LookupPropertyElement++;
+            }
+
             // 空陣列是有意義的：「這個控制項這次執行一次查找都沒走到」（XamlKeys 的 NoLookupReached），
             // 跟「這支匯出端不記查找」（整段不在）是兩件事。
             result[id] = array;
