@@ -47,6 +47,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet test XamlA11y.slnx -c Release
+      # 匯出端的固定案例：在 GitHub 的 windows runner 上開真的 WPF 視窗跑一次。
+      # 這一步守的是第二個入口「什麼時候才敢寫 NotFound」—— 那是唯一會擋版的查找狀態，
+      # 在這之前它只有本機跑得到。⚠ 哪些案例進得了 CI、為什麼不是全部，見 CLAUDE.md。
+      - name: The exporter's fixed cases still write what we froze
+        run: dotnet run -c Release --project prototype/UiaOracle -- check-export names walk focus colour text lookups lookups-code
 
   # 真的跑一次 action.yml（照三件套）：先把這個 commit 的 CLI 打包成本機來源，Action 照真的安裝步驟裝它。
   action:

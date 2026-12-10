@@ -199,18 +199,40 @@ internal static partial class WindowCheck
     }
 
     /// <summary>
-    /// 固定案例：匯出端把每一種情況寫成什麼，寫在 facts/export-names.txt（名稱）與 facts/export-walk.txt（鍵盤軌跡）。
-    /// 這兩條守的是「我們自己塞進去、自己擺出來的東西不能當成量到的」—— 清理或焦點那邊改壞了，這裡就紅。
+    /// 固定案例：匯出端把每一種情況寫成什麼，一個案例一份 facts/export-*.txt。
+    /// 這幾條守的是「我們自己塞進去、自己擺出來的東西不能當成量到的」—— 清理或焦點那邊改壞了，這裡就紅。
+    /// 宣告順序就是跑的順序（命令列給的順序不算），這樣輸出每次都一樣。
     /// </summary>
-    public static int CheckExport() => InFixture("names", CheckNames)
-        + InFixture("walk", CheckWalk)
-        + InFixture("focus", CheckFocus, "--focus")
-        + InFixture("colour", CheckColour, "--colours")
-        + InFixture("text", CheckText, "--text")
+    private static readonly (string Name, Func<int> Run)[] ExportCases =
+    [
+        ("names", () => InFixture("names", CheckNames)),
+        ("walk", () => InFixture("walk", CheckWalk)),
+        ("focus", () => InFixture("focus", CheckFocus, "--focus")),
+        ("colour", () => InFixture("colour", CheckColour, "--colours")),
+        ("text", () => InFixture("text", CheckText, "--text")),
         // 兩份同樣的 XAML，差一個碰 MergedDictionaries 的 .cs。乾淨那份敢寫 NotFound，
         // 有那個 .cs 的那份整批變 Unknown —— 正向對照寫進固定案例，不是寫在註解裡。
-        + InFixture("lookups", d => CheckLookups(d, "export-lookups.txt"), "--lookups")
-        + InFixture("lookups-code", d => CheckLookups(d, "export-lookups-code.txt"), "--lookups");
+        ("lookups", () => InFixture("lookups", d => CheckLookups(d, "export-lookups.txt"), "--lookups")),
+        ("lookups-code", () => InFixture("lookups-code", d => CheckLookups(d, "export-lookups-code.txt"), "--lookups")),
+    ];
+
+    /// <summary>
+    /// 跑固定案例。<paramref name="only"/> 是空的就全部跑（發版前的本機關卡）；指名的話只跑那幾個 ——
+    /// CI 只跑得動不靠像素的那幾個，哪些、為什麼寫在 CLAUDE.md 與 ci.yml。
+    /// ⚠ **名字打錯一律 exit 2**，不可以當成「沒有符合的案例」靜靜跑完 0 個然後綠：
+    /// 那個綠燈長得跟「七個案例都過了」一模一樣，而 CI 的那一行正是最容易打錯字的地方。
+    /// </summary>
+    public static int CheckExport(string[] only)
+    {
+        var unknown = only.Where(n => !ExportCases.Any(c => c.Name == n)).ToArray();
+        if (unknown.Length > 0)
+        {
+            Console.Error.WriteLine($"no such fixed case: {string.Join(", ", unknown)} — "
+                + $"the cases are {string.Join(", ", ExportCases.Select(c => c.Name))}");
+            return 2;
+        }
+        return ExportCases.Where(c => only.Length == 0 || only.Contains(c.Name)).Sum(c => c.Run());
+    }
 
     private static int InFixture(string fixture, Func<string, int> compare, params string[] extra)
     {
