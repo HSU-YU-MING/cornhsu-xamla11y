@@ -42,7 +42,7 @@ public sealed partial class Project
     public static Project Load(string root, IReadOnlyList<string> exclude, IReadOnlyDictionary<string, string>? treatAs = null, IReadOnlyDictionary<string, string>? replaced = null)
     {
         var gaps = new ScanGaps();
-        var files = XamlFiles.Enumerate(root, ".xaml", exclude, gaps);
+        var files = XamlFiles.Enumerate(root, XamlFiles.XamlExtensions, exclude, gaps);
         var rels = files.Select(f => XamlFiles.Relative(root, f)).ToList();
         var docs = new XDocument?[files.Count];
         var dialects = new string?[files.Count];

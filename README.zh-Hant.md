@@ -110,6 +110,30 @@ xamla11y fix ./src --write    # 真的改：先 commit，改完看 diff
 `xamla11y walk Views/Main.xaml` 照順序列出按 Tab 停在哪裡：第幾行、名稱、NVDA 怎麼念、那裡有什麼問題、哪裡 Tab 進去就出不來。
 順序跟真的 WPF 視窗逐案比過。範本、程式碼、資料加進來的不在裡面，要看它們的標成 `?`。
 
+## 它讀哪些框架
+
+```bash
+xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放在一起
+```
+
+| | |
+|---|---|
+| **讀** | WPF |
+| **找到、點名、不稽核** | WinUI／UWP、Avalonia、.NET MAUI、Xamarin.Forms |
+
+`.xaml` 與 `.axaml` 都會掃。`.axaml` 是 Avalonia 的慣用副檔名，而這支工具讀的是 WPF ——
+所以掃它不是為了稽核，是為了**看得見**。從來不看 `.axaml` 的工具會對一個 Avalonia 專案說
+「找不到 .xaml 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。直接指一個 `.axaml` 檔也行，
+得到同一個答案。
+
+這裡的名稱規則是對真的 WPF 視窗、UI Automation、Axe-Windows 與 NVDA 實查出來的。
+**宣稱支援而沒有實查過，比不支援糟** —— 所以別的框架的檔案是被點名，不是被猜。
+
+最容易移植的是 WinUI —— 它用同一套 UI Automation —— 但「哪些控制項型別會從內容自動得到名稱」
+的預設 `AutomationPeer` 不一樣，要先對 WinUI 查過。Avalonia 有自己的 automation 層
+（Windows 上映射到 UIA、Linux 到 AT-SPI、macOS 到 NSAccessibility），所以還要先決定判哪一個
+平台的映射。MAUI 則是 TalkBack 與 VoiceOver 各一套規則，那是兩個新題目，不是移植。
+
 ## 能信到什麼程度
 
 - **每條規則都跟真的比過。** 大約 21,000 個答案，對照真的 WPF 視窗、UI Automation client、像素、Axe-Windows、NVDA，沒有一個說錯。

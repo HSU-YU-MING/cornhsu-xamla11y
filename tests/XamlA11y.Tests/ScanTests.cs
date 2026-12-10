@@ -110,6 +110,40 @@ public sealed class ScanTests
         Assert.Equal(2, r.Findings.Count);
     }
 
+    [Fact] // ⚠ .axaml 是 Avalonia 的慣用副檔名。只收 .xaml 的時候，一個真正的 Avalonia 專案
+           // 在這支工具眼裡是「找不到 XAML 檔」—— 而那句話跟「你把路徑打錯了」長得一模一樣。
+           // 憲法第 2 條要分開的兩件事裡，「工具沒看到」也包括「工具沒去找」
+    public void Avalonias_own_file_extension_is_scanned_and_named()
+    {
+        using var p = new Folder().Add("Views/MainWindow.axaml", "<Window xmlns=\"https://github.com/avaloniaui\"><Button Content=\"x\"/></Window>");
+        var r = p.Audit();
+
+        Assert.Equal(["Views/MainWindow.axaml"], r.Foreign.Select(f => f.File));
+        Assert.Equal(1, r.Files);
+        // 點名了，但一條規則都沒套：這裡的名稱規則是對 WPF 實查出來的
+        Assert.Empty(r.Findings);
+    }
+
+    [Fact] // 一個 WPF 專案不會有 .axaml，所以多收這個副檔名不該動到 WPF 的答案
+    public void Adding_the_avalonia_extension_does_not_change_a_wpf_project()
+    {
+        const string wpf = "<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Button Content=\"x\"/></Window>";
+        using var p = new Folder().Add("MainWindow.xaml", wpf);
+        var r = p.Audit();
+
+        Assert.Empty(r.Foreign);
+        Assert.Equal(1, r.Files);
+    }
+
+    [Theory]
+    [InlineData("Views/MainWindow.axaml")]
+    [InlineData("Views/MainWindow.xaml")]
+    public void Both_extensions_count_as_xaml_files(string path)
+    {
+        using var p = new Folder().Add(path, "<Window xmlns=\"https://github.com/avaloniaui\"><Button Content=\"x\"/></Window>");
+        Assert.Equal(1, p.Audit().Files);
+    }
+
     [Theory]
     [InlineData("<Window")]
     [InlineData("")]

@@ -51,6 +51,31 @@ public sealed class CliTests
         Assert.Equal(2, f.Run("rules", "extra").Exit);
     }
 
+    [Theory] // ⚠ 框架那一節要跟「它找什麼」在同一個地方：使用者問一次就該知道這支讀不讀
+             // 他的專案。兩種語言都要有 —— 這支的規則目錄是雙語的，漏一邊等於那一邊的
+             // 使用者看不到這件事
+    [InlineData("en")]
+    [InlineData("zh-Hant")]
+    public void The_rule_catalogue_says_which_frameworks_it_reads(string lang)
+    {
+        using var p = new Folder();
+        var run = p.Run("rules", "--lang", lang);
+        Assert.Equal(0, run.Exit);
+        var text = run.Out;
+
+        Assert.Contains("WPF", text, StringComparison.Ordinal);
+        Assert.Contains("Avalonia", text, StringComparison.Ordinal);
+        Assert.Contains("WinUI", text, StringComparison.Ordinal);
+        Assert.Contains(".NET MAUI", text, StringComparison.Ordinal);
+        Assert.Contains("Xamarin.Forms", text, StringComparison.Ordinal);
+        // 兩種副檔名都掃，而且目錄要寫出理由 —— 不然下一個人會覺得一支 WPF 工具
+        // 掃一個非 WPF 的副檔名是多餘的、順手拿掉
+        Assert.Contains(".axaml", text, StringComparison.Ordinal);
+        // 宣稱支援而沒實查過比不支援糟（憲法第 3 條）：理由要在，不是只有結論
+        Assert.Contains(lang == "zh-Hant" ? "實查" : "checked against", text, StringComparison.Ordinal);
+        Assert.Contains("AutomationPeer", text, StringComparison.Ordinal);
+    }
+
     [Fact] // 四件套對齊：另外三支的規則目錄只能是旗標（裸的 rules 關鍵字會跟同名資料夾撞，
            // 而那是 XamlContrast 1.x 的凍結語法）。這裡的子指令先有，所以加別名、不改名
     public void The_rules_flag_is_the_same_as_the_rules_subcommand()

@@ -19,7 +19,9 @@ internal static class Target
             case ".csproj" or ".vbproj" or ".sln" or ".slnx":
                 o.Root = Path.GetDirectoryName(full)!;
                 return null;
-            case ".xaml":
+            // .axaml 一樣收：它是 Avalonia 的副檔名，這支讀 WPF，但「不是 XAML 檔」是錯的答案 ——
+            // 收下來讓稽核自己說「這是 Avalonia，我不讀」，那才分得出指錯檔與框架不支援
+            case ".xaml" or ".axaml":
                 o.Only.Add(full);
                 o.Root = ProjectFolder(Path.GetDirectoryName(full)!);
                 return null;

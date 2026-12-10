@@ -181,6 +181,22 @@
 | 78 | 把沙箱排出來的 Tab 順序當成專案的 | Cleaner 為了量得到範本裡的名稱，會把每一份 `DataTemplate` 搬到合成宿主（第 408 行那段）：名稱是真的，位置是我們擺的。真的 App 裡那些控制項跟著資料長出來。有搬過範本的畫面一律 `incomplete`，不然消費端會據此說「鍵盤到得了」 | QuillNest 的 ProjectReviewDialog |
 | 92 | **沒有 `x:Name` 的控制項，匯出的 id 指名不到** | 退回 `n<序號>` 是**位置型**的：改一段無關的 XAML 就重新編號，而版控裡的情境清單（`expectations.json`）的 `requiredControls` 與 `controls` 就是用 id 指名控制項的。而且第二支產出端（XamlFit 的 CorpusRender）退回的是 `line<行號>`，兩支的退路**互相也對不起來** —— 拿 Cornea 實跑，61 個控制項裡 32 個（52.5%）拿位置型 id。XamlAudit 的 1.8 因此定了「要寫進情境清單的控制項必須有 `x:Name`」，而這裡的工作是**把數字印出來**（`!! 32 of 61 control(s) have no x:Name…`）：指名不到不能是靜默的。範本長出來的控制項是明文例外（範本裡的 `x:Name` 是另一個名稱範圍，坑 78 的 `incomplete` 蓋住那一塊） | 真 App 實跑（Cornea）+ 兩支產出端對照 |
 
+| 93 | **`.axaml` 不掃，等於一個框架整批看不見** | Avalonia 的範本產生的是 `.axaml`。只收 `.xaml` 的時候，
+一個真正的 Avalonia 專案在這支工具眼裡是「找不到 .xaml 檔」—— 而那句話跟「你把路徑打錯了」長得一模一樣，
+使用者沒辦法分辨。指一個 `.axaml` 檔更糟：回「not a folder, project or XAML file」，而那明明是一個 XAML 檔。
+現在兩種副檔名都掃、`Target` 兩種都收，走既有的 `DialectOf`：點名、不稽核。
+**憲法第 2 條要分開的兩件事裡，「工具沒看到」也包括「工具沒去找」。**
+⚠ `XamlFiles.Enumerate` 收一組副檔名、走**一趟** —— 分兩趟再接起來會得到兩段各自排好的清單。
+⚠ 方言還是只靠命名空間認，不靠副檔名：真的 Avalonia 檔一定宣告自己的 `xmlns`（那個方言沒有隱含的
+預設命名空間），而沒有記號的檔案照舊由鄰居投票。`WalkTests.Wrong_targets` 本來釘著「`.axaml` 要被拒絕」，
+改這一條的時候它紅了 —— 那正是它的用途，所以是改掉那條斷言並寫下理由，不是刪掉它 | 實跑（Avalonia 專案） |
+| 94 | **規則目錄要講它讀哪些框架，而且兩種語言都要** | 使用者問一次就該知道這支讀不讀他的專案，
+不用去 README 找。`--rules` 的框架一節寫「讀 WPF」、「找到、點名、不稽核：WinUI／UWP、Avalonia、
+MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗、UIA、Axe-Windows 與 NVDA 實查的，
+宣稱支援而沒實查過比不支援糟）。測試兩種語言各跑一次，還釘著 `AutomationPeer` 這個字樣 ——
+那是 WinUI 真正的成本（同一套 UIA，但「哪些控制項型別會從內容自動得到名稱」的預設 peer 不一樣），
+免得理由以後被縮成一句「不支援」 | 四件套對齊 |
+
 ## 沒做的、知道的
 
 - `ItemsControl` 沒有名稱：Axe 會報，這支不判（多半只是排版）。`ProgressBar`、`Calendar`（警告）、`Menu`、`ToolBar`（info）是 `widget-no-name`。清單、表格、樹是 `list-no-name`，警告、不進可解析率（49 個公開專案與 3 個 App 共 697 筆）。2026-11-24 實跑 QuillNest：Axe 在真的畫面上報的按鈕、輸入框名稱全部對得上，多出來的就是清單（後來做成 `list-no-name`）與「兄弟同名」兩類（後來做成 `same-name`，info）。Kindling、Cornea 同一天用複製品（資料夾改指暫存區）也對過，一樣一個不漏。

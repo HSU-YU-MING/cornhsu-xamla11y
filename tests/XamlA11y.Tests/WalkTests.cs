@@ -183,11 +183,16 @@ public sealed class WalkTests
     [Fact]
     public void Wrong_targets()
     {
-        using var f = new Folder().Add("Main.xaml", Kit.Window("<Button Content=\"x\"/>")).Add("Bad.xaml", "<Window").Add("A.axaml", "<x/>").Add("W.xaml", "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:u=\"using:X\"/>");
+        using var f = new Folder().Add("Main.xaml", Kit.Window("<Button Content=\"x\"/>")).Add("Bad.xaml", "<Window").Add("A.axaml", "<Window xmlns=\"https://github.com/avaloniaui\"/>").Add("Main.txt", "x").Add("W.xaml", "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:u=\"using:X\"/>");
         Assert.Contains("needs one XAML file", f.Run("walk", f.Root).Err, StringComparison.Ordinal);
         Assert.Contains("could not parse Bad.xaml", f.Run("walk", f.At("Bad.xaml")).Err, StringComparison.Ordinal);
         Assert.Contains("not WPF: W.xaml", f.Run("walk", f.At("W.xaml")).Err, StringComparison.Ordinal);
-        Assert.Contains("not a folder, project or XAML file", f.Run("walk", f.At("A.axaml")).Err, StringComparison.Ordinal);
+        // ⚠ .axaml 以前被拒成「not a folder, project or XAML file」—— 那個答案是錯的：那明明是
+        //   一個 XAML 檔，而且是 Avalonia 的慣用副檔名。現在收下來，讓它自己說「不是 WPF」。
+        //   差別是使用者分不分得出「我指錯檔」與「這個框架它不讀」，兩者的下一步完全不同
+        Assert.Contains("not WPF: A.axaml", f.Run("walk", f.At("A.axaml")).Err, StringComparison.Ordinal);
+        // 真的不是 XAML 的檔案照舊被拒
+        Assert.Contains("not a folder, project or XAML file", f.Run("walk", f.At("Main.txt")).Err, StringComparison.Ordinal);
         Assert.Equal(2, f.Run("walk").Exit);
         Assert.Equal(2, f.Run("walk", f.At("Main.xaml"), "--json", "x").Exit);
         Assert.Equal(0, f.Run("walk", "--help").Exit);
