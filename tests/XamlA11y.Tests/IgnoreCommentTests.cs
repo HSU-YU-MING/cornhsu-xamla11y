@@ -1,5 +1,5 @@
-using XamlA11y.Core.Analysis;
 using System.Text.Json;
+using XamlA11y.Core.Analysis;
 using XamlA11y.Core.Rules;
 
 namespace XamlA11y.Tests;

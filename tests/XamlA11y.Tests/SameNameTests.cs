@@ -6,13 +6,22 @@ namespace XamlA11y.Tests;
 public sealed class SameNameTests
 {
     [Theory]
-    [InlineData("CheckBox", "IsChecked")] [InlineData("ComboBox", "SelectedItem")] [InlineData("ComboBox", "SelectedValue")] [InlineData("ComboBox", "SelectedIndex")]
-    [InlineData("ComboBox", "Text")] [InlineData("Slider", "Value")] [InlineData("DatePicker", "SelectedDate")] [InlineData("TextBox", "Text")]
+    [InlineData("CheckBox", "IsChecked")]
+    [InlineData("ComboBox", "SelectedItem")]
+    [InlineData("ComboBox", "SelectedValue")]
+    [InlineData("ComboBox", "SelectedIndex")]
+    [InlineData("ComboBox", "Text")]
+    [InlineData("Slider", "Value")]
+    [InlineData("DatePicker", "SelectedDate")]
+    [InlineData("TextBox", "Text")]
     public void What_an_input_is_for(string element, string property) =>
         Assert.Equal("Finding", Kit.VerdictWithCode("same-names", $"<{element} AutomationProperties.Name=\"X\" {property}=\"{{Binding A}}\"/><{element} AutomationProperties.Name=\"X\" {property}=\"{{Binding B}}\"/>"));
 
     [Theory]
-    [InlineData("Visibility")] [InlineData("IsEnabled")] [InlineData("Content")] [InlineData("AutomationProperties.Name")]
+    [InlineData("Visibility")]
+    [InlineData("IsEnabled")]
+    [InlineData("Content")]
+    [InlineData("AutomationProperties.Name")]
     public void A_button_that_changes_is_left_out(string property) =>
         Assert.Equal("", Kit.VerdictWithCode("same-names", $"<Button Content=\"Go\" Click=\"A\"><Button.Style><Style TargetType=\"Button\"><Style.Triggers><Trigger Property=\"IsMouseOver\" Value=\"True\"><Setter Property=\"{property}\" Value=\"False\"/></Trigger></Style.Triggers></Style></Button.Style></Button><Button Content=\"Go\" Click=\"B\"/>"));
 

@@ -75,9 +75,16 @@ public sealed partial class Project
 
         var project = new Project
         {
-            Root = root, Docs = list, Styles = styles, ParseErrors = errors, ParseWhy = why, Foreign = foreign, FilesScanned = files.Count,
+            Root = root,
+            Docs = list,
+            Styles = styles,
+            ParseErrors = errors,
+            ParseWhy = why,
+            Foreign = foreign,
+            FilesScanned = files.Count,
             TreatAs = treatAs ?? new Dictionary<string, string>(),
-            Themes = FindThemes(list, rels, appDirs), Gaps = gaps,
+            Themes = FindThemes(list, rels, appDirs),
+            Gaps = gaps,
         };
         var mentioned = project.ReadClasses(root, exclude);
         project.Link(mentioned);
@@ -168,7 +175,11 @@ public sealed partial class Project
         }
         var project = new Project
         {
-            Root = ".", Docs = list, Styles = styles, FilesScanned = list.Count, TreatAs = treatAs ?? new Dictionary<string, string>(),
+            Root = ".",
+            Docs = list,
+            Styles = styles,
+            FilesScanned = list.Count,
+            TreatAs = treatAs ?? new Dictionary<string, string>(),
             Themes = FindThemes(list, [.. list.Select(l => l.File)], []),
         };
         project.Link(new HashSet<string>());

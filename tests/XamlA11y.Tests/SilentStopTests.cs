@@ -6,9 +6,23 @@ namespace XamlA11y.Tests;
 public sealed class SilentStopTests
 {
     [Theory]
-    [InlineData("ListBoxItem")] [InlineData("TabItem")] [InlineData("TreeViewItem")] [InlineData("ComboBoxItem")] [InlineData("ListViewItem")] [InlineData("MenuItem")]
-    [InlineData("ScrollBar")] [InlineData("ScrollViewer")] [InlineData("Slider")] [InlineData("ComboBox")] [InlineData("ToolTip")] [InlineData("DataGridCell")]
-    [InlineData("DataGridRow")] [InlineData("GridViewColumnHeader")] [InlineData("DataGridColumnHeader")] [InlineData("DataGridRowHeader")] [InlineData("DataGridRowsPresenter")]
+    [InlineData("ListBoxItem")]
+    [InlineData("TabItem")]
+    [InlineData("TreeViewItem")]
+    [InlineData("ComboBoxItem")]
+    [InlineData("ListViewItem")]
+    [InlineData("MenuItem")]
+    [InlineData("ScrollBar")]
+    [InlineData("ScrollViewer")]
+    [InlineData("Slider")]
+    [InlineData("ComboBox")]
+    [InlineData("ToolTip")]
+    [InlineData("DataGridCell")]
+    [InlineData("DataGridRow")]
+    [InlineData("GridViewColumnHeader")]
+    [InlineData("DataGridColumnHeader")]
+    [InlineData("DataGridRowHeader")]
+    [InlineData("DataGridRowsPresenter")]
     public void Template_parts_that_Tab_may_not_reach_are_not_judged(string target) =>
         Assert.Equal("NotJudged", Kit.VerdictWithCode("silent-stops", $"<Grid><Grid.Resources><ControlTemplate x:Key=\"t\" TargetType=\"{target}\"><ContentControl/></ControlTemplate></Grid.Resources></Grid>"));
 
@@ -52,7 +66,9 @@ public sealed class SilentStopTests
     public void In_resources(string resource, string expected) => Assert.Equal(expected, Kit.VerdictWithCode("silent-stops", $"<Grid><Grid.Resources>{resource}</Grid.Resources></Grid>"));
 
     [Theory]
-    [InlineData("GotFocus")] [InlineData("GotKeyboardFocus")] [InlineData("PreviewGotKeyboardFocus")]
+    [InlineData("GotFocus")]
+    [InlineData("GotKeyboardFocus")]
+    [InlineData("PreviewGotKeyboardFocus")]
     public void A_focus_handler_may_pass_it_on(string handler) => Assert.Equal("NotJudged", Kit.VerdictWithCode("silent-stops", $"<ContentControl {handler}=\"x\"/>"));
 
     [Theory]

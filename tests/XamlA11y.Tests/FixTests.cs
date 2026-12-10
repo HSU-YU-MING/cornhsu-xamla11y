@@ -1,7 +1,7 @@
 using System.Text;
 using XamlA11y.Core.Analysis;
-using XamlA11y.Core.Rules;
 using XamlA11y.Core.Fix;
+using XamlA11y.Core.Rules;
 using XamlA11y.Core.Xaml;
 
 namespace XamlA11y.Tests;
