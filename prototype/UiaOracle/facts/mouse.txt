@@ -1,0 +1,41 @@
+# mouse-only：工具說「滑鼠按得到、鍵盤按不到」，WPF 的 tab 序裡真的沒有它嗎。
+#
+# ⚠ 給 WPF 的 XAML **不帶事件屬性** —— XamlReader 沒有 code-behind 類別會丟。
+#   滑鼠處理器只加在工具那一邊（MouseCases 自己插進去）。那個替換成立的前提是
+#   「掛處理器不會改變 focusability」，最後兩案用程式真的掛上去再量一次，把它釘住。
+#
+# 要判的元素一律叫 p。group 的意思：
+#   reach   —— 工具報 mouse-only，就要證明 WPF 的 tab 序裡沒有它
+#   guard   —— 規則自己應該跳過（預期 NotJudged／Blocked，算 Skip，證明那道門真的開著）
+#   attach  —— 程式掛上處理器之後 tab 序有沒有變
+
+reach | Border | <Border x:Name='p' Background='Gray' Width='40' Height='20'/>
+reach | Grid | <Grid x:Name='p' Background='Gray' Width='40' Height='20'/>
+reach | StackPanel | <StackPanel x:Name='p' Background='Gray' Width='40' Height='20'/>
+reach | Rectangle | <Rectangle x:Name='p' Fill='Gray' Width='40' Height='20'/>
+reach | TextBlock | <TextBlock x:Name='p' Text='tap'/>
+reach | Image | <Image x:Name='p' Width='20' Height='20'/>
+reach | Ellipse | <Ellipse x:Name='p' Fill='Gray' Width='20' Height='20'/>
+reach | Border with a name | <Border x:Name='p' AutomationProperties.Name='Card' Background='Gray' Width='40' Height='20'/>
+reach | Border Focusable=True | <Border x:Name='p' Focusable='True' Background='Gray' Width='40' Height='20'/>
+reach | Border Focusable=True with a name | <Border x:Name='p' Focusable='True' AutomationProperties.Name='Card' Background='Gray' Width='40' Height='20'/>
+reach | Border focusable by implicit style | <Border x:Name='p' Background='Gray' Width='40' Height='20'/> | <Style TargetType='Border'><Setter Property='Focusable' Value='True'/></Style>
+
+guard | Border around a Button | <Border x:Name='p' Background='Gray'><Button Content='go'/></Border>
+guard | Border inside a Button | <Button><Border x:Name='p' Background='Gray' Width='40' Height='20'/></Button>
+guard | Border with its own KeyDown | <Border x:Name='p' Focusable='True' Background='Gray' Width='40' Height='20'/>
+guard | Border in a control template | <Button x:Name='b' Template='{StaticResource t}'/> | <ControlTemplate x:Key='t' TargetType='Button'><Border x:Name='p' Background='Gray' Width='40' Height='20'/></ControlTemplate>
+
+attach | Border, handler attached in code | <Border x:Name='p' Background='Gray' Width='40' Height='20'/>
+attach | Border Focusable=True, handler attached in code | <Border x:Name='p' Focusable='True' Background='Gray' Width='40' Height='20'/>
+
+reach | ContentControl | <ContentControl x:Name='p' Content='tap'/>
+reach | UserControl | <UserControl x:Name='p'/>
+reach | GroupBox | <GroupBox x:Name='p' Header='tap'/>
+reach | ItemsControl | <ItemsControl x:Name='p'/>
+reach | Label | <Label x:Name='p' Content='tap'/>
+reach | ContentPresenter | <ContentPresenter x:Name='p'/>
+reach | HeaderedContentControl | <HeaderedContentControl x:Name='p' Header='tap'/>
+reach | StatusBarItem | <StatusBarItem x:Name='p' Content='tap'/>
+reach | Viewbox | <Viewbox x:Name='p'><Rectangle Fill='Gray' Width='20' Height='20'/></Viewbox>
+reach | Decorator | <Decorator x:Name='p'><Rectangle Fill='Gray' Width='20' Height='20'/></Decorator>

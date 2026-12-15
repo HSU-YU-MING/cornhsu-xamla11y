@@ -39,10 +39,11 @@ internal static class Program
                 case "nvda-window": return NvdaWindow.Run(args[1]);
                 case "check-items": return Check.ItemCases() + Check.SilentCases();
                 case "check-walk": return Check.Walk() + Check.Labels();
+                case "check-mouse": return Check.MouseCases();
                 case "check-hostile": return SafeMarkup.SelfTest();
                 case "axe-pid": Diag.AxePid(int.Parse(args[1])); break;
                 case "label": Diag.LabelTarget(); break;
-                default: Console.Error.WriteLine("modes: check | check-names [facts file] | check-keys | check-corpus <dirs> | check-windows [--axe] <dirs> | export-screen <dir> <manifest.json> <out dir> [--focus] [--colours] | check-export [case…] | check-hostile | axe-pid <pid> | record <json> | names [--axe] | templates | themes | tabs | focus | label"); return 2;
+                default: Console.Error.WriteLine("modes: check | check-names [facts file] | check-keys | check-corpus <dirs> | check-windows [--axe] <dirs> | export-screen <dir> <manifest.json> <out dir> [--focus] [--colours] | check-export [case…] | check-mouse | check-hostile | axe-pid <pid> | record <json> | names [--axe] | templates | themes | tabs | focus | label"); return 2;
             }
         }
         finally { app.Shutdown(); }

@@ -171,6 +171,17 @@ public static class Wpf
         "MediaElement", "AccessText",
     };
 
+    /// <summary>
+    /// <see cref="NonControls"/> 裡**預設就進得了 tab 序**的（沒寫 Focusable 也進得去）。
+    /// 2026-12-15 拿真的 WPF 視窗逐一量出來的（<c>prototype/UiaOracle/facts/mouse.txt</c> 的 reach 那一組）：
+    /// 這三個 tab=1，其餘十四個 tab=0。**不要照型別階層推**（都是 Control 的子類別，
+    /// 而 GroupBox、Label、StatusBarItem 一樣是 Control 卻進不去）。
+    /// </summary>
+    public static readonly HashSet<string> FocusableNonControls = new(StringComparer.Ordinal)
+    {
+        "ContentControl", "HeaderedContentControl", "ItemsControl",
+    };
+
     /// <summary>文字本身就是圖示的字型：內容是字母也念不出意思。</summary>
     public static bool IsIconFont(string family)
     {

@@ -68,7 +68,10 @@ internal static partial class MouseRule
         var keyboard = HasAny(e, "KeyDown", "KeyUp", "PreviewKeyDown", "PreviewKeyUp")
                        || e.Elements().Any(c => c.Name.LocalName.EndsWith(".InputBindings", StringComparison.Ordinal) && c.Elements().Any(b => b.Name.LocalName == "KeyBinding"));
         var focusable = ctx.Project.Styles.Resolve(e, "Focusable");
-        if (keyboard && (focusable.IsTrue || (control == "ContentControl" && !focusable.IsFalse)))
+        // 鍵盤到不到得了它：明寫 True、或這個元素預設就在 tab 序裡（實測的清單，見 FocusableNonControls）
+        var canFocus = focusable.IsTrue
+                       || (!focusable.IsFalse && control is not null && Wpf.FocusableNonControls.Contains(control));
+        if (keyboard && canFocus)
         {
             ctx.NotJudged(Checks.Mouse, e, "has its own keyboard handler (which keys it handles is not visible)");
             return;
@@ -107,7 +110,8 @@ internal static partial class MouseRule
 
         if (unknown) { ctx.Blocked(Checks.Mouse, e, "a control this tool does not know (declare it in treatAs)", local); return; }
 
-        ctx.Report(Kinds.MouseOnly, e, $"<{local}> reacts to {gesture}{(handler is null ? "" : $" ({Context.Show(handler)})")} but the keyboard cannot reach it");
+        ctx.Report(Kinds.MouseOnly, e, $"<{local}> reacts to {gesture}{(handler is null ? "" : $" ({Context.Show(handler)})")} but the keyboard "
+            + (canFocus ? "can only focus it, not activate it" : "cannot reach it"));
     }
 
     private sealed record KeyboardActions(HashSet<string> Actions);
