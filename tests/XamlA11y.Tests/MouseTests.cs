@@ -22,6 +22,8 @@ public sealed class MouseTests
     [InlineData("<Border MouseLeftButtonDown=\"D\"><local:FancyButton/></Border>")]
     [InlineData("<Border PreviewMouseDown=\"D\"/>")]
     [InlineData("<Border Focusable=\"True\" MouseLeftButtonDown=\"D\" KeyDown=\"K\"/>")]
+    [InlineData("<ItemsControl MouseLeftButtonDown=\"D\" KeyDown=\"K\"/>")]
+    [InlineData("<HeaderedContentControl MouseLeftButtonDown=\"D\" KeyDown=\"K\" Header=\"x\"/>")]
     [InlineData("<Border MouseLeftButtonDown=\"DragMove_MouseDown\"/>")]
     [InlineData("<Button AutomationProperties.Name=\"n\"><Border MouseLeftButtonDown=\"D\"/></Button>")]
     [InlineData("<ListBox AutomationProperties.Name=\"n\"><ListBox.ItemTemplate><DataTemplate><Border MouseLeftButtonUp=\"D\"/></DataTemplate></ListBox.ItemTemplate></ListBox>")]
@@ -235,6 +237,34 @@ public sealed class MouseTests
         Assert.Equal(expected, Kit.Verdicts(p.Audit(), "mouse"));
     }
 
+    /// <summary>
+    /// 訊息要說對是哪一種：焦點進不進得去。
+    ///
+    /// 2026-12-15 之前只有一句「but the keyboard cannot reach it」，而 <c>uiaoracle check-mouse</c>
+    /// 第一次跑就抓到那句話在六個案例上是假的 —— 焦點**進得去**（Tab 真的停在那裡），只是按下去沒反應。
+    /// 判定本身沒錯（規則已經跳掉所有自己有鍵盤處理的元素，所以報出來的那些確實沒有鍵盤路徑），
+    /// 錯的是那句話，跟 XamlFit 坑 187 同一類：判定留著、說明改掉。
+    ///
+    /// ⚠ 上面的 <c>Mouse_only_elements</c> 早就有 <c>Border Focusable="True"</c> 那一案 —— 它釘的是**種類**，
+    ///   所以那句假話從它底下穿過去了。訊息要自己有人釘。
+    /// ⚠ 預設就進得了 tab 序的那三個（ContentControl、HeaderedContentControl、ItemsControl）是**量**出來的，
+    ///   不是照型別階層推的：GroupBox、Label、StatusBarItem 一樣是 Control 的子類別，但 Tab 進不去。
+    ///   清單在 <c>Wpf.FocusableNonControls</c>，真值在 <c>prototype/UiaOracle/facts/mouse.txt</c>。
+    /// </summary>
+    [Theory]
+    [InlineData("<Border MouseLeftButtonUp=\"Open_Click\"/>", "cannot reach it")]
+    [InlineData("<Grid MouseLeftButtonUp=\"Open_Click\"/>", "cannot reach it")]
+    [InlineData("<Label MouseLeftButtonUp=\"Open_Click\" Content=\"x\"/>", "cannot reach it")]
+    [InlineData("<Border Focusable=\"True\" MouseLeftButtonUp=\"Open_Click\"/>", "can only focus it, not activate it")]
+    [InlineData("<ContentControl MouseLeftButtonUp=\"Open_Click\" Content=\"x\"/>", "can only focus it, not activate it")]
+    [InlineData("<ItemsControl MouseLeftButtonUp=\"Open_Click\"/>", "can only focus it, not activate it")]
+    [InlineData("<HeaderedContentControl MouseLeftButtonUp=\"Open_Click\" Header=\"x\"/>", "can only focus it, not activate it")]
+    [InlineData("<Border Focusable=\"False\" MouseLeftButtonUp=\"Open_Click\"/>", "cannot reach it")]
+    public void The_message_says_whether_the_keyboard_can_focus_it(string xaml, string expected)
+    {
+        var finding = Assert.Single(Kit.Audit(xaml).Findings, f => f.Kind.Slug == "mouse-only");
+        Assert.Contains(expected, finding.Message, StringComparison.Ordinal);
+    }
     [Fact]
     public void Added_in_the_code_behind_to_drag_the_window()
     {

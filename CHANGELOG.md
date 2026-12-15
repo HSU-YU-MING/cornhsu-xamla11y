@@ -118,6 +118,26 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Upgrading
 ### Fixed
+- **`mouse-only` 的訊息在「焦點進得去」的時候說了假話，而且 `ItemsControl` 與
+  `HeaderedContentControl` 會被誤報成 fail。** 兩個都是 2026-12-15 拿真的 WPF 視窗
+  第一次對照這條規則（`uiaoracle check-mouse`）當場抓到的。
+
+  1. **訊息**：原本只有一句 `but the keyboard cannot reach it`。實測 23 個案例，其中
+     **6 個焦點真的進得去**（Tab 停得在那裡）—— `Focusable="True"`（明寫或隱含樣式）、
+     以及 `ContentControl`／`ItemsControl`／`HeaderedContentControl` 這三個**預設就在 tab 序裡**的。
+     判定本身沒錯（規則早就跳掉所有自己有鍵盤處理的元素，所以報出來的那些確實沒有鍵盤路徑
+     可以做同一件事），錯的是那句話。現在分兩種：進不去說 `cannot reach it`，
+     進得去說 `can only focus it, not activate it`。
+  2. **誤報**：「自己有鍵盤處理就跳過」那一道門原本只白名單了 `ContentControl`，所以
+     `<ItemsControl MouseLeftButtonDown="D" KeyDown="K"/>` 照樣被報成 **fail**。
+     ⚠ 這是**假紅燈**，也就是憲法唯一不容忍的那個方向。
+
+  ⚠ 「哪些元素預設就進得了 tab 序」是**量**出來的，不是照型別階層推的（`Wpf.FocusableNonControls`）：
+  `GroupBox`、`Label`、`StatusBarItem` 一樣是 `Control` 的子類別，Tab 卻進不去。
+
+  修法建議裡那句更強的話 —— 「把 Border 設成 focusable 可以修好 Tab，但 Border 永遠不在
+  UI Automation 樹裡」—— 同一輪**查證成立**：四種 Border（含設了 `AutomationProperties.Name`、
+  含 `Focusable="True"`）在 UIA 樹裡都是 0。所以 `how` 一個字都沒改。
 
 - **產出端（`prototype/UiaOracle`）不再對屬性元素形式的資源查找說「一次查找都沒走到」。**
   `<Button.Background><StaticResource ResourceKey="Foo"/></Button.Background>` 的鍵不在 attribute 裡，

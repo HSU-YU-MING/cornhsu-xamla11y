@@ -104,6 +104,7 @@ public sealed class ChineseTests
     [InlineData("<TextBox> has no accessible name", "<TextBox> 沒有名稱")]
     [InlineData("<TextBox> has no accessible name; if the Label \"a\" at line 3 is its label, use AutomationProperties.LabeledBy", "<TextBox> 沒有名稱；第 3 行的 Label「a」如果是它的標籤，用 AutomationProperties.LabeledBy 接起來")]
     [InlineData("<Border> reacts to a LeftClick MouseBinding ({Binding Open}) but the keyboard cannot reach it", "<Border> 處理 LeftClick 的 MouseBinding ({Binding Open})，鍵盤到不了")]
+    [InlineData("<ContentControl> reacts to MouseLeftButtonUp (Open_Click) but the keyboard can only focus it, not activate it", "<ContentControl> 處理 MouseLeftButtonUp (Open_Click)，鍵盤只聚焦得到它，按下去沒有反應")]
     [InlineData("<Button> is 18.5 DIP high and 2 DIP away from <Button> 'b'; targets under 24 need more space around them", "<Button> 高 18.5 DIP，離 <Button> 'b' 只有 2 DIP；小於 24 的要留更多空間")]
     [InlineData("<Button> has Focusable=\"False\" (from the style at a b.xaml:3), so Tab never reaches it", "<Button> 設了 Focusable=\"False\"（樣式在 a b.xaml:3），Tab 到不了")]
     [InlineData("The style 'A' removes FocusVisualStyle and nothing else shows keyboard focus (as used by the style for Button): its template has no focus trigger and no Focused state", "樣式「A」拿掉 FocusVisualStyle，又沒有別的東西表示焦點（樣式（Button 的）用到它）：範本沒有焦點觸發器，也沒有 Focused 狀態")]

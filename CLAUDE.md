@@ -62,7 +62,7 @@
 
 ## 改規則的流程
 
-1. 在 `prototype/UiaOracle/facts/*.txt` 加案例（項目名稱 `items.txt`、沒聲音的停留點 `silent.txt` 用 `check-items` 單獨跑；走訪 `walk.txt`、畫面的字 `labels.txt` 用 `check-walk`）（一行一案，引號寫單引號）。
+1. 在 `prototype/UiaOracle/facts/*.txt` 加案例（項目名稱 `items.txt`、沒聲音的停留點 `silent.txt` 用 `check-items` 單獨跑；走訪 `walk.txt`、畫面的字 `labels.txt` 用 `check-walk`；只能用滑鼠的 `mouse.txt` 用 `check-mouse`）（一行一案，引號寫單引號）。
 2. `dotnet build prototype/UiaOracle -c Release`，跑 `uiaoracle check`（約 4 分鐘，會在螢幕左上角開小視窗、搶焦點）。**任何一個 WRONG 都不能放過。**
 3. `uiaoracle check-corpus <專案資料夾…>`：真實專案的形狀。`uiaoracle check-windows <專案資料夾…>`：整個檔案連樣式、資源載進真的 WPF（視窗在螢幕外，不搶焦點；49 個專案約 40 分鐘，開四個平行約 15 分鐘）。
    `uiaoracle check-export`：匯出端把名稱的每一種來源寫成什麼（`fixtures/names` → `facts/export-names.txt`）、鍵盤軌跡每一步走到哪（`fixtures/walk` → `facts/export-walk.txt`）、焦點框看不看得見（`fixtures/focus` → `facts/export-focus.txt`，實跑帶 `--focus`）、實際畫出來的顏色（`fixtures/colour` → `facts/export-colour.txt`，實跑帶 `--colours`）、文字排出來多寬（`fixtures/text` → `facts/export-text.txt`，實跑帶 `--text`）、資源查找解析到什麼（`fixtures/lookups` 與 `fixtures/lookups-code` → `facts/export-lookups.txt`、`export-lookups-code.txt`，實跑帶 `--lookups`；兩份 XAML 逐字相同，差一個碰 `MergedDictionaries` 的 `.cs`，守的是「什麼時候才敢寫 NotFound」）—— 動到 `Cleaner`，或焦點、顏色、文字、查找怎麼讀怎麼量就要跑。
@@ -243,6 +243,8 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 那是 WinUI 真正的成本（同一套 UIA，但「哪些控制項型別會從內容自動得到名稱」的預設 peer 不一樣），
 免得理由以後被縮成一句「不支援」 | 四件套對齊 |
 | 95 | **屬性元素形式的資源查找被整個漏掉，而「漏掉」在這裡會變成一句假話** | `<Button.Background><StaticResource ResourceKey="Foo"/></Button.Background>` 的鍵不在 attribute 裡，而產出端（`LookupCapture.cs`）只讀 `element.Attributes()`。原本的註解寫「少收不會說謊」，那只對了一半：漏掉的鍵變成 `KeyNeverObserved`（gap，對的），**但一個控制項的所有資源引用都寫成屬性元素的時候，它拿到空陣列**，而空陣列在 XamlKeys 是 `NoLookupReached` =「這次執行這個控制項一次查找都沒走到」。那是一句斷言，而且是假的。固定案例 `onlypropelem` 把舊行為釘住過：改之前實跑印 `(no lookup)`。做法是**記下鍵、狀態一律 `Unknown`，絕不解析** —— 因為同樣的寫法在語料裡有五種意思（屬性查找 4 筆／`Setter.Value` 0 筆／`.Resources` 裡的別名 2 筆／集合元素 4 筆／動畫影格值 4 筆，49 個專案 6088 個檔，`scripts/corpus-markup-shape.mjs` 跑得出來），分錯的代價是捏造一筆 `NotFound`，也就是假紅燈。`Unknown` 永遠不擋版，所以這條路沒有那個風險 | 語料實查（49 個公開專案）+ 固定案例正反對照 |
+| 96 | **`mouse-only` 是 Fail 級，卻一個 WPF 對照案例都沒有** | 六條 Fail 級裡唯一沒進 UiaOracle 的（名稱那四條走 `Agrees`、`focus-not-visible` 走 `FocusCases`）。它宣稱「滑鼠按得到、**鍵盤按不到**」，而「鍵盤到不到得了」是執行期的事。2026-12-15 補了 `facts/mouse.txt` + `check-mouse`，**第一次跑就抓到兩個真的錯**：(1) 那句 `but the keyboard cannot reach it` 在 6／23 個案例上是假的 —— `Focusable="True"`（明寫或隱含樣式）與 `ContentControl`／`ItemsControl`／`HeaderedContentControl`（**預設就在 tab 序裡**）焦點都進得去，只是按下去沒反應；(2) 「自己有鍵盤處理就跳過」那道門只白名單了 `ContentControl`，所以帶 `KeyDown` 的 `ItemsControl` 被報成 **fail** —— **假紅燈**，憲法唯一不容忍的方向。⚠ 判定沒改、只改訊息（跟 XamlFit 坑 187 同一類）：規則已經跳掉所有自己有鍵盤處理的元素，所以報出來的那些確實沒有鍵盤路徑，Tab 推翻不了判定、只推翻得了那句話 —— 所以 **oracle 比的是訊息說了什麼**，不只是報不報。⚠ `MouseTests.Mouse_only_elements` 早就有 `Border Focusable="True"` 那一案，但它釘的是**種類**，所以假話從它底下穿過去了。⚠ 預設會聚焦的那三個是**量**出來的（`Wpf.FocusableNonControls`）：`GroupBox`、`Label`、`StatusBarItem` 一樣是 `Control` 的子類別，Tab 卻進不去。⚠ 給 WPF 的 XAML **不能帶事件屬性**（`XamlReader` 沒有 code-behind 會丟），處理器只加在工具那一邊；那個替換的前提「掛處理器不改變 focusability」由 `attach` 那一組用程式真的掛上去再量一次釘住 | `uiaoracle check-mouse`（23 案） |
+| 97 | **修法建議裡那句「Border 永遠不在 UI Automation 樹裡」是對的** | 補坑 96 的時候一起查的，因為 `how` 整句的力道都靠它：四種 Border（光的、設了 `AutomationProperties.Name` 的、`Focusable="True"` 的、兩個都有的）在 UIA 樹裡**都是 0**。所以那句話留著，一個字都沒改。**記下來是為了下次不用再查一次** —— 而且它跟 `TextBlock`、`Image`、`Label`、`GroupBox`、`ItemsControl`、`StatusBarItem`（這些 uia=1）**不一樣**，不要把它讀成「非控制項都不在樹上」 | 同上 |
 
 ## 沒做的、知道的
 

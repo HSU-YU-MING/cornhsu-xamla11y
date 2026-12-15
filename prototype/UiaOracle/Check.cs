@@ -102,6 +102,7 @@ internal static class Check
         wrong += ItemCases();
         wrong += SilentCases();
         wrong += Walk();
+        wrong += MouseCases();
         wrong += Labels();
         Console.WriteLine(wrong == 0 ? "\nOK — the tool never contradicts WPF" : $"\n{wrong} WRONG");
         return wrong == 0 ? 0 : 1;
@@ -480,6 +481,119 @@ internal static class Check
     }
 
     /// <summary>silent-tab-stop：Tab 停得到、UIA 樹上沒有。</summary>
+    /// <summary>
+    /// mouse-only：工具說「滑鼠按得到、鍵盤按不到」，WPF 的 tab 序裡真的沒有它嗎。
+    ///
+    /// 這一條是六條 Fail 級裡最後一條進 oracle 的（2026-12-15）。在那之前它**只有單元測試**，
+    /// 測的是這支工具自己的邏輯；而它宣稱的「鍵盤到不了」是執行期的事。規則本身防誤報防了九道
+    /// （拖曳、容器裡有真控制項、裝在按鈕裡、自己有鍵盤處理、範本、項目範本、只有 Preview、
+    /// 同一個動作別處也有、code-behind 動過 Focusable），所以問題不是「它大概會誤報」，
+    /// 是**沒有人驗過它不會**。
+    ///
+    /// ⚠ 給 WPF 的那份 XAML **不帶事件屬性** —— `XamlReader` 沒有 code-behind 類別會丟。
+    ///   處理器只加在工具那一邊（<see cref="WithHandlers"/>）。那個替換成立的前提是
+    ///   「掛處理器不會改變 focusability」，`attach` 那一組用程式真的掛上去再量一次，把它釘住。
+    ///
+    /// ⚠ 兩件事分開問，因為修法建議靠的是第二件：
+    ///   (1) 工具報 mouse-only ⟺ WPF 的 tab 序裡沒有它；
+    ///   (2) Border 到底在不在 UIA 樹裡 —— 規則的修法寫「把 Border 設成 focusable 可以修好 Tab，
+    ///       但 Border 永遠不在 UI Automation 樹裡」。那是比 (1) 更強的宣稱，錯的話工具就是在叫人
+    ///       做比必要更大的改動（坑 56 的同一類）。
+    /// </summary>
+    public static int MouseCases()
+    {
+        var t = new Tally();
+        foreach (var c in Probe.Load("mouse.txt"))
+        {
+            try
+            {
+                if (c.Group == "attach") { AttachCase(c, t); continue; }
+
+                // 範本那一案的 x:Name="p" 在資源裡，不在 body 裡
+                var inBody = c.Body.Contains("x:Name=\"p\"", StringComparison.Ordinal);
+                var toolXaml = WindowXaml(inBody ? WithHandlers(c.Body, c.Title) : c.Body,
+                    inBody ? c.Resources : WithHandlers(c.Resources, c.Title));
+                var result = Audit(toolXaml, null);
+                var judged = result.Judgements
+                    .Where(x => x.Check == "mouse" && XamlMarkup.NameOf(x.Element) == "p")
+                    .ToList();
+                if (judged.Count == 0) { t.Skip("the rule never reached it"); continue; }
+                if (judged.Any(j => j.Verdict is Verdict.NotJudged or Verdict.Blocked)) { t.Skip(judged[0].Reason); continue; }
+
+                using var shown = Host.Show(c.Body, c.Resources);
+                var reachable = Host.TabStops(shown).Contains("p");
+                var inTree = Host.Tree(shown.Handle).Any(n => n.Id == "p");
+                var finding = judged.FirstOrDefault(j => j.Verdict == Verdict.Finding);
+                var found = finding is not null;
+
+                // 比的是**訊息說了什麼**，不只是報不報。判定本身用 Tab 推翻不了：規則已經跳掉所有
+                // 自己有鍵盤處理的元素，所以報出來的那些必然沒有鍵盤路徑可以做同一件事，不管 Tab 到不到得了。
+                // 會說謊的是那句話 —— 2026-12-15 第一次跑就抓到六案（焦點進得去卻說「鍵盤到不了」）。
+                var saysUnreachable = finding?.Reason?.Contains("cannot reach it", StringComparison.Ordinal) == true;
+                var saysFocusOnly = finding?.Reason?.Contains("can only focus it", StringComparison.Ordinal) == true;
+
+                if (found && saysUnreachable == saysFocusOnly)
+                {
+                    t.Wrong++;
+                    Console.WriteLine($"  WRONG {c.Title}: the message says neither (or both): {finding!.Reason}");
+                }
+                else if (found && saysUnreachable && reachable)
+                {
+                    t.Wrong++;
+                    Console.WriteLine($"  WRONG {c.Title}: the tool says the keyboard cannot reach it, but Tab does");
+                }
+                else if (found && saysFocusOnly && !reachable)
+                {
+                    t.Wrong++;
+                    Console.WriteLine($"  WRONG {c.Title}: the tool says the keyboard can focus it, but Tab never gets there");
+                }
+                else if (!found)
+                {
+                    t.Wrong++;
+                    Console.WriteLine($"  WRONG {c.Title}: the rule reached a verdict but did not report it");
+                }
+                else if (c.Title.StartsWith("Border", StringComparison.Ordinal) && inTree)
+                {
+                    // 修法建議說「Border 永遠不在 UIA 樹裡」。在的話那句話要改。
+                    t.Wrong++;
+                    Console.WriteLine($"  WRONG {c.Title}: the fix advice says a Border is never in the UIA tree, but it is");
+                }
+                else t.Ok++;
+
+                Console.WriteLine($"    {c.Title,-42} tool={(found ? "mouse-only" : "-"),-10} tab={(reachable ? 1 : 0)} uia={(inTree ? 1 : 0)}");
+            }
+            catch (Exception ex) { Console.WriteLine($"  !! {c.Title}: {ex.GetBaseException().Message.Split('\n')[0]}"); t.Wrong++; }
+        }
+        t.Print("mouse-only");
+        return t.Wrong;
+    }
+
+    /// <summary>工具那一邊才有的滑鼠處理器（WPF 那一邊不能有，見 <see cref="MouseCases"/> 的檔頭）。</summary>
+    private static string WithHandlers(string body, string title)
+    {
+        var attrs = " MouseUp=\"OnTap\"" + (title.Contains("KeyDown", StringComparison.Ordinal) ? " KeyDown=\"OnKey\"" : "");
+        var at = body.IndexOf("x:Name=\"p\"", StringComparison.Ordinal);
+        if (at < 0) throw new InvalidOperationException("案例裡沒有 x:Name=\"p\"");
+        return body[..at] + attrs.TrimStart() + " " + body[at..];
+    }
+
+    /// <summary>用程式把處理器掛上去，確認 tab 序沒變 —— <see cref="WithHandlers"/> 的替換靠這個成立。</summary>
+    private static void AttachCase(Probe.Fact c, Tally t)
+    {
+        using var shown = Host.Show(c.Body, c.Resources);
+        var before = Host.TabStops(shown);
+        if (shown.Find("p") is not { } element) { t.Skip("not in the visual tree"); return; }
+        element.MouseUp += (_, _) => { };
+        var after = Host.TabStops(shown);
+        if (before.SequenceEqual(after, StringComparer.Ordinal)) t.Ok++;
+        else
+        {
+            t.Wrong++;
+            Console.WriteLine($"  WRONG {c.Title}: attaching a handler changed the tab order "
+                + $"({string.Join(",", before)} → {string.Join(",", after)})");
+        }
+    }
+
     public static int SilentCases()
     {
         var t = new Tally();
