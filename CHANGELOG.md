@@ -3,6 +3,35 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **A XAML file whose root element carries a prefix was audited as the wrong framework.**
+  `DialectOf` only read the root element's *own* namespace. In
+  `<cont:BaseWindow xmlns="https://github.com/avaloniaui" xmlns:cont="clr-namespace:…">`
+  the root element lives in the `clr-namespace:` namespace, so none of the framework checks
+  matched; the scan then saw `clr-namespace:` and returned "WPF, marked" — and *marked* means
+  neighbour voting never reconsiders the file. It now also reads the **declared default
+  namespace**, and does so **before** the `using:`/`clr-namespace:` heuristic.
+  ⚠ The ordering is part of the fix, not a tidy-up: 41 of ImageGlass's 63 files were being
+  called **WinUI/UWP**, because the heuristic ran first and saw `using:` — while the file's
+  declared `xmlns` was Avalonia all along.
+
+### Upgrading
+- **Findings can disappear, and an exit code can change in both directions.** Measured over
+  55 corpus projects (8,321 XAML files): Avalonia 2,173 → 2,229 files, WinUI/UWP 510 → 467,
+  audited-as-WPF 5,514 → 5,501. **5 findings gone, 0 new.** Two projects changed exit code:
+  ImageGlass **1 → 3** (a `fail` that would block someone's PR became "none of the 63 XAML
+  file(s) is WPF — result is not trustworthy") and SukiUI **0 → 3**.
+  ⚠ **SukiUI is the one that matters: a green light became an honest "I cannot tell".** It had
+  been reporting *pass* on 219 Avalonia files. A false red is at least visible; nobody goes
+  looking behind a false green.
+  ⚠ With `--baseline`, the vanished entries show up as paid off. **They were never real
+  findings — do not read the drop as progress.**
+- **Your project's result can go from a verdict to exit 3.** That is the intended direction:
+  if none of the files is WPF, this tool has no business grading them. If you audit a mixed
+  tree, the non-WPF files are named in `foreignFiles` and skipped, as before.
+
 ## [0.2.0] - 2026-12-15
 
 ### Upgrading

@@ -223,10 +223,15 @@ public static class XamlFiles
     /// <summary>(方言或 null = WPF, 有沒有明確的記號)。WinUI 與 WPF 的預設 xmlns 是同一個 URI，唯一可靠的記號是 using: 對 clr-namespace:。</summary>
     public static (string? Dialect, bool Marked) DialectOf(XElement root)
     {
-        var ns = root.Name.NamespaceName;
-        if (ns.Contains("avaloniaui", StringComparison.OrdinalIgnoreCase)) return ("Avalonia", true);
-        if (ns.Contains("/dotnet/2021/maui", StringComparison.OrdinalIgnoreCase)) return (".NET MAUI", true);
-        if (ns.Contains("xamarin.com/schemas", StringComparison.OrdinalIgnoreCase)) return ("Xamarin.Forms", true);
+        // ⚠ 坑 99：根元素**自己**的命名空間不一定說得出這個檔屬於哪個框架。
+        //   <cont:BaseWindow xmlns="https://github.com/avaloniaui" xmlns:cont="clr-namespace:…">
+        //   的根元素住在 clr-namespace: 那個命名空間裡，所以只讀 root.Name.NamespaceName 的話
+        //   三個比對一個都不中 → 判成 WPF，而且因為掃到 clr-namespace: 還被標上記號；
+        //   有記號就不進 ResolveAmbiguous，所以鄰居全是 Avalonia 也救不回來。
+        //   宣告的預設命名空間才是「這個檔裡沒有前綴的元素屬於哪個框架」。
+        //   自訂根元素（UserControl 的子類別當基底頁面）在 Avalonia 很常見，不是邊角案例。
+        if (FrameworkOf(root.Name.NamespaceName) is { } own) return (own, true);
+        if (FrameworkOf(root.GetDefaultNamespace().NamespaceName) is { } declared) return (declared, true);
 
         bool sawUsing = false, sawClr = false;
         foreach (var el in root.DescendantsAndSelf())
@@ -240,6 +245,13 @@ public static class XamlFiles
         if (sawUsing && !sawClr) return ("WinUI/UWP", true);
         return (null, sawClr);
     }
+
+    /// <summary>一個命名空間 URI 說得出哪個框架嗎（說不出 = null，也就是 WPF 或 WinUI —— 那兩個共用同一個 URI）。</summary>
+    private static string? FrameworkOf(string ns) =>
+        ns.Contains("avaloniaui", StringComparison.OrdinalIgnoreCase) ? "Avalonia"
+        : ns.Contains("/dotnet/2021/maui", StringComparison.OrdinalIgnoreCase) ? ".NET MAUI"
+        : ns.Contains("xamarin.com/schemas", StringComparison.OrdinalIgnoreCase) ? "Xamarin.Forms"
+        : null;
 
     /// <summary>沒有記號的檔案：往上找最近一個「底下有帶記號的檔案」的目錄，跟那裡的多數一樣。</summary>
     public static void ResolveAmbiguous(IReadOnlyList<string> rels, string?[] dialects, bool[] marked)

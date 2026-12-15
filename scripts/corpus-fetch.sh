@@ -9,18 +9,34 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 CORPUS=${XAMLA11Y_CORPUS:-$HOME/.xamla11y-corpus}
 mkdir -p "$CORPUS"
+
+# 要抓哪些檔。⚠ **必須跟 src/XamlA11y.Core/Xaml/XamlFiles.cs 的 XamlExtensions 同步**
+#   （現在是 .xaml 與 .axaml，坑 93 起兩種都掃）。改那邊就要改這裡，而且改完要**重跑一次
+#   完整語料確認差異真的出現**。
+# ⚠ 一定要用陣列，不能用字串。字串展開（$PATTERNS 不加引號）在 bash 裡只做斷詞、**不做去引號**，
+#   所以 git 會收到字面帶單引號的 '/**/*.xaml' —— 一個檔都配不到，然後整個語料靜靜地變空。
+#   而那正好是這整段要防的毛病。（2026-12-16 第一版真的寫成字串，實測印出帶引號的 token 才發現。）
+PATTERNS=('/**/*.xaml' '/**/*.axaml' '/**/*.cs' '/**/*.vb' '/**/*.csproj' '/**/*.vbproj' '/**/*.props' '/**/*.targets' '/**/packages.config')
 tail -n +2 "$HERE/docs/corpus.tsv" | tr -d '\r' | while IFS=$'\t' read -r name repo commit _; do
   if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name"; then continue; fi
   dir="$CORPUS/$name"
-  if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" = "$commit" ]; then echo "have $name"; continue; fi
   mkdir -p "$dir"
   if [ ! -d "$dir/.git" ]; then
     git -C "$dir" init -q
     git -C "$dir" remote add origin "https://github.com/$repo"
     git -C "$dir" config extensions.partialClone origin
     git -C "$dir" config remote.origin.partialclonefilter blob:none
-    git -C "$dir" sparse-checkout set --no-cone '/**/*.xaml' '/**/*.cs' '/**/*.vb' '/**/*.csproj' '/**/*.vbproj' '/**/*.props' '/**/*.targets' '/**/packages.config'
   fi
+  # ⚠ 這一行每次都重設，而且刻意擺在「已經在這個 commit 就跳過」的**前面**。
+  #   兩件事都是 XamlContrast 1.13 真的踩出來的（它的 CLAUDE.md 有整節）：
+  #   1. 擺在上面那個 init 守衛裡面 → 既有的 clone 永遠停在舊樣式。於是新加的副檔名
+  #      在這台機器上「掃 0 個檔然後綠」—— 一個無法重現的綠燈。
+  #   2. 樣式必須跟 XamlFiles.XamlExtensions 同步。少了 *.axaml 的時候，一個真正的
+  #      Avalonia 專案 clone 下來是空的，而語料會對一個它根本看不到的改動回報「逐筆一致」。
+  #      **語料回綠不是結論，差異出現才是證據。**
+  #   git sparse-checkout set 自己會重新套用到工作區，所以改了樣式再跑一次就會補齊。
+  git -C "$dir" sparse-checkout set --no-cone "${PATTERNS[@]}"
+  if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" = "$commit" ]; then echo "have $name"; continue; fi
   for try in 1 2 3; do
     git -C "$dir" fetch -q --depth 1 --filter=blob:none origin "$commit" 2>/dev/null &&
       git -C "$dir" -c core.longpaths=true -c advice.detachedHead=false checkout -q "$commit" 2>/dev/null && { echo "ok   $name"; break; }

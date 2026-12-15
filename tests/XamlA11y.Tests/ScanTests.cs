@@ -144,6 +144,42 @@ public sealed class ScanTests
         Assert.Equal(1, p.Audit().Files);
     }
 
+    [Theory] // ⚠ 坑 99：根元素帶前綴的時候 root.Name.NamespaceName 是 clr-namespace: 那一個，
+             // 所以原本三個 Contains 一個都不中 → 判成 WPF 而且 Marked，鄰居投票也救不回來。
+             // 真的在語料上開火、而且開在 fail 級：imageglass 兩筆 finding（含一筆會擋別人 PR 的
+             // input-no-name）全部來自 <ui:PhControl> 根的 .axaml，報告裡一個字都沒提 Avalonia
+             // —— 假紅燈，憲法唯一不容忍的方向。
+             // ⚠ 兩個 InlineData 的內容逐字相同，只差根元素的前綴：差別只能是前綴造成的。
+             // 自訂根元素（UserControl 的子類別當基底頁面）在 Avalonia 很常見，不是邊角案例：
+             // 語料 55 個專案裡宣告 avaloniaui 預設命名空間的 2222 個檔，61 個根元素帶前綴。
+    [InlineData("<Window xmlns=\"https://github.com/avaloniaui\" xmlns:c=\"clr-namespace:A\"><TextBox/></Window>")]
+    [InlineData("<c:BaseWindow xmlns=\"https://github.com/avaloniaui\" xmlns:c=\"clr-namespace:A\"><TextBox/></c:BaseWindow>")]
+    public void The_declared_default_namespace_names_the_dialect_whatever_prefix_the_root_carries(string xaml)
+    {
+        using var p = new Folder().Add("Views/Page.axaml", xaml);
+        var r = p.Audit();
+
+        Assert.Equal(["Views/Page.axaml"], r.Foreign.Select(f => f.File));
+        Assert.Equal("Avalonia", r.Foreign[0].Dialect);
+        Assert.Empty(r.Findings);   // 點名、不稽核
+    }
+
+    [Fact] // 另一半：根元素的**前綴**綁到框架的命名空間，而這個檔沒有宣告預設 xmlns。
+           // ⚠ 語料 55 個專案、8321 個 XAML 檔裡這種寫法 **0 個**，所以這一條不是實查逼出來的 ——
+           //   留著的理由是方向：少了它，這種檔會被當成 WPF 稽核，而那是**假紅燈**那一邊。
+           //   而且它一個位元都不放寬（根元素真的就住在那個框架的命名空間裡）。
+           // ⚠ 沒有這條測試的話，DialectOf 的第一行是**沒人守的**：不帶前綴的根元素兩行都會中，
+           //   所以拿掉第一行照樣全綠（2026-12-16 實際變異過，3381 條一條都沒紅）。
+    public void A_root_whose_own_prefix_is_the_framework_namespace_is_named_too()
+    {
+        using var p = new Folder().Add("Views/Page.axaml", "<av:Window xmlns:av=\"https://github.com/avaloniaui\"><TextBox/></av:Window>");
+        var r = p.Audit();
+
+        Assert.Equal(["Views/Page.axaml"], r.Foreign.Select(f => f.File));
+        Assert.Equal("Avalonia", r.Foreign[0].Dialect);
+        Assert.Empty(r.Findings);
+    }
+
     [Theory]
     [InlineData("<Window")]
     [InlineData("")]
