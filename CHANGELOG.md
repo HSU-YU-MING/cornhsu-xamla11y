@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-15
 
 ### Upgrading
 - **The `mouse-only` false alarm is gone, so a `fail` can disappear from your report.** An
