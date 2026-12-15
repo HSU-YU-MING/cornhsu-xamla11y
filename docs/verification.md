@@ -32,6 +32,9 @@ earned its keep: the first version of the rules got 177 cases wrong. What it can
 for: two independent reviews then found some forty more ways to fool the tool, and each is now a test. The whole files
 are 1,919 that a real WPF window could load without running any of the projects' code; elements that need their code, a
 theme that was not measured or an open menu are left out of that row.
+⚠ **The "49 public projects" in that row is the corpus as it stood for that run — do not bump it to 55 to match the table below.**
+Six Avalonia projects were added later (for the prefixed-root dialect fix), but this row records one comparison of **10,398 names
+against a real WPF window**. Raising the number means re-running the oracle, not editing the text.
 
 The recorded answers of WPF and of NVDA ship with the tests (`tests/XamlA11y.Tests/uia-facts.json`, `nvda-facts.json`, `nvda-walk-facts.json`), so
 CI on Linux checks the same facts. "NVDA says" in the reports is only written for what was run. Narrator and JAWS were not run. Details: [WPF實測.md](WPF實測.md) (Chinese).
@@ -70,18 +73,18 @@ Out of the box, no configuration:
 | SyncTrayzor | 25 | **100.0%** | 17 | 12 | 0 | 1 | 0 | 6 | 11 |
 | Text-Grab | 54 | **94.4%** | 159 | 59 | 1 | 1 | 26 | 12 | 2 |
 | TwitchDownloader | 16 | **89.9%** | 44 | 56 | 0 | 26 | 0 | 7 | 1 |
-| v2rayN | 24 | **89.5%** | 82 | 167 | 0 | 0 | 0 | 21 | 4 |
+| v2rayN | 53 | **89.5%** | 82 | 167 | 0 | 0 | 0 | 21 | 4 |
 | VisualHFT | 49 | **100.0%** | 14 | 96 | 0 | 0 | 0 | 13 | 7 |
 | WPF-Samples (Microsoft) | 745 | **99.2%** | 122 | 397 | 0 | 10 | 30 | 128 | 16 |
 | AvalonDock (library) | 73 | **100.0%** | 19 | 18 | 0 | 0 | 4 | 9 | 5 |
 | Fluent.Ribbon (library) | 70 | **29.2%** | 16 | 4 | 0 | 0 | 0 | 10 | 6 |
-| HandyControl (library) | 342 | **91.5%** | 390 | 205 | 0 | 0 | 0 | 48 | 5 |
+| HandyControl (library) | 487 | **91.5%** | 390 | 205 | 0 | 0 | 0 | 48 | 5 |
 | MahApps.Metro (library) | 312 | **87.6%** | 161 | 379 | 1 | 0 | 0 | 104 | 27 |
 | MaterialDesignInXaml (library) | 368 | **95.3%** | 444 | 239 | 0 | 0 | 0 | 163 | 165 |
 | ModernWpf (library) | 298 | **81.2%** | 47 | 111 | 0 | 1 | 11 | 14 | 3 |
 | WPF-UI (library) | 229 | **99.0%** | 70 | 34 | 0 | 0 | 0 | 12 | 3 |
 
-Of the 49 public projects, 46 have WPF XAML (one has none and two are WinUI: exit 3). The columns are findings, in pinned commits ([docs/corpus.tsv](corpus.tsv)), read with their C#: without it
+Of the 55 public projects, 46 have WPF XAML (seven are Avalonia and two are WinUI: exit 3). The columns are findings, in pinned commits ([docs/corpus.tsv](corpus.tsv)), read with their C#: without it
 ScreenToGif is 36% instead of 99%, because `class ExtendedButton : Button` is not followed. Controls from a library nobody has told it about stay unknown until you declare them with
 [`treatAs`](config-schema.md). Resolution counts the four checks that can fail a build (names, inputs, focus,
 mouse-only); the others do not fail a build and would only flatter the number.
