@@ -417,8 +417,9 @@ internal static partial class WindowCheck
 
     /// <summary>
     /// 文字量測（facts/export-text.txt）：量到的那幾種，以及量不到的兩種各自記成什麼。
-    /// 守的是三件事：字型有沒有被帶到畫面上（Cleaner 原本整個丟掉）、「被切掉」是觀測不是推論、
-    /// 可用寬度是祖先交集不是元素自己的寬。
+    /// 守的是四件事：字型有沒有被帶到畫面上（Cleaner 原本整個丟掉）、「被切掉」是觀測不是推論、
+    /// 可用寬度是祖先交集不是元素自己的寬，以及**高度那兩格是兩件事** ——
+    /// actualHeight 是文字自己的高度、availableHeight 是看得到多高，相等不代表放得下。
     /// </summary>
     private static int CheckText(string outDir)
     {
@@ -427,7 +428,8 @@ internal static partial class WindowCheck
         var screens = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         foreach (var parts in expected)
         {
-            if (parts is not ["control", var scenario, var id, var state, var need, var have, var lines, var clipped, var runs])
+            if (parts is not ["control", var scenario, var id, var state, var need, var have,
+                var textHigh, var canSee, var lines, var clipped, var runs])
             {
                 Console.WriteLine("  WRONG export-text.txt: " + string.Join("|", parts));
                 wrong++;
@@ -444,12 +446,14 @@ internal static partial class WindowCheck
             var control = (screen["controls"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["id"] == id);
             if (control is null) { Console.WriteLine($"  WRONG {scenario}/{id}: not exported"); wrong++; continue; }
             var got = control["text"] is not JsonObject measured
-                ? "(no text section)|-|-|-|-|-"
-                : $"measured|{Num(measured["requiredWidth"])}|{Num(measured["actualWidth"])}|{(int?)measured["lineCount"]}|"
+                ? "(no text section)|-|-|-|-|-|-|-"
+                : $"measured|{Num(measured["requiredWidth"])}|{Num(measured["actualWidth"])}|"
+                    + $"{Num(measured["actualHeight"])}|{Num(measured["availableHeight"])}|"
+                    + $"{(int?)measured["lineCount"]}|"
                     + $"{((bool?)measured["clipped"]).ToString()!.ToLowerInvariant()}|"
                     + string.Join("+", (measured["resolvedFontRuns"] as JsonArray ?? []).OfType<JsonObject>()
                         .Select(r => $"{(string?)r["family"]}:{(int?)r["utf16Length"]}"));
-            var want = $"{state}|{need}|{have}|{lines}|{clipped}|{runs}";
+            var want = $"{state}|{need}|{have}|{textHigh}|{canSee}|{lines}|{clipped}|{runs}";
             if (got != want) { Console.WriteLine($"  WRONG {scenario}/{id}: {got} — expected {want}"); wrong++; }
         }
         Console.WriteLine($"export-text: {expected.Count} controls, {wrong} WRONG");
