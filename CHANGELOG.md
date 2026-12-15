@@ -24,6 +24,18 @@ This project follows [Semantic Versioning](https://semver.org/).
   也就是這一次。變異驗過：弄壞本機那份副本，把關剛好報一筆 DRIFT。
 
 ### Added
+- **匯出端開始寫 `text.availableHeight`**（`prototype/UiaOracle/TextCapture.cs`）。格式從 12-15 就有這一格，
+  但兩支產出端都沒寫過它，所以**沒有任何一份紀錄帶得出來**，消費端（XamlFit）對換行的字一律只能回
+  `unverified-height`：欄位有了不等於有資料。
+  - **寬與高同一趟量**（`VisibleWidth` → `VisibleBox`）。分兩個函式各走一次的話，兩個數字可以悄悄
+    建立在不同的祖先集合上，而那種不一致沒有任何東西會紅。
+  - ⚠ **固定案例多一格 `tootall`，而它是這個欄位唯一的證據。** 原本八格量出來
+    `actualHeight` 與 `availableHeight` **全部相等**（量到的六格逐一比過），所以光靠它們，
+    「`availableHeight` 直接寫 `actualHeight`」這種實作照樣全綠 —— 實際變異過，九格裡只有
+    `tootall` 紅。那一格是兩行 37.24 高的字裝在只有 20 高的框裡，而 `clipped` 是 **false**：
+    **沒被切完全不代表放得下**，垂直方向跟 XamlFit 的坑 72 是同一件事。
+  - `facts/export-text.txt` 多兩欄（文字自己的高、看得到多高）。⚠ 這兩欄原本**一欄都沒有** ——
+    連 `actualHeight` 都沒被釘過。
 - **第二個入口多一種寫法：`xamla11y --screen <f> --expect-fingerprint <f> --expectations <f>`**。
   三個輸入也可以當旗標給（`recording --screen … --expect-fingerprint … --expectations …`），
   或者連 `recording` 都不用打。`xamla11y recording <screen> <fp> <expectations>` 完全沒變，

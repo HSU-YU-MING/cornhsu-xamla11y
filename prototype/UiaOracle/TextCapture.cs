@@ -21,6 +21,9 @@
 //        cut     自己 60 ✓   槽 345.6 ✗（那是面板的寬）  交集 60 ✓
 //        narrow  自己 97.5 ✗（它溢出去了）  槽 60 ✓       交集 60 ✓
 //      一路往上把每一層祖先的框交集起來，六個案例才全對。
+//      ⚠ 高度走**同一趟**（availableHeight）。actualHeight 不是它的對應物 —— 那是文字自己的高度，
+//      lineCount × 行高 恆等於它，所以相減永遠是 0。少了 availableHeight，消費端對換行的字
+//      只能說「判不出來」（XamlFit 的 unverified-height），而「沒被切」完全不代表最後一行看得見。
 //
 //   4. 一個控制項只放一組字型值，所以字型不一樣的好幾段字、或一個控制項裡好幾個 TextBlock，
 //      整段不量 —— 挑一組就是替別人做判斷（跟顏色那邊的 runsDisagree 同一條）。
@@ -139,6 +142,10 @@ internal static partial class WindowCheck
         foreach (var run in fullRuns.Where(r => r.Chars > 0))
             resolved.Add(new JsonObject { ["family"] = run.Family, ["utf16Length"] = run.Chars });
 
+        // 寬與高同一趟量（見 VisibleBox）。actualWidth 已經是「看得到多寬」，availableHeight 是它
+        // 垂直的對應物 —— actualHeight 不是（那是文字自己的高度，lineCount × 行高 恆等於它）。
+        var box = VisibleBox(block);
+
         return (new JsonObject
         {
             ["text"] = text,
@@ -147,8 +154,9 @@ internal static partial class WindowCheck
             ["fontWeight"] = block.FontWeight.ToOpenTypeWeight(),
             ["resolvedFontRuns"] = resolved,
             ["requiredWidth"] = Round(formatted.Width),
-            ["actualWidth"] = Round(VisibleWidth(block)),
+            ["actualWidth"] = Round(box.Width),
             ["actualHeight"] = Round(block.ActualHeight),
+            ["availableHeight"] = Round(box.Height),
             ["lineCount"] = lineCount,
             ["clipped"] = clipped,
         }, TextWhy.Measured);
@@ -157,22 +165,27 @@ internal static partial class WindowCheck
     private static double Round(double value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>
-    /// 一路往上，把每一層祖先的框交集起來：螢幕上這段字真正看得到多寬。
-    /// 不用元素自己的寬（它可以溢出框外）、也不用版面配給它的槽（那是面板的寬），見檔頭第 3 點。
+    /// 一路往上，把每一層祖先的框交集起來：螢幕上這段字真正看得到多寬、多高。
+    /// 不用元素自己的尺寸（它可以溢出框外）、也不用版面配給它的槽（那是面板的尺寸），見檔頭第 3 點。
+    ///
+    /// ⚠ 寬與高一定要走**同一趟**。分兩個函式各走一次的話，兩個數字可以悄悄建立在不同的祖先集合上，
+    ///   而那種不一致沒有任何東西會紅 —— 消費端拿這兩個數字判同一段字，它們必須講同一個畫面。
     /// </summary>
-    private static double VisibleWidth(FrameworkElement element)
+    private static (double Width, double Height) VisibleBox(FrameworkElement element)
     {
         var width = element.RenderSize.Width;
+        var height = element.RenderSize.Height;
         for (DependencyObject? o = VisualTreeHelper.GetParent(element); o is not null; o = VisualTreeHelper.GetParent(o))
         {
             if (o is not FrameworkElement ancestor) continue;
             var there = element.TransformToAncestor(ancestor).TransformBounds(new Rect(element.RenderSize));
             there.Intersect(new Rect(ancestor.RenderSize));
-            if (there.IsEmpty) return 0;
+            if (there.IsEmpty) return (0, 0);
             width = Math.Min(width, there.Width);
+            height = Math.Min(height, there.Height);
             if (ancestor is Window) break;
         }
-        return width;
+        return (width, height);
     }
 
     /// <summary>元素自己畫出來的 glyph run：那是 WPF 真正拿去畫的字型，不是宣告的那個。</summary>

@@ -31,7 +31,7 @@
 | 匯出端怎麼走鍵盤、焦點歸給誰 | `prototype/UiaOracle/OperationTrace.cs`（用 WPF 自己的 `MoveFocus`，不注入按鍵；對照 `TabWalk`） |
 | 匯出端怎麼量焦點框看不看得見 | `prototype/UiaOracle/FocusCapture.cs`（比像素；正向對照取最明顯的那一個；文字輸入的插入點拍不到 → readFailed） |
 | 匯出端怎麼量實際畫出來的顏色 | `prototype/UiaOracle/ColourCapture.cs`（背景從隱去文字的那一張取樣；算出來的顏色要解釋得了畫面，不然不交） |
-| 匯出端怎麼量文字排出來多寬 | `prototype/UiaOracle/TextCapture.cs`（字型一定要帶到畫面上；「被切掉」是觀測不是推論；可用寬度取祖先交集） |
+| 匯出端怎麼量文字排出來多寬多高 | `prototype/UiaOracle/TextCapture.cs`（字型一定要帶到畫面上；「被切掉」是觀測不是推論；可用寬與可用高**同一趟**取祖先交集 —— `actualHeight` 不是可用高，那是文字自己的高度） |
 | 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
@@ -70,7 +70,7 @@
    ⚠ **為什麼七個都進得了 CI，是量出來的不是推的。** 原本預期 `focus`／`colour`／`text` 那三個會在 runner 上掛掉或飄 ——
    它們要開真的 WPF 視窗**再讀像素**（焦點框看不看得見、合成出來的顏色、文字排出來多寬），而桌面、DPI、字型都是 runner 說了算。
    實際在 `windows-latest` 上跑出來跟本機**逐字相同**：`names` 3 控制項、`walk` 2 畫面 8 步、`focus` 5（2 量到、1 沒畫、1 讀不到、2 不可信）、
-   `colour` 8（2 量到、6 不確定）、`text` 8（6 量到）、`lookups` 16 決定（14 found、2 not found）+ 2 unknown、`lookups-code` 14 決定 + 4 unknown，七個都 0 WRONG。
+   `colour` 8（2 量到、6 不確定）、`text` 9（7 量到）、`lookups` 16 決定（14 found、2 not found）+ 2 unknown、`lookups-code` 14 決定 + 4 unknown，七個都 0 WRONG。
    ⚠ 查找那兩格的數字 2026-12-10 動過（坑 95 加了四個控制項）：拿舊的 12／10 去對會以為飄了。改固定案例要回來改這一行。
    ⚠ **哪天它因為 runner 的字型或 DPI 變動而紅，先拿上面那組數字對是哪一個案例飄了，把那一個從 ci.yml 那一行拿掉並寫下理由** ——
    一個會隨機紅的閘門會被關掉（憲法第 4 條），而**整行拿掉就等於回到查找那條線沒有 CI 的狀態**，那是這一步要修的事。

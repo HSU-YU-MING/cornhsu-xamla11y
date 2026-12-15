@@ -1,8 +1,13 @@
-# 畫面上的字實際排版出來佔多寬、有沒有被切掉。固定案例在 fixtures/text，uiaoracle check-export 會實跑
+# 畫面上的字實際排版出來佔多寬多高、有沒有被切掉。固定案例在 fixtures/text，uiaoracle check-export 會實跑
 # 匯出端（帶 --text）再比這張表。
-# control|<情境>|<控制項 id>|<有沒有量到>|<需要的寬>|<可用的寬>|<行數>|<被切掉>|<真正畫的字型:字數+…>
+# control|<情境>|<控制項 id>|<有沒有量到>|<需要的寬>|<可用的寬>|<文字自己的高>|<看得到多高>|<行數>|<被切掉>|<真正畫的字型:字數+…>
 #
 # 沒量到的寫 (no text section)，後面全部寫 -。
+#
+# ⚠ 高度那兩格是**兩件不同的事**，不要因為大部分案例相等就把它們收斂成一格：
+#   「文字自己的高」(actualHeight) 是這段字排出來多高，行數 × 行高 恆等於它；
+#   「看得到多高」(availableHeight) 是一路往上取祖先交集之後真正看得到的高度，才是可用寬度的對應物。
+#   九格裡只有 tootall 這一格兩者不相等 —— 少了那一格，這兩欄全程相等，等於什麼都沒驗到。
 #
 # Measured 守的是這幾條，每一條反過來做都會說謊：
 #
@@ -21,7 +26,14 @@
 #             也守可用寬度的量法：元素自己回報 97.49（它溢出去了），一路往上取祖先交集才是 60。
 #
 #   wrapped   排版後兩行，沒有被切。行數由不同的基線數算出來，不是看字串裡有沒有換行符號
-#             （這個字串裡一個換行符號都沒有）。
+#             （這個字串裡一個換行符號都沒有）。兩行 37.24 高，而外面沒有東西限制它，
+#             所以看得到多高也是 37.24 —— 這一格是 tootall 的對照組。
+#
+#   tootall   跟 wrapped 同樣兩行 37.24 高，但外面那一層只有 20 高 → 看得到的只有 20。
+#             **這一格是 availableHeight 存在的理由**：clipped 是 false（沒有任何 glyph 被省略號換掉），
+#             第二行卻在看得到的範圍外面。所以「沒被切」完全不代表放得下 —— 垂直方向跟坑 72 是同一件事。
+#             消費端（XamlFit）在這個欄位出現之前，對換行的字一律只能說 unverified-height。
+#             ⚠ 匯出端照樣只報這兩個數字，不報「放不放得下」。
 #
 #   fallback  宣告 NoSuchFontFamily，WPF 默默換 Segoe UI 來畫。宣告的那個照寫進 fontFamily、
 #             真正畫的寫進 resolvedFontRuns —— 格式兩個欄位都有，不必挑一個。
@@ -36,11 +48,12 @@
 #             .Text 是空字串，硬量會寫出「需要 0 像素」，那個控制項從此永遠放得下。
 #
 #   twotexts  一個按鈕裡兩個 TextBlock → 同上，不是把兩段接起來。
-control|Measured|cut|measured|97.49|60|1|true|Segoe UI:15
-control|Measured|fallback|measured|97.49|97.49|1|false|Segoe UI:15
-control|Measured|fits|measured|45.48|45.48|1|false|Segoe UI:7
-control|Measured|mixed|measured|94.48|94.48|1|false|Consolas:5+Yu Gothic UI:4
-control|Measured|narrow|measured|97.49|60|1|false|Segoe UI:15
-control|Measured|runs|(no text section)|-|-|-|-|-
-control|Measured|twotexts|(no text section)|-|-|-|-|-
-control|Measured|wrapped|measured|97.49|60|2|false|Segoe UI:15
+control|Measured|cut|measured|97.49|60|18.62|18.62|1|true|Segoe UI:15
+control|Measured|fallback|measured|97.49|97.49|16.8|16.8|1|false|Segoe UI:15
+control|Measured|fits|measured|45.48|45.48|18.62|18.62|1|false|Segoe UI:7
+control|Measured|mixed|measured|94.48|94.48|16.39|16.39|1|false|Consolas:5+Yu Gothic UI:4
+control|Measured|narrow|measured|97.49|60|18.62|18.62|1|false|Segoe UI:15
+control|Measured|runs|(no text section)|-|-|-|-|-|-|-
+control|Measured|tootall|measured|97.49|60|37.24|20|2|false|Segoe UI:15
+control|Measured|twotexts|(no text section)|-|-|-|-|-|-|-
+control|Measured|wrapped|measured|97.49|60|37.24|37.24|2|false|Segoe UI:15

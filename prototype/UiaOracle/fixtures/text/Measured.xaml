@@ -11,6 +11,10 @@
               最後多一個省略號的字（run 的字數加起來少於字串長度）。不是拿「需要的寬度 > 可用寬度」
               推論的 —— 那是推論，這是觀測。
     wrapped   固定寬度 + 換行 → 排版後兩行。行數由不同的基線數算出來，不是看字串裡有沒有換行符號。
+    tootall   固定寬度 + 換行，但外面那一層只有 20 高 → 排出來的字比看得到的高度還高。
+              這一格是 availableHeight 存在的理由，也是這張表裡唯一 actualHeight != availableHeight 的一格：
+              其他每一格兩者都相等，所以光靠它們證明不了這個欄位真的量到了什麼（「沒變」不等於驗過）。
+              ⚠ 匯出端只報兩個觀測數字，不報「放不放得下」—— 那是消費端的事（同 narrow 那一格）。
     narrow    需要的寬度大於可用寬度，但沒有省略號也沒有換行 → 字真的溢出框外。
               這一格守的是「被切掉」與「比框還寬」是兩件不同的事（XamlFit 的坑 72）。
     fallback  宣告一個這台機器上沒有的家族 → WPF 默默換一個來畫。宣告的那個照寫進 fontFamily，
@@ -40,6 +44,11 @@
     </Button>
     <Button x:Name="wrapped" Template="{StaticResource Bare}" FontFamily="Segoe UI" FontSize="14">
       <TextBlock Width="60" TextWrapping="Wrap" Text="Speichern unter"/>
+    </Button>
+    <Button x:Name="tootall" Template="{StaticResource Bare}" FontFamily="Segoe UI" FontSize="14">
+      <Border Height="20">
+        <TextBlock Width="60" TextWrapping="Wrap" Text="Speichern unter"/>
+      </Border>
     </Button>
     <Button x:Name="narrow" Width="60" Template="{StaticResource Bare}" FontFamily="Segoe UI" FontSize="14"
             Content="Speichern unter"/>
