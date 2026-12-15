@@ -5,6 +5,34 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Upgrading
+- **The `mouse-only` false alarm is gone, so a `fail` can disappear from your report.** An
+  `ItemsControl` or `HeaderedContentControl` that handles keys itself (`KeyDown`, `KeyUp`,
+  `PreviewKey*`, a `KeyBinding`) used to be reported as `mouse-only` **fail**, because the
+  "skips anything with its own keyboard handler" gate only whitelisted `ContentControl`.
+  With `--baseline` those entries show up as paid off. ⚠ **That is not a finding you fixed and
+  not debt you paid — it was never a real finding.** Do not read the drop as progress.
+- **Measured cost: zero.** 49 corpus projects, before and after the fix: `mouse-only` 68 → 68,
+  no project changed a single finding, and no message changed either.
+  ⚠ **The corpus proves nothing about this path, and "the corpus did not move" is exactly the
+  signal that let a dead-code change ship once before.** The reason it is zero is known, not
+  mysterious: 17 corpus files use `HeaderedContentControl`, but **zero** elements of those types
+  carry a mouse handler at all, so the rule cannot fire there. `uiaoracle check-mouse` (23 cases
+  against real WPF windows) is what covers it, and it is what found both bugs.
+- **The wording changed for the cases where focus does land.** `but the keyboard cannot reach it`
+  became `can only focus it, not activate it` for elements that are in the tab order but do nothing
+  when activated. The verdict did not change, and **`Finding.BaselineKey` does not contain the
+  message**, so no baseline churns because of this.
+- **`audit`, `walk` and `fix` now reject `--screen`, `--expect-fingerprint` and `--expectations`
+  (exit 2).** Before, `audit . --screen x` silently ignored the flag and audited the project —
+  the output looked completely normal and nothing said the screen data had not been read.
+  If a script of yours passes those flags to `audit`, it now fails instead of quietly doing the
+  wrong thing. Use the flags on their own (`xamla11y --screen … --expect-fingerprint … --expectations …`).
+- **An Avalonia project is no longer "no .xaml files found".** `.axaml` is scanned now: those files
+  are found, named and **not audited**, and a scan that is only those files is untrustworthy.
+  A WPF project has no `.axaml`, so its file list is byte-identical and its results cannot change.
+- Use a separate baseline for each entry. A recording also needs an independently supplied expected capture fingerprint.
+
 ### Changed
 - **共用畫面格式動了，所以這裡的副本跟著動**（上游
   [cornhsu-xaml-audit#19](https://github.com/HSU-YU-MING/cornhsu-xaml-audit/pull/19)）。
@@ -22,6 +50,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **漂移把關現在盯第三個檔**：`schemas/scenario.schema.json`（上游新增，情境清單自己的綱要，
   `scenarioFormatVersion` 1）。上游刻意把這個缺口留著 —— 補它要同時改四支的腳本，跟抄新綱要是同一次工，
   也就是這一次。變異驗過：弄壞本機那份副本，把關剛好報一筆 DRIFT。
+- The untrustworthy reason for an empty scan now names both extensions (`no .xaml or .axaml files
+  found`). Saying only `.xaml` left an Avalonia user unable to tell *the tool did not look* from
+  *the tool looked and there is nothing there* — two situations with completely different next steps.
 
 ### Added
 - **匯出端開始寫 `text.availableHeight`**（`prototype/UiaOracle/TextCapture.cs`）。格式從 12-15 就有這一格，
@@ -50,7 +81,6 @@ This project follows [Semantic Versioning](https://semver.org/).
 
   ⚠ 兩種寫法混用是用法錯誤（exit 2），不是「旗標贏」。挑一邊贏的話，另一邊那份畫面資料
   被靜靜丟掉，而輸出長得跟讀對了一模一樣。
-
 - **`.axaml` is scanned.** It is Avalonia's own file extension, and this tool reads WPF only — so
   scanning it is not about auditing it, it is about **being able to see it**. Before, a real Avalonia
   project was `no .xaml files found` to this tool, and that sentence reads exactly like *you gave me
@@ -59,7 +89,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   be rejected as `not a folder, project or XAML file`; it is now accepted and named.
 
   A WPF project has no `.axaml`, so its file list is byte-identical and its results cannot change.
-
 - **`rules` / `--rules` now says which frameworks it reads**, in both languages, in the same place it
   says what it looks for: `WPF` under *reads*, and `WinUI/UWP, Avalonia, .NET MAUI, Xamarin.Forms`
   under *found, named, not audited*. The naming rules here were checked against real WPF windows, UI
@@ -75,7 +104,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   The other three tools in the set can only take this as a flag — a bare `rules` keyword would be
   ambiguous with a folder of that name, and for XamlContrast 1.x the command syntax is frozen. The
   subcommand came first here and is not going away, so this is an addition, not a rename.
-
 - **The screen exporter records resource lookups.** `uiaoracle export-screen --lookups` writes the shared format's
   `resourceLookups` section. With this, every optional section of shared format 1 has a producer.
 
@@ -99,7 +127,6 @@ This project follows [Semantic Versioning](https://semver.org/).
     brushes in styles. Including the style chain's setters and the custom template brings QuillNest to 1009.
 
   *簡單說：查找那一段補上了，四個入口全部有產出端；會擋版的 NotFound 只在證明得了環境完整時才寫。*
-
 - **The screen exporter measures text.** `uiaoracle export-screen --text` writes the shared format's `text` section,
   which until now had no producer at all: XamlFit's reading half (`xamlfit screen`) had never read a real recording.
   Fed the new fixture, it answers `text-clipped` for text that was really cut, `text-overflows` for text wider than its
@@ -120,7 +147,6 @@ This project follows [Semantic Versioning](https://semver.org/).
     render draws an ellipsis, which is not a character of the string. The exporter's own schema check caught this.
 
   *簡單說：匯出端現在會量文字寬度，XamlFit 的畫面入口第一次有真資料可以讀。*
-
 - The package page and SARIF link to https://cornhsu.com/xaml-audit/xamla11y.
 - All seven shared samples from XamlAudit are now vendored and checked for drift, and a test asserts this
   tool's verdict for each of its three rules against `expectations.json`'s own columns. `pass.json`,
@@ -130,7 +156,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   test goes red instead of the gap sitting there quietly.
 - Add `xamla11y recording` for existing accessibility trees and keyboard traces. XamlA11y now has eighteen kinds of finding across the two entries.
   The three recording rules warn by default. Failed or incomplete capture returns exit 3 and cannot prune a baseline.
-
 - `recording` accepts screen data from a producer that only measured part of a screen. A control without an accessibility
   or focus section is out of scope rather than a capture failure; a screen with no accessibility measurement at all is
   reported once and still returns exit 3, because nothing was judged.
@@ -141,12 +166,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   section is now absent, which is what shared format 1.9 means by it. The committed demo recordings lost that field with
   nothing else changed, and a test holds them to it.
 
-### Changed
-- The untrustworthy reason for an empty scan now names both extensions (`no .xaml or .axaml files
-  found`). Saying only `.xaml` left an Avalonia user unable to tell *the tool did not look* from
-  *the tool looked and there is nothing there* — two situations with completely different next steps.
-
-### Upgrading
 ### Fixed
 - **`mouse-only` 的訊息在「焦點進得去」的時候說了假話，而且 `ItemsControl` 與
   `HeaderedContentControl` 會被誤報成 fail。** 兩個都是 2026-12-15 拿真的 WPF 視窗
@@ -168,7 +187,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   修法建議裡那句更強的話 —— 「把 Border 設成 focusable 可以修好 Tab，但 Border 永遠不在
   UI Automation 樹裡」—— 同一輪**查證成立**：四種 Border（含設了 `AutomationProperties.Name`、
   含 `Focusable="True"`）在 UIA 樹裡都是 0。所以 `how` 一個字都沒改。
-
 - **產出端（`prototype/UiaOracle`）不再對屬性元素形式的資源查找說「一次查找都沒走到」。**
   `<Button.Background><StaticResource ResourceKey="Foo"/></Button.Background>` 的鍵不在 attribute 裡，
   而產出端只讀 attribute，所以那個鍵整個漏掉。漏掉本身只是 gap（`KeyNeverObserved`）——
@@ -185,19 +203,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   語料的分佈（49 個公開專案、6088 個 XAML 檔）：真的是屬性查找的 4 筆 / 3 個專案，`Setter.Value`
   0 筆（4325 個裡），資源別名 2 筆，集合元素 4 筆，動畫影格值 4 筆。數字由新增的
   `scripts/corpus-markup-shape.mjs` 跑得出來，不是手數的。
-
 - **`check-export` 的 `lookups` 這一關會對帳控制項清單了。** 它本來只走 `facts` 的每一行，所以
   固定案例的 XAML 多一個控制項、`facts` 忘了列，它就靜靜跳過 —— 而那個綠燈長得跟「全部對過了」
   一模一樣。`check-names` 早就有這個對帳，這裡補上。
-
 - **`audit`／`walk`／`fix` 現在會拒收 `--screen`、`--expect-fingerprint`、`--expectations`。**
   `audit` 沒有旗標白名單，所以這三個旗標一加進 `Options`，`audit . --screen x` 就會默默
   忽略它、照常稽核專案 —— 輸出看起來完全正常，沒有人會發現那份畫面資料根本沒被讀。
   三個指令共用同一句指路（`Options.RecordingFlag`）：`fix` 原本的通用訊息說
   「belongs to 'xamla11y audit'」，對這三個是錯的，`audit` 也不收它們。
-
-
-- Use a separate baseline for each entry. A recording also needs an independently supplied expected capture fingerprint.
 
 ## [0.1.0] - 2026-11-25
 
