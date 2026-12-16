@@ -23,6 +23,23 @@ This project follows [Semantic Versioning](https://semver.org/).
   XamlFit 同一天改成同一條線、同一個常數值（它那邊 `avalonia` 本來是 exit 0，現在是 3）。
 
 ### Added
+- **WinUI 的名稱來源表**（`WinUi`，在 `KnownControls.cs`）。把 `prototype/WinUiOracle`
+  量到的 40 列變成程式讀得到的表：哪個 WinUI 控制項的名稱來自 `Content`、哪個來自 `Header`、
+  `AppBarButton` 來自 `Label`、哪些根本拿不到名稱、UIA 實際回報的 ControlType 是什麼。
+  ⚠ **跟 WPF 最大的差別是 `Header` 會變成名稱**：WPF 的 TextBox／ComboBox／Slider
+  連 Header 這個屬性都沒有，名稱只能靠 `LabeledBy`；WinUI 這一整類自己有 Header，
+  而且它**就是** UIA 的名稱。照 WPF 那張表判 WinUI，這一類會整批被報成「沒有名稱」—— 假紅燈。
+  ⚠ **表有自己的守門**（`WinUiTableTests`，11 條）：直接讀 `facts/winui-names.txt` 與
+  `MainWindow.xaml`，逐列比對「UIA 回報的名字」跟「表說它來自哪個屬性、那個屬性上寫了什麼」，
+  兩個方向都比（量到有名字的要對得上來源，量到沒名字的來源也要是空的）。
+  不建也不跑那個 prototype，所以 Linux 的 CI 上也跑得動。變異驗過三種（改 `SpokenAs`、
+  把 `TextBox` 從 Header 那組拿掉、把 `PlaceholderText` 擴大到 ComboBox），各紅 1～2 條。
+  ⚠ **還沒有任何規則用它，WinUI 的檔也還不會被分析。** 量到的是「名稱從哪個屬性來」，
+  而 `NameResolver` 要走的是另一件事：巢狀內容怎麼攤平、哪些型別在 UIA 樹上根本沒有節點、
+  圖示字型怎麼算、繫結的名稱怎麼處理 —— 那些全是在 WPF 上量的，WinUI 沒量過。
+  **沒量過就不要判**（憲法第 3 條），所以這一版只加表，不加判斷。
+
+### Added（原有）
 - **A WinUI 3 oracle** (`prototype/WinUiOracle`, five files). It opens a real WinUI window whose controls carry
   **content but no `AutomationProperties.Name`**, and `read-names.ps1` reads the UIA tree from a client to answer
   the one question this repo cannot answer from WPF: *which WinUI control types get a name from their content?*

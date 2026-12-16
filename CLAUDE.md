@@ -22,6 +22,7 @@
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
 | WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（40 列：`P_` 是單一控制項，`C_` 是項目容器＋它的項目），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
+| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的 40 列實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **還沒有規則用它、WinUI 的檔還是 foreign**（原因見下面那一節） |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
 | 能不能信（exit 3） | `Report/Trust.cs` |
@@ -37,6 +38,36 @@
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
 統計與可解析率另外分「檢查」（`control-names`…，見 `findings.json` 的 `checks`，`gate` 的四項才算可解析率）。**沒有 R1、R2 這種編號**，不要加回來。
+
+## WinUI：表有了，判斷還沒有 —— 為什麼停在這裡
+
+量到的 40 列回答的是**一個**問題：「哪個屬性會變成 UIA 的名稱」。那個問題答完了，
+而且答案跟 WPF 差很多（`Header` 是名稱、`AppBarButton` 看 `Label`、
+`PlaceholderText` 只對 `TextBox` 成立、UIA 回報的 ControlType 跟型別名對不太上）。
+這些現在都在 `WinUi` 那張表裡，而且有 `WinUiTableTests` 拿真值逐列守著。
+
+⚠ **但是把 WinUI 的檔放進 `Project.Docs` 讓 `NameRules` 跑過它，那一步做不得 ——
+而且不是工程量的問題，是沒量過的問題。** `NameResolver`（744 行）在回答的是另一件事：
+
+- 巢狀的內容怎麼攤平成一串字（`<Button><StackPanel><TextBlock/></StackPanel></Button>`）
+- 哪些型別在 UIA 樹上**根本沒有節點**（`Wpf.HasPeer`）
+- 圖示字型算不算名稱、範本零件（`PART_`）誰來填
+- 繫結的名稱、資料項目、`ToString()` 變成型別名
+
+這些**每一條都是在 WPF 上量出來的**。WinUI 的那一輪只量了「只給內容、不給 Name」的
+單一控制項，沒量巢狀、沒量 peer、沒量範本零件。把 WPF 的這些行為套到 WinUI 上，
+產出來的判定沒有實查撐著 —— 那正是憲法第 3 條要擋的事。
+
+所以這一版**只加表**。要往下做，下一輪 oracle 要量的是（照優先序）：
+
+1. 巢狀內容：`<Button>` 裡放 `<StackPanel>` 包 `<TextBlock>`，UIA 的名稱是什麼
+2. 哪些 WinUI 型別在 UIA 樹上沒有節點（WPF 那張 `HasPeer` 的 WinUI 版）
+3. `x:Uid`／資源帶進來的名稱（WinUI 的在地化走這條，WPF 沒有）
+4. 空的 `AutomationProperties.Name=""` 跟完全不寫，UIA 分不分得出來
+5. `ItemsSource` 綁物件的項目（第二輪量到的是「沒實體化的項目讀不到」，不是「沒有名稱」—— 坑 105）
+
+⚠ **不要因為「表都做好了，接上去很快」就接上去。** 接上去的那一刻，
+WinUI 的使用者拿到的每一筆 finding 都在宣稱一件沒人量過的事。
 
 ## 憲法
 
