@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- WinUI 3 的真值來源：開一個真的 WinUI 視窗，讓 read-names.ps1 從外面讀它的 UI Automation 樹。
+       要回答的只有一句話：**WinUI 裡哪些控制項型別會從內容自動得到名稱**（預設 AutomationPeer 的行為）。
+       Windows only，不進 slnx、不發佈。
+       ⚠ 這裡的每一個控制項都**只有內容、沒有 AutomationProperties.Name** —— 這是刻意的，而且是
+         這支存在的全部理由。這台機器上已經裝了一堆 WinUI 3 App（記事本、小畫家、相片、剪取工具…），
+         但它們自己到處設 Name，從 UIA 樹上分不出「框架自動給的」與「作者自己設的」。 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>WinUiOracle</RootNamespace>
+    <AssemblyName>winuioracle</AssemblyName>
+    <UseWinUI>true</UseWinUI>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+
+    <!-- 非封裝（unpackaged）：不要 MSIX、不要 app identity，直接跑 exe。
+         WindowsAppRuntime 已經裝在機器上，所以框架相依就夠（自我包含會多抓 300 MB）。 -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <SelfContained>false</SelfContained>
+    <EnableMsixTooling>false</EnableMsixTooling>
+
+    <!-- ⚠ MrtCore 的 PRI 產生要 Microsoft.Build.Packaging.Pri.Tasks.dll，那個檔隨 Visual Studio 的
+         UWP／MSIX 元件走。非封裝、又沒有 .resw 的話 PRI 用不到，所以關掉。
+         關掉之後還會撞第二個（RemovePayloadDuplicates，見下面的 ⚠）。 -->
+    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.*" />
+  </ItemGroup>
+
+  <!-- ⚠⚠ 這一段是整份檔案最容易被「清理」掉、清掉就會浪費一個下午的東西 ⚠⚠
+
+       `dotnet build` 這支專案**會以 MSB4062 失敗**，而那個失敗是假的：
+
+         MrtCore.PriGen.targets(1446,5): error MSB4062:
+         無法從組件 …\Microsoft\VisualStudio\v18.0\AppxPackage\Microsoft.Build.AppxPackage.dll
+         載入 "Microsoft.Build.AppxPackage.RemovePayloadDuplicates" 工作
+
+       失敗的 target（CopyLocalFilesOutputGroup）只是**封裝用的輸出群組**，而 winuioracle.exe、
+       Microsoft.WinUI.dll、兩個 .xbf、全部 projection DLL **在它失敗之前就已經寫進輸出資料夾了**。
+       exe 真的跑得起來，視窗真的開得出來（2026-12-16 實測）。
+       所以 read-names.ps1 **不看離開碼**，它看 exe 在不在。
+
+       ⚠ 不要為了讓它「乾淨地綠」去做這三件事，三件都試過、都沒用：
+         1. 降到 WindowsAppSDK 1.5 —— .NET SDK 11 不認它那批 win10-arm 舊 RID，錯更多
+         2. 改成框架相依 —— 一模一樣的錯（上面已經是框架相依了，不是因為這個）
+         3. 在這個 csproj 裡蓋掉 CopyLocalFilesOutputGroup —— NuGet 的 buildTransitive 在
+            專案本體**之後**匯入，套件的定義贏，完全沒有效果
+
+       真正能讓它乾淨的只有一條路：裝 Visual Studio 的 UWP／MSIX 元件（這台機器的
+       VS 2026 Community 998 個套件裡一個都沒有）。那是好幾 GB，而且**沒有必要** —— 東西本來就產得出來。
+  -->
+</Project>

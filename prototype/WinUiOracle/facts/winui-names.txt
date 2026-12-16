@@ -1,0 +1,35 @@
+# WinUI 3 的預設 AutomationPeer 會不會從內容自動生出名稱。真值由 read-names.ps1 實跑讀出來：
+# 開一個真的 WinUI 視窗（MainWindow.xaml），從 UIA client 走它的樹，每個探針一列。
+# name|<AutomationId>|<UIA ControlType>|<UIA 回報的 Name，空的寫 ->
+#
+# ⚠ MainWindow.xaml 裡每一個控制項都**只有內容、沒有 AutomationProperties.Name**，這是這支存在的
+#   全部理由。名稱字串刻意每個都不一樣（「按鈕的字」「核取方塊的字」…），所以從 Name 讀回什麼
+#   就看得出它是從哪個屬性來的 —— 不是我在旁邊註解「這個應該來自 Content」。
+#
+# 量到的兩件事，查文件查不到：
+#
+# 1. ⚠ PlaceholderText 在 TextBox 上會變成名稱，在 ComboBox 上不會。
+#    P_TextBox 只有 PlaceholderText="預留文字" → Name 就是它。
+#    P_ComboBox 只有 PlaceholderText="下拉的預留文字" → Name 是**空的**。
+#    同一個屬性名、兩種行為，所以規則不能照屬性名寫。
+#
+# 2. ⚠ UIA 回報的 ControlType 跟 XAML 型別名對不上三個地方：
+#    ToggleButton → Button、ToggleSwitch → Button、HyperlinkButton → Hyperlink。
+#    照型別名寫的規則會跟 UIA 看到的東西對不起來。
+#
+# ⚠ 這張表只蓋了 12 個型別，而且都是「控制項自己帶內容」那一類。
+#   還沒量的：項目容器（ListView／GridView 的項目）、LabeledBy、範本長出來的控制項、
+#   Icon-only 的按鈕（AutomationProperties.Name 真的缺的那一種，也就是規則要抓的那一種）。
+#   **沒量過的不要寫進規則。**
+name|P_Button|Button|按鈕的字
+name|P_CheckBox|CheckBox|核取方塊的字
+name|P_ComboBox|ComboBox|-
+name|P_ComboBoxWithHeader|ComboBox|下拉的標頭
+name|P_HyperlinkButton|Hyperlink|超連結的字
+name|P_RadioButton|RadioButton|選項按鈕的字
+name|P_Slider|Slider|滑桿的標頭
+name|P_TextBlock|Text|文字區塊的字
+name|P_TextBox|Edit|預留文字
+name|P_TextBoxWithHeader|Edit|標頭的字
+name|P_ToggleButton|Button|切換鈕的字
+name|P_ToggleSwitch|Button|切換開關的標頭
