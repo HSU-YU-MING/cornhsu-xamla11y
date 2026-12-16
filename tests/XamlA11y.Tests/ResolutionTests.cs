@@ -290,7 +290,7 @@ public sealed class ResolutionTests
             .ToList();
 
         // 空的結果長得跟乾淨的結果一樣：先確認真的有組別跑出候選
-        Assert.NotEmpty(checks.Where(c => c.Candidates > 0));
+        Assert.Contains(checks, c => c.Candidates > 0);
         foreach (var c in checks)
             Assert.False(c.Candidates > 0 && c.Files == 0,
                 $"{c.Check} 報了 {c.Candidates} 個候選，卻說一個檔都沒跑 —— Auditor 多了一群檔案卻沒呼叫 RanOn");

@@ -214,6 +214,21 @@ stdout 逐字相同，`The_three_ways_to_name_a_recording_print_the_same_thing` 
 （最明顯的是對照表那一類），讀起來比原本鬆 —— 那是這一關的代價，不是誰寫錯了。
 XamlContrast 早就是這個樣子（實查：它一個一行多元素的初始化都沒有），所以攤開才叫對齊。
 ⚠ 想把那種表留成一行的話，`.editorconfig` 裡**沒有**關得掉它的那一格（實測加了沒用）。
+⚠⚠ **在本機看這一關的時候，`warning` 要跟 `error` 一起數。** CI 這一步的 shell 是 `bash -e`，
+`dotnet format --verify-no-changes` 遇到分析器警告就 exit 2 —— **警告在 CI 上等於紅燈**。
+本機只 grep `error` 的話，畫面上是乾淨的，推上去才紅。2026-12-17 就是這樣來回了一趟
+（`xUnit2030`：`Assert.NotEmpty(x.Where(...))` 要寫成 `Assert.Contains(x, 條件)`）。
+
+本機的基準值是 **24 個 `error WHITESPACE`**（CRLF 造成的，CI 上是 0）、**其餘一律 0**，
+所以要這樣看：
+
+```bash
+dotnet format XamlA11y.slnx --verify-no-changes 2>&1 | grep -oE "(error|warning) [A-Za-z]+[0-9]*" | sort | uniq -c
+```
+
+⚠ 這個錯已經犯過兩次、形狀一次比一次窄：第一次是只數 `WHITESPACE` 沒數別的 error，
+第二次是只數 error 沒數 warning。**濾掉的那一類就是會咬你的那一類。**
+
 要留就得整個不要這一關，而那就是回到風格繼續漂。
 
 ## 「幾乎都不是 WPF」也是不可信，而且訊息不能說錯
