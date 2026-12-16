@@ -221,6 +221,19 @@ internal static class WinUiNameRule
                 return;
 
             case NameSource.Content:
+                // ⚠ TreeViewItem 跟其他 Content 控制項**不一樣**，兩件事都是實量的：
+                //   （一）它會往內看一層：<TreeViewItem><Grid><TextBlock/></Grid></TreeViewItem>
+                //        量到的名稱就是那段字（P_TviGridText）。同樣形狀的 Button 量到的是
+                //        **空的**（P_NestedGridOnly），所以這一層不能套給所有 Content 控制項 ——
+                //        套下去就是一批假的 Pass。
+                //   （二）沒有文字的時候名稱**不是空的**，是資料物件的 ToString()
+                //        （P_TviBare、P_TviIconOnly、P_TviGridIconText、P_TviTwoBlocks、P_TviDeep
+                //        五支全部量到「WinUiOracle.NoToString」）。所以講「沒有名稱」是假話。
+                if (control == "TreeViewItem")
+                {
+                    TreeItem(ctx, e, control, check);
+                    return;
+                }
                 Judge(ctx, e, control, check, TextAt(e, "Content"));
                 return;
 
@@ -285,6 +298,65 @@ internal static class WinUiNameRule
 
     /// <summary>⚠ AppBarButton 的字在 Label，不在 Header（量到的）。</summary>
     private static string HeaderOf(string control) => control is "AppBarButton" or "AppBarToggleButton" ? "Label" : "Header";
+
+    /// <summary>
+    /// WinUI 的 <c>TreeViewItem</c>：第七輪實量出來的三條路（facts/winui-names.txt）。
+    /// <list type="number">
+    ///   <item>Content 屬性，或內容就是一個 TextBlock → 那段字就是名稱（跟別的 Content 控制項一樣）</item>
+    ///   <item>內容是**一層**容器、而且容器裡**只有一個** TextBlock → 那段字還是進得來
+    ///     （P_TviGridText 量到「格子裡的字」）。⚠ 再深一層就進不來了（P_TviDeep 量到型別名），
+    ///     兩個以上的 TextBlock 也進不來（P_TviTwoBlocks 量到型別名）。</item>
+    ///   <item>以上都不是 → 名稱是**資料物件的 ToString()**，不是空字串。
+    ///     所以這裡**不能**走 Missing（那會說「沒有名稱」，是假話）。</item>
+    /// </list>
+    /// 第三條跟 WPF 的 <c>item-type-name</c> 是同一件事，所以共用同一套判斷
+    /// （<c>Code.ReadingOf</c>）與同一個 finding 種類，不要另寫一份會漂開的。
+    /// </summary>
+    private static void TreeItem(Context ctx, XElement e, string control, string check)
+    {
+        if (TextAt(e, "Content") is { } text)
+        {
+            Judge(ctx, e, control, check, text);
+            return;
+        }
+        // 往內看一層：容器裡剛好一個 TextBlock（量過的那一層，不能再深）
+        // 往內看一層：容器裡**剛好一個**子元素，而且那個就是 TextBlock。
+        // ⚠ 這兩個條件缺一不可，而且都是量出來的：Grid 裡同時有圖與字（P_TviGridIconText）
+        //   量到的是型別名，所以「挑出裡面的 TextBlock」是錯的寫法 —— 要的是「只有它」。
+        var content = Markup.ContentElements(e).ToList();
+        if (content is [var only] && only.Name.LocalName != "TextBlock"
+            && Markup.ContentElements(only).ToList() is [var block]
+            && block.Name.LocalName == "TextBlock" && TextOf(block) is { } nested)
+        {
+            Judge(ctx, e, control, check, nested);
+            return;
+        }
+        // 剩下的：名稱是資料物件的 ToString()。念出來是什麼要看那個型別，而型別
+        // 由範本的 x:DataType 寫明（語料那 5 處全部都有寫）。
+        // ⚠ x:DataType 與 DataType 兩種寫法都收：語料上 WinUI 用 x:DataType、WPF 用 DataType
+        var tpl = e.Ancestors().FirstOrDefault(a => a.Name.LocalName == "DataTemplate");
+        var declared = tpl is null ? null
+            : Markup.TypeName((string?)tpl.Attribute(XName.Get("DataType", Markup.XamlNamespace))
+                              ?? (string?)tpl.Attribute("DataType"));
+        if (declared is null)
+        {
+            ctx.Blocked(check, e, ItemToStringHint, control);
+            return;
+        }
+        switch (ctx.Project.Code.ReadingOf(declared))
+        {
+            case Reading.Text: ctx.Pass(check, e); return;
+            case Reading.Unknown: ctx.Blocked(check, e, ItemToStringHint, control); return;
+            default:
+                ctx.Report(Kinds.ItemTypeName, e,
+                    $"<{control}> has no text, so its name is the item's type name ({Context.Show(declared)})"
+                    + "; put the text in AutomationProperties.Name, or in a single TextBlock");
+                return;
+        }
+    }
+
+    private const string ItemToStringHint =
+        "its name is the data item's ToString(), and what that reads as is not visible here";
 
     private static void Judge(Context ctx, XElement e, string control, string check, string? text)
     {

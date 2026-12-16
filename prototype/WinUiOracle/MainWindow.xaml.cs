@@ -41,5 +41,16 @@ public sealed partial class MainWindow : Window
             new() { Label = "顯示成員一" },
             new() { Label = "顯示成員二" },
         };
+        // ⚠ 第七輪：TreeViewItem。每一棵都只餵**一個**項目 —— 餵多個的話
+        //   同一個 ItemTemplate 會長出多個實例、AutomationId 重複，量到的就分不出是哪一個。
+        P_TviHostBare.ItemsSource = new List<NoToString> { new() { Label = "裸的" } };
+        P_TviHostContent.ItemsSource = new List<NoToString> { new() { Label = "有內容" } };
+        P_TviHostGrid.ItemsSource = new List<NoToString> { new() { Label = "包格子" } };
+        P_TviHostIcon.ItemsSource = new List<NoToString> { new() { Label = "只有圖示" } };
+        P_TviHostDeep.ItemsSource = new List<NoToString> { new() { Label = "深三層" } };
+        P_TviHostTwo.ItemsSource = new List<NoToString> { new() { Label = "兩段字" } };
+        P_TviHostReal.ItemsSource = new List<NoToString> { new() { Label = "圖加字" } };
+        P_TviHostNamed.ItemsSource = new List<NoToString> { new() { Label = "有名稱" } };
+        P_TviHostBound.ItemsSource = new List<NoToString> { new() { Label = "綁進來的字" } };
     }
 }

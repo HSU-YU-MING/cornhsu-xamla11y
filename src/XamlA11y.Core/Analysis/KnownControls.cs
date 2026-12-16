@@ -248,8 +248,11 @@ public static class WinUi
     { "ListView", "GridView", "TreeView", "ListBox" };
 
     /// <summary>
-    /// 項目容器：沒有文字時名稱是空的（**不是** WPF 那樣變成型別名）。
-    /// 量到的：C_ListViewIconOnly 裡只放 FontIcon 的那個項目，名稱是空的。
+    /// 項目容器。⚠ **沒有文字的時候念什麼，這一組裡兩個型別的答案相反**，別再寫概括的那一句：
+    ///   ・ListViewItem：名稱是**空的**（量到的：C_ListViewIconOnly 裡只放 FontIcon 的那個項目）
+    ///   ・TreeViewItem：名稱是資料物件的 **ToString()**（第七輪五支探針全部量到
+    ///     「WinUiOracle.NoToString」），而且它還會往內看一層（見 WinUiNameRule.TreeItem）
+    /// 這裡原本寫「沒有文字時名稱是空的（不是 WPF 那樣變成型別名）」，對 TreeViewItem 是假話。
     /// </summary>
     public static readonly HashSet<string> Items = new(StringComparer.Ordinal)
     { "ListViewItem", "GridViewItem", "ComboBoxItem", "TreeViewItem", "NavigationViewItem", "TabViewItem", "MenuFlyoutItem",
@@ -316,6 +319,8 @@ public static class WinUi
         // 第六輪量到的（P_TplHostNamed）。ContentControl 不是名稱候選，所以這一條不會進訊息，
         // 但它是量到的事實，寫在這裡比在測試裡開一個例外好。
         ["ContentControl"] = "Group",
+        // 第七輪量到的：UIA 回報 TreeItem（P_Tvi* 九支全部）
+        ["TreeViewItem"] = "TreeItem",
     };
 
     /// <summary>
@@ -386,6 +391,9 @@ public static class WinUi
         "RepeatButton", "DropDownButton", "SplitButton", "ToggleSplitButton", "AppBarToggleButton",
         "DatePicker", "TimePicker", "ListBox", "GridView", "GridViewItem", "NavigationViewItem",
         "TabViewItem", "ListBoxItem",
+            // 第七輪（2026-12-17）：TreeViewItem。它不能直接當 TreeView 的子元素（XamlCompiler 會失敗），
+        // 只能寫在 ItemTemplate 裡 —— 語料那 5 處真的都是那樣寫的，所以探針也是那樣寫的。
+        "TreeViewItem",
     };
 
     public const int ContentNameDepth = 1;

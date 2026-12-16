@@ -97,6 +97,8 @@ public static partial class Zh
         (R($"{E} has (?<p>Focusable|IsTabStop)=\"False\" \\(from the style at (?<at>.+)\\), so Tab never reaches it"), (m, _) => $"<{m.Groups["e"]}> 設了 {m.Groups["p"]}=\"False\"（樣式在 {m.Groups["at"]}），Tab 到不了"),
         (R($"{E} is (?<n>[0-9.]+) DIP (?<axis>wide|high) and (?<gap>[0-9.]+) DIP away from <(?<o>[^<>]+)>(?<id> '.*')?; targets under 24 need more space around them"),
             (m, _) => $"<{m.Groups["e"]}> {(m.Groups["axis"].Value == "wide" ? "寬" : "高")} {m.Groups["n"]} DIP，離 <{m.Groups["o"]}>{m.Groups["id"]} 只有 {m.Groups["gap"]} DIP；小於 24 的要留更多空間"),
+        (R($"{E} has no text, so its name is the item's type name(?: \\((?<t>[^()]*)\\))?; put the text in AutomationProperties\\.Name, or in a single TextBlock"),
+            (m, _) => $"<{m.Groups["e"]}> 裡沒有文字，所以名稱念出來是資料物件的型別名{(m.Groups["t"].Success ? $"（{m.Groups["t"]}）" : "")}（量過：不是空的，是 ToString()）；把字寫進 AutomationProperties.Name，或是只放一個 TextBlock"),
         (R($"{E} names every item with its type name(?: \\((?<t>[^()]*)\\))?: no style of (?<c>\\w+) sets AutomationProperties\\.Name, and the class does not override ToString\\(\\)(?<tail>; DisplayMemberPath only changes what is shown|; the ItemTemplate only changes what is shown)?"),
             (m, _) => $"<{m.Groups["e"]}> 的每一項都念成型別名{(m.Groups["t"].Success ? $"（{m.Groups["t"]}）" : "")}：沒有 {m.Groups["c"]} 的樣式設 AutomationProperties.Name，類別也沒覆寫 ToString(){(m.Groups["tail"].Value.Contains("Display", StringComparison.Ordinal) ? "；DisplayMemberPath 只管畫面" : m.Groups["tail"].Success ? "；ItemTemplate 只管畫面" : "")}"),
         (R($"{E} takes a Tab stop but is not in the UI Automation tree(?: \\(it derives from (?<b>\\w+) and has no AutomationPeer\\))?, so a screen reader says nothing there(?<n>; its AutomationProperties\\.Name is not used)?"),
@@ -185,6 +187,7 @@ public static partial class Zh
         // 現在每一種 Measured 的型別都有來源，所以還沒有任何東西證明它走得到 —— 走不到也要有翻譯，
         // 不然哪天走到了就是中文報告印英文。
         ["a WinUI control this tool has not measured yet"] = "這支還沒量過的 WinUI 控制項",
+        ["its name is the data item's ToString(), and what that reads as is not visible here"] = "名稱是資料物件的 ToString()（量過：TreeViewItem 沒有文字時念的就是這個，不是空的），而它念出來是什麼這裡看不到",
         ["a WinUI control no oracle probe has measured yet"] = "還沒有探針量過的 WinUI 控制項",
         // ⚠ 跟上面那句**不是同一件事**：上面是「我還沒去量」，這句是「量了，而量到的是量不到」
         ["a WinUI control the oracle probed but could not get onto the UIA tree"] = "探針量過、但元素根本不在 UIA 樹上的 WinUI 控制項",

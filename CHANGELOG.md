@@ -6,6 +6,23 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **WinUI 的 `<TreeViewItem>` 沒有文字時，報告會講出它念起來是什麼。** 以前它走「還沒有探針
+  量過」那條、整個被擋著。第七輪在真的 WinUI 視窗上量了九支探針，得到兩件它跟其他 Content
+  控制項**不一樣**的事：
+  1. 它會**往內看一層** —— `<TreeViewItem><Grid><TextBlock Text="字"/></Grid></TreeViewItem>`
+     念出來就是那段字。⚠ 同樣形狀的 `<Button>` 念出來是**空的**，所以這一層只給 `TreeViewItem`，
+     而且條件是「容器裡剛好一個子元素，而且那個就是 `TextBlock`」。
+  2. 沒有文字的時候名稱**不是空的**，是資料物件的 `ToString()`（五支探針全部量到型別名）。
+     所以報告不說「沒有名稱」，改說「念出來是型別名（型別）」，並告訴你把字寫進
+     `AutomationProperties.Name` 或只放一個 `TextBlock`。範本沒寫 `x:DataType`、或那個型別
+     覆寫了 `ToString()` 的時候不報 —— 前者是真的看不到，後者念出來就是人看得懂的字。
+  語料上多了 3 筆真的 finding（nugetpe 的套件瀏覽器 2 筆、stylophone 的資料夾瀏覽器 1 筆：
+  螢幕閱讀器念的是 `PackageFolder`、`PackageFile`、`FilePathViewModel`，不是檔名；三個類別
+  與整條基底鏈都查過，沒有一個覆寫 `ToString`），其餘 58 個專案的退出碼與 finding 數一筆都沒變。
+- **第七輪之後，沒有任何一種「會被判定的 WinUI 型別」還沒量過。** 32 種量到了，4 種量了而
+  量到的答案是「上不了 UIA 樹」。有一條測試釘住這件事：以後往判定集合加型別卻沒寫探針就會紅，
+  而不是讓那些位置默默拿到一句「還沒量過」。
+
 - **`AutomationProperties.AccessibilityView="Raw"` 的元素不再被要求有名稱。** 量到的是這種
   元素**整個不在 UIA 的 control view 上**（`peer|P_RawButton|absent`，而一模一樣沒設它的
   `P_NotRaw` 在、名稱是空的）—— 那棵正是螢幕閱讀器走的樹，所以不在樹上的元素沒有名稱可言。
@@ -16,6 +33,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   `NavigationViewBackButton` → 「上一步」、`TogglePaneButton` → 「關閉導覽」、
   TabView 的 `CloseButton` → 「關閉索引標籤」、`AddButton` → 「新增新的索引標籤」。
   判定層靠它擋住「框架控制項範本裡的零件」。
+
+### Fixed
+- **`WinUi.Items` 上面那句概括是假話，已改掉。** 它寫「項目容器沒有文字時名稱是空的（不是
+  WPF 那樣變成型別名）」—— 那個量測來源是 `ListViewItem`（真的是空的），但 `TreeViewItem`
+  的答案**相反**。同一組裡兩個型別答案不同，註解改成逐型別講。
+- 說明文件裡「`TreeViewItem` 語料上共 9 處」是數 `grep` 行數來的（含 `Style TargetType`、
+  事件處理常式名、`ResourceDictionary` 的 `Source`）。**真正是元素的只有 5 處、三個專案**，
+  數字改成實際量出來的。
 
 ### Changed
 - **報告不再把「沒查」說成「沒有東西可查」。** HTML 的「查了什麼」那張表，候選 0 一律印
