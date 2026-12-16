@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **25 of the 55 corpus projects had no frozen numbers at all, and the comparison could not be gated.**
+  `docs/corpus.tsv` held only `name`, `repository` and `commit`; the numbers lived in the 33 curated rows of
+  `docs/verification.md` / `docs/驗證.md`. The 25 left out included the six Avalonia projects added the same day to
+  show `.axaml` is read -- so the thing that fix was proving was itself unfrozen. `docs/corpus.tsv` now carries
+  `files`, `findings`, `fail`, `gateJudged`, `gateUnknown` and `exit` for all 55, filled and checked by the new
+  `scripts/corpus-freeze.mjs` (compare by default, `--update` to repaste; it refuses to repaste when any project is
+  missing a report, because half a round written into the table becomes next round's baseline). The three definition
+  columns are never rewritten. The curated 33-row table stays as it is -- it is the one a person reads.
+  `scripts/corpus-diff.mjs` now exits 1 when anything differs and 2 when it cannot run, instead of always 0, so it
+  can be gated at all; both comparisons are now a step in `RELEASING.md`, which is the only place they can be gated
+  (CI cannot run them -- they need 55 clones and the network).
+  Maintainer tooling only: no rule, report field or exit code changed.
 - **The corpus comparison hid small moves and never compared the exit code.** `scripts/corpus-diff.mjs` named a
   project only when `summary.resolution` moved by more than 0.4, and that percentage is already rounded to one decimal
   in the JSON -- so the real threshold was "0.5 after rounding". Measured over the 55 corpus projects: moving 11, 12 or
