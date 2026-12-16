@@ -266,4 +266,33 @@ public sealed class ResolutionTests
                 $"{c} 在只查名稱的檔上跑出了候選，卻不在 XamlA11y.Core.Rules.WinUiNameRule.Reports 裡 —— 門上那個數字會變成假的");
         Assert.Equal(3, r.Exit);
     }
+
+    /// <summary>
+    /// ⚠ 不變式：**候選不可能來自沒跑過的檔**。
+    /// 這條守的是哪天有人在 <c>Auditor.Run</c> 多加一群檔案的迴圈、卻忘了呼叫
+    /// <c>ctx.RanOn</c> —— 那時候報告會變成 files 0、candidates 一堆，
+    /// 而「沒跑」那句話就又變成假的了。數字算錯不會有錯誤訊息，所以要在這裡擋。
+    /// </summary>
+    [Fact]
+    public void No_check_can_have_candidates_from_files_it_never_ran_on()
+    {
+        using var p = new Folder();
+        p.Add("W.xaml", Kit.Window("<Button Content=\"ok\"/><TextBox/><ListBox/>"));
+        p.Add("U.xaml", "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" "
+            + "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:l=\"using:A\"><Button/><ComboBox/></Page>");
+        p.Add("Av.axaml", AvaloniaFile);
+        p.Run("audit", p.Root, "--json", p.At("r.json"));
+        var checks = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.json")))
+            .RootElement.GetProperty("summary").GetProperty("checks").EnumerateArray()
+            .Select(c => (Check: c.GetProperty("check").GetString()!,
+                          Files: c.GetProperty("files").GetInt32(),
+                          Candidates: c.GetProperty("candidates").GetInt32()))
+            .ToList();
+
+        // 空的結果長得跟乾淨的結果一樣：先確認真的有組別跑出候選
+        Assert.NotEmpty(checks.Where(c => c.Candidates > 0));
+        foreach (var c in checks)
+            Assert.False(c.Candidates > 0 && c.Files == 0,
+                $"{c.Check} 報了 {c.Candidates} 個候選，卻說一個檔都沒跑 —— Auditor 多了一群檔案卻沒呼叫 RanOn");
+    }
 }

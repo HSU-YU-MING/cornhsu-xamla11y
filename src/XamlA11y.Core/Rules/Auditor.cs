@@ -92,6 +92,8 @@ public static class Auditor
     public static AuditResult Run(Project project, AuditOptions? options = null)
     {
         var ctx = new Context(project, options ?? new AuditOptions());
+        // WPF 的檔：十一組全部跑過。數字由這裡回報,不是事後推算的
+        ctx.RanOn(Kinds.StaticChecks.Select(c => c.Id), project.Docs.Count);
         foreach (var doc in project.Docs)
             foreach (var e in doc.Root.DescendantsAndSelf())
             {
@@ -108,6 +110,7 @@ public static class Auditor
         // ⚠ WinUI／UWP：**只跑名稱**。其餘十三種規則是對 WPF 實查出來的，套過去就是拿
         //   一個框架的事實去判另一個框架 —— powertoys 的 NewPlusPage.xaml 被當成 WPF 判的
         //   那兩筆誤報（坑 106）就是那個形狀。
+        ctx.RanOn(WinUiNameRule.Reports, project.NamesOnlyDocs.Count);
         foreach (var doc in project.NamesOnlyDocs)
             foreach (var e in doc.Root.DescendantsAndSelf())
             {
@@ -161,6 +164,18 @@ public sealed class Context(Project project, AuditOptions options)
         string.CompareOrdinal(StyleIndex.FileOf(a), StyleIndex.FileOf(b)) is var c && c != 0 ? c < 0 : LineOf(a) < LineOf(b);
 
     /// <summary>是不是畫面上的元素（不是 Style、Setter、Trigger、Storyboard、資源裡的值…）。</summary>
+    /// <summary>
+    /// 記下某幾項檢查真的跑過幾個檔。**由跑迴圈的那段自己呼叫**，不要改成事後從
+    /// Docs／NamesOnlyDocs 推算 —— 哪天多一群檔案、少呼叫一次，推算出來的數字會默默變成假的，
+    /// 而假的數字跟真的數字長得一模一樣。
+    /// </summary>
+    public void RanOn(IEnumerable<string> checks, int files)
+    {
+        if (files == 0) return;
+        foreach (var c in checks)
+            if (_stats.TryGetValue(c, out var s)) s.Files += files;
+    }
+
     public bool IsElement(XElement e)
     {
         var local = e.Name.LocalName;

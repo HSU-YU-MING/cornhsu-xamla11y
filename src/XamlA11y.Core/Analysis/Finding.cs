@@ -60,6 +60,15 @@ public sealed record CheckStats(string Check)
     /// <summary>會算在這項檢查裡的每一種都關掉了（設定檔，或選的標準沒有這一條）。它的數字不進總數與可解析率。</summary>
     public bool Off { get; init; }
 
+    /// <summary>
+    /// 這項檢查**真的跑過幾個 XAML 檔**。
+    /// ⚠ 候選 0 有兩種，而它們長得一模一樣（坑 98／99）：跑過了、真的沒東西可查（這個專案沒有清單），
+    ///   跟**一個檔都沒跑**（規則是對 WPF 實查出來的，專案全是 WinUI）。後者說「沒有東西可查」是講假話。
+    ///   所以報告要印的是這個數字，不是只有候選數。
+    /// ⚠ 由跑迴圈的那段自己回報（<c>Context.RanOn</c>），不是事後推算出來的。
+    /// </summary>
+    public int Files { get; set; }
+
     public int Pass { get; set; }
     public int Findings { get; set; }
     public int Blocked { get; set; }

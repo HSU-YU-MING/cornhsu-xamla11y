@@ -74,12 +74,16 @@ public static class HtmlReport
 
         // ── 每一項檢查 ──
         // 一處都沒有的也列：看的人要分得出「沒有東西可查」跟「沒查」
+        // ⚠ 這段註解以前講對了、程式做錯了：候選 0 一律印「沒有東西可查」,而
+        //   純 WinUI 專案上有七組是**一個檔都沒跑**（規則對 WPF 實查、沒套到 WinUI 的檔）。
+        //   實量過：把 autodarkmode 的 19 個檔改標成 WPF 再跑,tab-order 有 5 個候選、
+        //   target-size 有 1 個 —— 所以「沒有東西可查」在那裡是假話。靠 s.Files 分開。
         var checks = r.Checks;
         if (checks.Count > 0)
         {
             Open(lang.T("What was checked", "查了什麼"), lang.T("Check", "檢查"), lang.T("Findings", "問題"), lang.T("OK", "沒問題"), lang.T("Unknown", "判不出來"), lang.T("Left out", "不判"));
             foreach (var s in checks)
-                sb.Append(string.Create(inv, $"<tr><th scope=\"row\">{H(lang.CheckTitle(s.Check))}{(s.Off ? H(lang.T(" (off)", "（關）")) : s.Candidates == 0 ? H(lang.T(" (nothing to check)", "（沒有東西可查）")) : "")}</th><td>{s.Findings}</td><td>{s.Pass}</td><td>{s.Blocked}</td><td>{s.NotJudged}</td></tr>\n"));
+                sb.Append(string.Create(inv, $"<tr><th scope=\"row\">{H(lang.CheckTitle(s.Check))}{(s.Off ? H(lang.T(" (off)", "（關）")) : s.Files == 0 ? H(lang.T(" (did not run: this project has no file it checks)", "（沒跑：這個專案沒有它查得了的檔）")) : s.Candidates == 0 ? H(lang.T(" (ran, nothing to check)", "（跑過了，沒有東西可查）")) : "")}</th><td>{s.Findings}</td><td>{s.Pass}</td><td>{s.Blocked}</td><td>{s.NotJudged}</td></tr>\n"));
             Close();
         }
 

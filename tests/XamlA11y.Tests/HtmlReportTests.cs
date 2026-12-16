@@ -151,14 +151,19 @@ public sealed class HtmlReportTests
         using var f = new Folder().Add("repo/.git/packed-refs", "# pack-refs\nabcdef0123456789 refs/heads/x\n").Add("repo/.git/worktrees/w/HEAD", "ref: refs/heads/x").Add("repo/.git/worktrees/w/commondir", "../..\n").Add("w/.git", "gitdir: ../repo/.git/worktrees/w\n");
         Assert.Equal("abcdef0", ReportInfo.For(f.At("w"), null).Commit);
     }
-
-    /// <summary>一處都沒有的檢查也列：分得出「沒有東西可查」跟「沒查」。</summary>
+    /// <summary>
+    /// 一處都沒有的檢查也列：分得出「沒有東西可查」跟「沒查」。
+    /// ⚠ 這個 summary 以前講對了、斷言只做了一半（只檢查「沒有東西可查」那句存在），
+    /// 而程式也真的只印那一句。真正把兩種分開的斷言在
+    /// <see cref="A_check_that_never_ran_is_not_called_nothing_to_check"/> 與
+    /// <see cref="A_check_that_ran_and_found_nothing_still_says_nothing_to_check"/>。
+    /// </summary>
     [Fact]
     public void Checks_with_nothing_to_check_are_listed()
     {
         var html = Kit.Html(Kit.Audit("<Button Content=\"a\"/>"));
         foreach (var c in Kinds.StaticChecks) Assert.Contains($"<th scope=\"row\">{c.En}", html, StringComparison.Ordinal);
-        Assert.Contains("<th scope=\"row\">visible focus (nothing to check)</th>", html, StringComparison.Ordinal);
+        Assert.Contains("<th scope=\"row\">visible focus (ran, nothing to check)</th>", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -240,5 +245,73 @@ public sealed class HtmlReportTests
         try { Directory.CreateSymbolicLink(f.At("way"), f.At("real")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         Assert.Null(ReportInfo.For(f.At("repo"), null).Commit);
+    }
+
+    /// <summary>
+    /// ⚠⚠ 上面那條測試的 summary 寫著「分得出『沒有東西可查』跟『沒查』」，**但它只斷言了前者**。
+    /// 程式也一樣：候選 0 一律印「沒有東西可查」。於是純 WinUI 專案上有七組
+    /// 一個檔都沒跑，報告卻白紙黑字寫著「沒有東西可查」—— 那是假話，不是含糊。
+    ///
+    /// 實量過（autodarkmode 的 19 個檔改標成 WPF 再跑）：tab-order 有 5 個候選、
+    /// target-size 有 1 個。所以至少那兩組「沒有東西可查」可以直接證明是錯的。
+    ///
+    /// ⚠ 這條測試要的是**兩種都在同一份報告裡、而且不同句**，不是只檢查新那句存在。
+    /// </summary>
+    [Fact]
+    public void A_check_that_never_ran_is_not_called_nothing_to_check()
+    {
+        // 全是 WinUI 的檔：名稱那幾組跑得到，其餘七組一個檔都沒跑
+        using var p = new Folder();
+        for (var i = 0; i < 3; i++)
+            p.Add($"P{i}.xaml", "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" "
+                + "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:l=\"using:A\"><Button/></Page>");
+        p.Run("audit", p.Root, "--html", p.At("r.html"));
+        var html = File.ReadAllText(p.At("r.html"));
+
+        Assert.Contains("<th scope=\"row\">visible focus (did not run: this project has no file it checks)</th>",
+            html, StringComparison.Ordinal);
+        // ⚠ 這一句是關鍵：沒跑的那幾組**不准**被說成「沒有東西可查」
+        Assert.DoesNotContain("visible focus (ran, nothing to check)", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("tab order (ran, nothing to check)", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 線的另一側。只測「沒跑的會講沒跑」等於沒證明它分得開 ——
+    /// 真的跑過、真的沒東西可查的，還是要說「沒有東西可查」，不然這個修法只是把一句假話
+    /// 換成另一句假話。
+    /// </summary>
+    [Fact]
+    public void A_check_that_ran_and_found_nothing_still_says_nothing_to_check()
+    {
+        var html = Kit.Html(Kit.Audit("<Button Content=\"a\"/>"));
+        Assert.Contains("<th scope=\"row\">visible focus (ran, nothing to check)</th>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("did not run", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 混用的專案：WPF 那半邊讓那幾組真的跑過，所以不該說「沒跑」。
+    /// ⚠ 這條守的是 <c>Files</c> 用加的而不是用覆蓋的 —— 寫成覆蓋的話，
+    /// 後跑的那群檔會把前一群的數字洗掉，而洗掉之後的數字一樣是個合理的數字。
+    /// </summary>
+    [Fact]
+    public void A_mixed_project_counts_the_files_each_check_really_ran_on()
+    {
+        using var p = new Folder();
+        for (var i = 0; i < 2; i++)
+        {
+            p.Add($"W{i}.xaml", Kit.Window("<Button Content=\"ok\"/>"));
+            p.Add($"U{i}.xaml", "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" "
+                + "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:l=\"using:A\"><Button/></Page>");
+        }
+        p.Run("audit", p.Root, "--json", p.At("r.json"));
+        var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.json")));
+        var files = json.RootElement.GetProperty("summary").GetProperty("checks").EnumerateArray()
+            .ToDictionary(c => c.GetProperty("check").GetString()!, c => c.GetProperty("files").GetInt32());
+
+        // 名稱那幾組：兩群檔都跑過 = 4
+        Assert.Equal(4, files[XamlA11y.Core.Analysis.Checks.ControlNames]);
+        // 其餘的：只跑 WPF 那兩個
+        Assert.Equal(2, files[XamlA11y.Core.Analysis.Checks.Focus]);
+        Assert.Equal(2, files[XamlA11y.Core.Analysis.Checks.Mouse]);
     }
 }

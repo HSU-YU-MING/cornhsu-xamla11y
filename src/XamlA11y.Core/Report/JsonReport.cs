@@ -51,6 +51,8 @@ public static class JsonReport
                 title = Kinds.Check(s.Check).En,
                 off = s.Off,
                 candidates = s.Candidates,
+                // 候選 0 有兩種：跑過了沒東西可查,跟一個檔都沒跑。消費端要分得出來
+                files = s.Files,
                 pass = s.Pass,
                 findings = s.Findings,
                 suppressed = s.Suppressed,
