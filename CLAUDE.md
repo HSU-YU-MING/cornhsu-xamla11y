@@ -54,9 +54,72 @@
 - 圖示字型算不算名稱、範本零件（`PART_`）誰來填
 - 繫結的名稱、資料項目、`ToString()` 變成型別名
 
-這些**每一條都是在 WPF 上量出來的**。WinUI 的那一輪只量了「只給內容、不給 Name」的
-單一控制項，沒量巢狀、沒量 peer、沒量範本零件。把 WPF 的這些行為套到 WinUI 上，
+這些**每一條都是在 WPF 上量出來的**。把 WPF 的這些行為套到 WinUI 上，
 產出來的判定沒有實查撐著 —— 那正是憲法第 3 條要擋的事。
+
+⚠ **這一段寫於第二輪之後，第三輪（2026-12-16）已經把其中三件量掉了** ——
+巢狀內容、哪些型別在 UIA 樹上沒有節點、空的 `Name` 跟完全不寫，下一節有答案。
+**還沒量的剩兩件**：`x:Uid`／資源帶進來的名稱（量不了，原因在下一節），
+以及範本零件（`PART_`）誰來填。
+
+### 第三輪量完了（2026-12-16）—— 四項有答案、一項量不了
+
+| 原本列的 | 結果 |
+|---|---|
+| 1. 巢狀內容 | ✅ 量到了，**答案跟 WPF 反過來** —— 見下面那一段 |
+| 2. 哪些型別在 UIA 樹上沒有節點 | ✅ 7 個：Border、Grid、StackPanel、Viewbox、Rectangle、FontIcon、PathIcon |
+| 3. `x:Uid`／資源帶進來的名稱 | ⛔ **這台機器量不了**，原因查到底了 —— 見下面 |
+| 4. 空的 `Name=""` 跟完全不寫 | ✅ 空字串＝沒設；**一個空白算數** |
+| 5. `ItemsSource` 綁物件的項目 | ✅ 四種都量了，沒 `ToString` 的念出完整型別名 |
+
+#### ⚠⚠ 第一項的答案跟 WPF 反過來，而且它讓規則變得更該做
+
+```
+<Button Content="字"/>                                     → 名稱 =「字」
+<Button><TextBlock Text="字"/></Button>                    → 名稱 =「字」      一層，可以
+<Button><TextBlock><Run/><Run/></TextBlock></Button>       → 兩段直接相接，沒有分隔字元
+<Button><StackPanel>…兩個 TextBlock…</StackPanel></Button>  → 名稱是**空的**
+<Button><Border><Grid><TextBlock/>…                        → 名稱是**空的**
+<Button><StackPanel><FontIcon/><TextBlock/>…               → 名稱是**空的**
+```
+
+WPF 會把巢狀的內容攤平成一串字，**WinUI 不會**。所以「圖示 ＋ 一段字包在 StackPanel 裡」
+那種按鈕 —— 真實 WinUI 專案裡最常見的那種 —— **真的沒有無障礙名稱**。
+
+⚠ **規則報它不是誤報，是對的。** 而且這代表 WinUI 比 WPF **更需要**這條規則。
+不要因為「XAML 上看起來明明有字」就把它當成工具判錯。
+
+#### ⚠ 空白那一種
+
+`AutomationProperties.Name=""` 會被當成**沒設**（名稱退回內容），而 `Name=" "`（一個空白）
+**算數**，名稱就真的是那一個空白（U+0020）。所以只檢查「Name 這個屬性有沒有寫」的規則
+**會漏掉空白那一種** —— 寫了，而且螢幕閱讀器念出來什麼都沒有。這是靜態分析抓得到、也該抓的。
+
+#### ⛔ 第三項量不了，而這是整件事往下走的真正卡點
+
+開 `AppxGeneratePriEnabled` 再放一份 `.resw` 進去，建置會以這個收場：
+
+```
+MrtCore.PriGen.targets(914,5): error MSB4062:
+  無法從組件 …\dotnet\sdk\11.0.100\Microsoft\VisualStudio\v18.0\AppxPackage\
+  Microsoft.Build.Packaging.Pri.Tasks.dll 載入 "ExpandPriContent" 工作
+```
+
+⚠ **這個 MSB4062 跟 csproj 裡寫的那個「假的」不是同一個。** 既有那個在 target 1446
+（`CopyLocalFilesOutputGroup`，封裝用的輸出群組），**exe 已經寫出來之後**才失敗，所以無害；
+這個在 **914**，在 exe 產生**之前**，建置是真的失敗、exe 根本沒出來。
+整個 `AppxPackage` 目錄在這台機器的 .NET SDK 底下**不存在**（實查過），它隨 Visual Studio 的
+UWP／MSIX 元件走，那個元件沒裝（VS 2026 Community 998 個套件裡一個都沒有，好幾 GB）。
+
+**而 `x:Uid` 正是 WinUI 做在地化的那條路。** 一個把名稱放在 `.resw` 的 WinUI 專案，
+如果我們照「XAML 上沒看到 Name」去判，會整批誤報。所以它是四項裡唯一真的擋住判定層的一項。
+
+⚠ **但它不一定要靠量測解決。** 靜態分析其實可以這樣答：元素上有 `x:Uid` →
+**我們看不到資源裡寫了什麼 → 不判**（憲法第 2 條，「看不到」跟「沒問題」要分得開）。
+那條路不需要 PRI、不需要裝幾 GB 的東西，而且比猜它有沒有設名稱誠實。
+**這是設計決定，還沒做。**
+
+### 第三輪之前列的五項（原文留著，對照用）
 
 所以這一版**只加表**。要往下做，下一輪 oracle 要量的是（照優先序）：
 

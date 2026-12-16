@@ -99,6 +99,75 @@
             <ComboBoxItem Content="下拉項目二" />
         </ComboBox>
 
+        <!-- ══ 第三輪 a：巢狀內容怎麼攤平 ══════════════════════════════
+             NameResolver 在 WPF 上量過這件事；WinUI 完全沒量過，而規則最常遇到的
+             就是這種（真實專案裡的按鈕幾乎都是「圖示 ＋ 一段字」而不是 Content="字"）。
+             ⚠ 每一段字都不一樣，所以讀回來的名稱就看得出 UIA 把哪幾段接了起來、
+               用什麼接（空白？沒有分隔？順序？）。 -->
+        <Button x:Name="P_NestedTwoBlocks">
+            <StackPanel>
+                <TextBlock Text="巢狀甲" />
+                <TextBlock Text="巢狀乙" />
+            </StackPanel>
+        </Button>
+        <Button x:Name="P_NestedDeep">
+            <Border>
+                <Grid>
+                    <TextBlock Text="埋三層的字" />
+                </Grid>
+            </Border>
+        </Button>
+        <Button x:Name="P_NestedIconAndText">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <FontIcon Glyph="&#xE8FB;" />
+                <TextBlock Text="圖示旁的字" />
+            </StackPanel>
+        </Button>
+        <Button x:Name="P_NestedRuns">
+            <TextBlock><Run Text="第一段" /><Run Text="第二段" /></TextBlock>
+        </Button>
+        <!-- ⚠ 內容是字，但外面又包了一層 TextBlock（不是直接給 Content 字串）。
+             WPF 上這兩種的結果一樣，WinUI 沒量過。 -->
+        <Button x:Name="P_NestedSingleBlock">
+            <TextBlock Text="只包一層的字" />
+        </Button>
+
+        <!-- ══ 第三輪 b：哪些型別在 UIA 樹上根本沒有節點 ════════════════
+             WPF 那邊是 Wpf.HasPeer 那張表。沒有節點的元素，規則就算判出它缺名稱，
+             使用者的輔助工具也永遠看不到它 —— 那是誤報。
+             ⚠ 這幾個都給了 x:Name（WinUI 預設把 x:Name 當 AutomationId），
+               所以「樹上找不到它」是一句可以量的話，不是推論。
+             ⚠ 但「找不到」有第二種原因：沒被實體化、被收合、尺寸是零。
+               所以這裡每一個都放得看得見、也給得出尺寸。 -->
+        <Border x:Name="P_PeerBorder" Width="40" Height="20" Background="Gray" />
+        <Grid x:Name="P_PeerGrid" Width="40" Height="20" Background="Gray" />
+        <StackPanel x:Name="P_PeerStackPanel" Width="40" Height="20" Background="Gray" />
+        <Viewbox x:Name="P_PeerViewbox" Width="40" Height="20">
+            <TextBlock Text="框" />
+        </Viewbox>
+        <Rectangle x:Name="P_PeerRectangle" Width="40" Height="20" Fill="Gray" />
+        <FontIcon x:Name="P_PeerFontIcon" Glyph="&#xE734;" />
+        <PathIcon x:Name="P_PeerPathIcon" Data="M 0,0 L 10,10" />
+        <ProgressRing x:Name="P_PeerProgressRing2" IsActive="True" />
+
+        <!-- ══ 第三輪 c：空的 Name 跟完全不寫，UIA 分不分得出來 ══════════
+             規則要判「缺名稱」，就必須知道 AutomationProperties.Name="" 是
+             「作者說了、說的是空的」還是「等於沒說、退回內容」。
+             ⚠ 對照組是最上面的 P_Button（同樣 Content、完全沒寫 Name）。 -->
+        <Button x:Name="P_EmptyName" AutomationProperties.Name="" Content="空字串旁的內容" />
+        <Button x:Name="P_SpaceName" AutomationProperties.Name=" " Content="一個空白旁的內容" />
+        <TextBlock x:Name="P_EmptyNameTextBlock" AutomationProperties.Name="" Text="空字串旁的文字" />
+
+        <!-- ══ 第三輪 d：ItemsSource 綁物件的項目 ════════════════════════
+             第二輪量到的是「沒實體化的項目讀不到」（坑 105），不是「沒有名稱」。
+             這四個都給高度、都只放兩三筆，所以是真的量名稱。
+             來源在 MainWindow.xaml.cs，四種刻意不同：字串、有 ToString、沒有 ToString、
+             DisplayMemberPath。 -->
+        <ListView x:Name="C_BoundStrings" Height="70" />
+        <ListView x:Name="C_BoundWithToString" Height="70" />
+        <ListView x:Name="C_BoundNoToString" Height="70" />
+        <ListView x:Name="C_BoundDisplayMember" Height="70" DisplayMemberPath="Label" />
+
     </StackPanel>
     </ScrollViewer>
 </Window>

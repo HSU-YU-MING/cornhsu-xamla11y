@@ -294,6 +294,71 @@ public static class WinUi
     /// </summary>
     public static bool PlaceholderNames(string control) => control == "TextBox";
 
+    /// <summary>
+    /// ⚠⚠ **WinUI 的內容命名只有一層深** —— 這是第三輪量出來、而且跟 WPF 反過來的那一條。
+    ///
+    /// 量到的（2026-12-16，`prototype/WinUiOracle` 第三輪）：
+    /// <code>
+    /// &lt;Button Content="字"/&gt;                                   → 名稱 = 「字」
+    /// &lt;Button&gt;&lt;TextBlock Text="字"/&gt;&lt;/Button&gt;              → 名稱 = 「字」    （直接的單一 TextBlock 可以）
+    /// &lt;Button&gt;&lt;TextBlock&gt;&lt;Run/&gt;&lt;Run/&gt;&lt;/TextBlock&gt;&lt;/Button&gt;  → 兩段**直接相接**，沒有分隔字元
+    /// &lt;Button&gt;&lt;StackPanel&gt;…兩個 TextBlock…&lt;/StackPanel&gt;&lt;/Button&gt; → 名稱是**空的**
+    /// &lt;Button&gt;&lt;Border&gt;&lt;Grid&gt;&lt;TextBlock/&gt;…                   → 名稱是**空的**
+    /// &lt;Button&gt;&lt;StackPanel&gt;&lt;FontIcon/&gt;&lt;TextBlock/&gt;…           → 名稱是**空的**
+    /// </code>
+    ///
+    /// WPF 會把巢狀的內容攤平成一串字，**WinUI 不會**：中間一隔了版面元素，名稱就是空的。
+    ///
+    /// ⚠ 所以「圖示 ＋ 一段字包在 StackPanel 裡」那種按鈕 —— 真實 WinUI 專案裡最常見的那種 ——
+    ///   **真的沒有無障礙名稱**。規則報它不是誤報，是對的；而且 WinUI 比 WPF **更需要**這條規則。
+    ///   不要因為「看起來明明有字」就把它當成工具判錯。
+    /// </summary>
+    public const int ContentNameDepth = 1;
+
+    /// <summary>
+    /// UIA 樹上**根本沒有節點**的型別（WPF 那張 <c>Wpf.HasPeer</c> 的 WinUI 版）。
+    /// 第三輪實際量的：每一個都在 XAML 裡給了 x:Name（WinUI 預設把它當 AutomationId）
+    /// 與看得見的尺寸，然後數它在不在樹上 —— 53 個探針裡這 7 個不在。
+    ///
+    /// ⚠ 沒有節點的元素，就算規則判出它缺名稱，使用者的輔助工具也永遠看不到它 —— 那是誤報。
+    /// ⚠ <c>FontIcon</c> 與 <c>PathIcon</c> 沒有節點，配上上面那條「只有一層深」，
+    ///   就解釋了為什麼只放圖示的按鈕量到的名稱是空的。
+    /// ⚠ 「不在樹上」還有第二種原因：沒被實體化、被收合、尺寸是零。加新探針不給尺寸的話，
+    ///   量到的是自己的版面，不是 WinUI。
+    /// </summary>
+    public static readonly HashSet<string> NoPeer = new(StringComparer.Ordinal)
+    { "Border", "Grid", "StackPanel", "Viewbox", "Rectangle", "FontIcon", "PathIcon" };
+
+    /// <summary>
+    /// ⚠ <c>AutomationProperties.Name=""</c>（空字串）**會被當成沒設**，名稱退回內容；
+    /// 而 <c>Name=" "</c>（一個空白）**算數**，名稱就真的是那一個空白（U+0020）。
+    ///
+    /// 第三輪量到的，對照組是同樣內容但完全不寫 Name 的那個探針：
+    /// <code>
+    /// &lt;Button Content="內容"/&gt;                        → 「內容」
+    /// &lt;Button AutomationProperties.Name="" Content="內容"/&gt;  → 「內容」  （空字串被忽略）
+    /// &lt;Button AutomationProperties.Name=" " Content="內容"/&gt; → 「 」     （空白算數）
+    /// </code>
+    ///
+    /// ⚠ 所以**只檢查「Name 這個屬性有沒有寫」的規則會漏掉空白那一種** ——
+    ///   寫了，而且螢幕閱讀器念出來什麼都沒有。這是靜態分析抓得到、也該抓的。
+    /// </summary>
+    public static bool NameAttributeCounts(string? value) => value is { Length: > 0 };
+
+    /// <summary>
+    /// 綁 <c>ItemsSource</c> 的項目，名稱從哪裡來（第三輪量到的，四種都量）：
+    /// <code>
+    /// List&lt;string&gt;                    → 字串本身
+    /// 有覆寫 ToString 的物件             → ToString() 的結果
+    /// **沒有**覆寫 ToString 的物件       → **型別的完整名稱**（量到的是 "WinUiOracle.NoToString"）
+    /// DisplayMemberPath="Label"        → 那個成員的值
+    /// </code>
+    /// ⚠ 第三種跟 WPF 一樣，而且那個名稱對使用者毫無意義 —— 螢幕閱讀器會把命名空間念出來。
+    /// ⚠ 這幾條是**執行期**的事，靜態分析看不到 ItemsSource 綁的是什麼型別，
+    ///   所以這組量測目前只能告訴規則「這裡不要宣稱什麼」，不是拿來判的。
+    /// </summary>
+    public const string ItemsSourceMeasured = "strings | ToString() | full type name | DisplayMemberPath";
+
     public static NameSource NameSourceOf(string control) =>
         control == "TextBlock" ? NameSource.Text
         // AppBarButton 的字在 Label，不在 Content（量到的）

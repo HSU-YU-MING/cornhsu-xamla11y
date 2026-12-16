@@ -21,6 +21,38 @@ public sealed class WinUiTableTests
 {
     private static string OracleDir() => Path.Combine(ActionContractTests.RepoRoot(), "prototype", "WinUiOracle");
 
+    /// <summary>`peer|&lt;id&gt;|absent` 那幾列：XAML 裡宣告了、UIA 樹上卻完全找不到的探針。</summary>
+    private static List<string> Absent() =>
+        File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
+            .Where(l => l.StartsWith("peer|P_", StringComparison.Ordinal))
+            .Select(l => l.Split('|')[1])
+            .ToList();
+
+    /// <summary>某個探針量到的名稱（`-` = UIA 說它沒有名稱）。</summary>
+    private static string NameOf(string probe) =>
+        File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
+            .Where(l => l.StartsWith($"name|{probe}|", StringComparison.Ordinal))
+            .Select(l => l.Split('|')[3])
+            .Single();
+
+    /// <summary>
+    /// 第三輪的探針測的是**別的事**，所以不進下面那兩條「名稱來自哪個屬性」的比對：
+    /// <list type="bullet">
+    ///   <item><c>P_Nested*</c>：名稱來自**子元素**，不是自己身上的屬性 ——
+    ///     由 <see cref="Winui_only_takes_a_name_from_content_one_level_deep"/> 管</item>
+    ///   <item><c>P_Peer*</c>：量的是「在不在樹上」——
+    ///     由 <see cref="The_types_with_no_node_in_the_tree_are_the_ones_the_table_lists"/> 管</item>
+    ///   <item><c>P_EmptyName*</c>／<c>P_SpaceName</c>：量的是空字串與空白的差別 ——
+    ///     由 <see cref="An_empty_name_falls_back_to_content_but_a_single_space_does_not"/> 管</item>
+    /// </list>
+    /// ⚠ 排除不是「跳過」：每一個排除掉的都有另一條在測，上面逐條寫明是哪一條。
+    /// </summary>
+    private static bool IsRoundThree(string probe) =>
+        probe.StartsWith("P_Nested", StringComparison.Ordinal) ||
+        probe.StartsWith("P_Peer", StringComparison.Ordinal) ||
+        probe.StartsWith("P_EmptyName", StringComparison.Ordinal) ||
+        probe == "P_SpaceName";
+
     /// <summary>(x:Name, UIA 的 ControlType, UIA 的 Name)；只要單一控制項那組（P_）。</summary>
     private static List<(string Probe, string Type, string Name)> Measured()
     {
@@ -49,7 +81,11 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(29, measured.Count);
+        Assert.Equal(38, measured.Count);                   // 第一、二輪 29 ＋ 第三輪 9
+        // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
+        //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
+        Assert.Equal(9, measured.Count(m => IsRoundThree(m.Probe)));
+        Assert.Equal(7, Absent().Count);
         Assert.Equal(measured.Count, Probes().Count(p => measured.Any(m => m.Probe == p.Key)));
     }
 
@@ -67,6 +103,7 @@ public sealed class WinUiTableTests
         foreach (var (probe, _, name) in Measured())
         {
             if (name == "-") continue;                       // 沒有名稱的那幾個由下一條測
+            if (IsRoundThree(probe)) continue;               // 見 IsRoundThree 的說明
             var e = probes[probe];
             var control = e.Name.LocalName;
             if (WinUi.SelfNaming.Contains(control)) continue; // ProgressRing 的名字是框架給的，不在 XAML 裡
@@ -101,8 +138,10 @@ public sealed class WinUiTableTests
     public void Nothing_named_in_the_tree_is_nothing_the_table_promises()
     {
         var probes = Probes();
-        var nameless = Measured().Where(m => m.Name == "-").Select(m => m.Probe).ToList();
+        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe)).Select(m => m.Probe).ToList();
         Assert.Equal(6, nameless.Count);   // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox
+        // ⚠ 第三輪那三個巢狀的也量到空名稱，但那是「只有一層深」那條事實，不是這一條
+        Assert.Equal(3, Measured().Count(m => m.Name == "-" && IsRoundThree(m.Probe)));
         foreach (var probe in nameless)
         {
             var e = probes[probe];
@@ -154,6 +193,95 @@ public sealed class WinUiTableTests
             Assert.True(spoken == type,
                 $"{probe}：UIA 回報 ControlType={type}，表說 <{control}> 念成 {spoken}");
         }
+    }
+
+    /// <summary>
+    /// ⚠⚠ **WinUI 的內容命名只有一層深**，這是第三輪量出來、而且跟 WPF 反過來的那一條。
+    ///
+    /// 直接給 Content、或直接包一個 TextBlock —— 有名稱。中間一隔了版面元素
+    /// （StackPanel、Border、Grid）—— 名稱就是**空的**。
+    ///
+    /// ⚠ 所以「圖示 ＋ 一段字包在 StackPanel 裡」那種按鈕（真實 WinUI 專案裡最常見的那種）
+    ///   **真的沒有無障礙名稱**。規則報它不是誤報。這一條撐著 <see cref="WinUi.ContentNameDepth"/>。
+    /// </summary>
+    [Fact]
+    public void Winui_only_takes_a_name_from_content_one_level_deep()
+    {
+        Assert.Equal(1, WinUi.ContentNameDepth);
+
+        // 一層：拿得到
+        Assert.Equal("按鈕的字", NameOf("P_Button"));                 // Content 直接是字串
+        Assert.Equal("只包一層的字", NameOf("P_NestedSingleBlock"));   // 直接包一個 TextBlock
+        Assert.Equal("第一段第二段", NameOf("P_NestedRuns"));          // 兩個 Run 直接相接，沒有分隔字元
+
+        // 兩層以上：空的
+        Assert.Equal("-", NameOf("P_NestedTwoBlocks"));               // StackPanel 包兩個 TextBlock
+        Assert.Equal("-", NameOf("P_NestedDeep"));                    // Border → Grid → TextBlock
+        Assert.Equal("-", NameOf("P_NestedIconAndText"));             // StackPanel 包 FontIcon ＋ TextBlock
+    }
+
+    /// <summary>
+    /// UIA 樹上根本沒有節點的型別。⚠ 這是量出來的，不是照 WPF 那張表抄的 ——
+    /// 每個探針在 XAML 裡都給了 x:Name 與看得見的尺寸，然後數它在不在樹上。
+    /// </summary>
+    [Fact]
+    public void The_types_with_no_node_in_the_tree_are_the_ones_the_table_lists()
+    {
+        var absent = Absent();
+        Assert.Equal(7, absent.Count);   // 空的結果長得跟乾淨的結果一樣，先確認真的讀到了
+        // 探針名字是 P_Peer<型別>，把型別切出來對表
+        var types = absent.Select(a => a["P_Peer".Length..]).ToList();
+        foreach (var type in types)
+            Assert.True(WinUi.NoPeer.Contains(type), $"量到 <{type}> 不在 UIA 樹上，但表沒把它列進 NoPeer");
+        foreach (var type in WinUi.NoPeer)
+            Assert.True(types.Contains(type, StringComparer.Ordinal), $"表說 <{type}> 沒有節點，但第三輪沒有量過它");
+
+        // ⚠ ProgressRing 有節點（同一輪量的），不要跟上面那一批一起算
+        Assert.Equal("忙碌 ", NameOf("P_PeerProgressRing2"));
+    }
+
+    /// <summary>
+    /// ⚠ <c>AutomationProperties.Name=""</c> 會被當成沒設、名稱退回內容；
+    /// 而 <c>Name=" "</c>（一個空白）算數，名稱就真的是那一個空白。
+    ///
+    /// ⚠ 所以只檢查「Name 有沒有寫」的規則會漏掉空白那一種 ——
+    ///   寫了，而且螢幕閱讀器念出來什麼都沒有。
+    /// </summary>
+    [Fact]
+    public void An_empty_name_falls_back_to_content_but_a_single_space_does_not()
+    {
+        // 空字串 → 跟完全不寫一樣，退回內容
+        Assert.Equal("空字串旁的內容", NameOf("P_EmptyName"));
+        Assert.Equal("空字串旁的文字", NameOf("P_EmptyNameTextBlock"));
+        Assert.False(WinUi.NameAttributeCounts(""));
+
+        // 一個空白 → 算數，名稱就是那個空白（U+0020），不是內容
+        Assert.Equal(" ", NameOf("P_SpaceName"));
+        Assert.True(WinUi.NameAttributeCounts(" "));
+
+        Assert.False(WinUi.NameAttributeCounts(null));
+    }
+
+    /// <summary>
+    /// 綁 <c>ItemsSource</c> 的項目，名稱從哪裡來。⚠ 沒有覆寫 <c>ToString</c> 的物件
+    /// 會念出**型別的完整名稱**（連命名空間），那對使用者毫無意義 —— 跟 WPF 一樣。
+    /// </summary>
+    [Fact]
+    public void Bound_items_are_named_by_to_string_and_fall_back_to_the_type_name()
+    {
+        var items = File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
+                        .Where(l => l.StartsWith("item|C_Bound", StringComparison.Ordinal))
+                        .Select(l => (Id: l.Split('|')[1], Name: l.Split('|')[3]))
+                        .ToList();
+        Assert.Equal(8, items.Count);
+
+        Assert.Equal("綁字串一", items.Single(i => i.Id == "C_BoundStrings[0]").Name);
+        Assert.Equal("有ToString一", items.Single(i => i.Id == "C_BoundWithToString[0]").Name);
+        Assert.Equal("顯示成員一", items.Single(i => i.Id == "C_BoundDisplayMember[0]").Name);
+        // ⚠ 沒覆寫 ToString → 完整型別名，而且兩筆**一模一樣**（分不出是哪一筆）
+        Assert.Equal("WinUiOracle.NoToString", items.Single(i => i.Id == "C_BoundNoToString[0]").Name);
+        Assert.Equal(items.Single(i => i.Id == "C_BoundNoToString[0]").Name,
+                     items.Single(i => i.Id == "C_BoundNoToString[1]").Name);
     }
 
     /// <summary>

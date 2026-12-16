@@ -54,6 +54,19 @@
 #   GridView（跟 ListView 應該同形狀，但沒驗過）、
 #   x:Uid 來的在地化名稱、AutomationProperties.Name 空字串 vs 沒寫的差別、
 #   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
+peer|[count]|53 declared|7 absent
+item|C_BoundDisplayMember[0]|ListItem|顯示成員一
+item|C_BoundDisplayMember[1]|ListItem|顯示成員二
+name|C_BoundDisplayMember|List|-
+item|C_BoundNoToString[0]|ListItem|WinUiOracle.NoToString
+item|C_BoundNoToString[1]|ListItem|WinUiOracle.NoToString
+name|C_BoundNoToString|List|-
+item|C_BoundStrings[0]|ListItem|綁字串一
+item|C_BoundStrings[1]|ListItem|綁字串二
+name|C_BoundStrings|List|-
+item|C_BoundWithToString[0]|ListItem|有ToString一
+item|C_BoundWithToString[1]|ListItem|有ToString二
+name|C_BoundWithToString|List|-
 item|C_ComboBoxItems[none]|-|-
 name|C_ComboBoxItems|ComboBox|-
 item|C_ListViewIconOnly[0]|ListItem|-
@@ -72,6 +85,8 @@ name|P_CalendarDatePicker|Button|日期選擇的標頭
 name|P_CheckBox|CheckBox|核取方塊的字
 name|P_ComboBox|ComboBox|-
 name|P_ComboBoxWithHeader|ComboBox|下拉的標頭
+name|P_EmptyName|Button|空字串旁的內容
+name|P_EmptyNameTextBlock|Text|空字串旁的文字
 name|P_Expander|Group|展開器的標頭
 name|P_HyperlinkButton|Hyperlink|超連結的字
 name|P_IconButtonWithTooltip|Button|-
@@ -79,14 +94,28 @@ name|P_IconOnlyButton|Button|-
 name|P_Image|Image|-
 name|P_LabeledComboBox|ComboBox|被指向的標籤
 name|P_LabeledTextBox|Edit|被指向的標籤
+name|P_NestedDeep|Button|-
+name|P_NestedIconAndText|Button|-
+name|P_NestedRuns|Button|第一段第二段
+name|P_NestedSingleBlock|Button|只包一層的字
+name|P_NestedTwoBlocks|Button|-
 name|P_NumberBox|Spinner|數字框的標頭
 name|P_PasswordBox|Edit|密碼框的標頭
 name|P_PathOnlyButton|Button|-
+peer|P_PeerBorder|absent|-
+peer|P_PeerFontIcon|absent|-
+peer|P_PeerGrid|absent|-
+peer|P_PeerPathIcon|absent|-
+name|P_PeerProgressRing2|ProgressBar|忙碌 
+peer|P_PeerRectangle|absent|-
+peer|P_PeerStackPanel|absent|-
+peer|P_PeerViewbox|absent|-
 name|P_ProgressBar|ProgressBar|-
 name|P_ProgressRing|ProgressBar|忙碌 
 name|P_RadioButton|RadioButton|選項按鈕的字
 name|P_RichEditBox|Edit|RichEdit 的標頭
 name|P_Slider|Slider|滑桿的標頭
+name|P_SpaceName|Button| 
 name|P_TemplatedButton|Button|範本按鈕的字
 name|P_TemplateWithoutPresenter|Button|沒有呈現器的字
 name|P_TextBlock|Text|文字區塊的字
