@@ -247,6 +247,44 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
 50% WPF → exit 0。只測會紅的那一側等於沒證明它不會亂紅。
 退回舊條件會讓前者紅（實際變異過）。
 
+## `x:Uid`：WPF 這邊**不要**不判（2026-12-16 量過）
+
+WinUI 的 `x:Uid` 會從 `.resw` 把 `AutomationProperties.Name` 帶進來，而靜態分析看不到資源裡
+寫了什麼 —— 所以 WinUI 那邊的答案是「有 `x:Uid` 就不判」。問題是 **WPF 的 XAML 也寫得出
+`x:Uid`**（LocBaml 的在地化鍵），如果順手也對 WPF 不判，那是把真的缺名稱默默放過去。
+
+**量了，答案是：WPF 的 `x:Uid` 跟名稱完全無關。** 六個案例凍在
+`prototype/UiaOracle/facts/uid.txt`，而且進了 `Check.NameFiles`，所以 `check-names` 每次都比：
+
+```
+Uid with content              UIA "Hello"     tool Pass
+Uid with no content at all    UIA ∅           tool Finding missing-name
+Uid plus explicit Name wins   UIA "Explicit"  tool Pass
+Uid on an icon only button    UIA ∅           tool Finding missing-name
+no Uid for comparison         UIA "Hello"     tool Pass
+facts (names, templates): ok 5, unknown 0, WRONG 0
+```
+
+⚠ **這一節的用途是擋住一個看起來很合理的改動。** 哪天有人想「`x:Uid` 表示名稱可能在資源裡，
+所以不要判」，這幾列會紅 —— 在 WPF 上那句話是假的。
+
+⚠ **量的是沒有做在地化的那種情形**（沒有 LocBaml、沒有附屬組件）。那正是靜態分析看到一個
+`x:Uid` 時的處境。真的跑過 LocBaml 的 app 會把 **Content** 換掉，但換掉的 Content 本來就不在
+我們讀的那份 XAML 裡 —— 那是另一件事，沒量過。
+
+### ⚠ 順手量到的：WPF 的 `x:Uid` **會取代執行期的 AutomationId**
+
+第一次量的時候每一個帶 `x:Uid` 的案例都回 `(not in the UIA tree)`，而同樣的案例拿掉
+`x:Uid` 就讀得到。原因是 oracle 靠 AutomationId 找探針，而 `x:Uid` 把 `x:Name` 當成
+AutomationId 的那個預設**蓋掉了**。最小對照（`x:Name='q'`、`x:Uid='p'`，查找鍵是 `p`）
+找得到，所以確定是取代不是消失。
+
+⚠ **這看起來像「這個元素不在樹上」，而那是完全不同的一句話。** 任何拿 AutomationId 當
+身分的東西都會被它騙到。這支工具目前**不受影響**（`IdentityOf` 讀的是 XAML 屬性
+`AutomationProperties.AutomationId`，不是執行期的值；錄製那條路用的是畫面格式自己的
+`nodeId`），但產出端（`uiaoracle export-screen`）寫的 id 是從執行期的 UIA 樹讀的 ——
+**不要假設那個 id 等於 XAML 的 `x:Name`**。
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
@@ -382,6 +420,7 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 102 | **`read-names.ps1 -NoBuild` 會讀到上一次的 exe** | 改了 `MainWindow.xaml` 再帶 `-NoBuild`，量到的是**舊視窗**，而眼睛看的是新 XAML。實際踩到的樣子是「read 0 probes」，但運氣差一點就是**乾淨地通過** —— 跟「`mv` 會讓 `dotnet build` 跳過重建」同一類 | 2026-12-16 驗 read-names.ps1 的四條退出路徑 |
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
+| 106 | **兩種命名空間記號都有的時候，答案不是 WPF，是「說不出來」** | `DialectOf` 的 `sawUsing && !sawClr` 判 WinUI，而**兩種都有**就掉到最後一行 `return (null, sawClr)` = **「WPF，而且有記號」**。有記號就不進 `ResolveAmbiguous`，所以鄰居全是 WinUI 也救不回來 —— **跟坑 99 同一個形狀**（說不出框架的檔被當成 WPF，還順便鎖住不讓鄰居投票）。 ⚠ **它真的在開火**：`powertoys` 的 `src/settings-ui/Settings.UI/SettingsXAML/Views/NewPlusPage.xaml` 是貨真價實的 WinUI 頁（五個 `using:`、根元素 `NavigablePage`），只因為多宣告了一個**沒在用的** `xmlns:local="clr-namespace:…ViewModels"` 就被用 WPF 的規則判，**兩筆 finding 全是誤報**：一筆拿 WPF 的「`ContentControl` 沒有 `AutomationPeer`」去講 WinUI 的自訂控制項；另一筆報 `<Button x:Uid="FileCreationButton">` 的名稱是圖示字元 —— 而 **`x:Uid` 正是 WinUI 從 `.resw` 帶名稱進來的那條路**，我們看不到那份資源。 ⚠ 語料實查（55 個專案）：兩種記號都有的檔 **13 個** —— avalonia 10（清一色 Avalonia 的目錄 → 投票判 Avalonia，對）、modernwpf 2（目錄裡一個 Avalonia 檔都沒有 → 留在 WPF，對）、powertoys 1（WinUI 占多數的目錄 → 判 WinUI，對）。三個方向都是對的，所以**修法就是「不要標記號」**，把它交回既有的鄰居投票。 ⚠ **不要改成「兩種都有就一律當 WinUI」**：modernwpf 那兩個檔會被誤判成 WinUI 而整個不稽核。測試三個方向都釘（鄰居是 WinUI／鄰居是 WPF／沒有鄰居可問），**兩種錯法都變異驗過**（改回舊行為紅 1、改成一律 WinUI 也紅 1）。 ⚠ 沒有鄰居可問的時候它仍然是 WPF —— 那是**預設**，不是判定。 ⚠ 語料基準動了一列：powertoys findings **9 → 7**、fail 4 → 3、可解析率的 judged 19 → 18、unknown **16 → 8**，其餘 54 列一筆都沒變 | 語料實跑（55 個專案）＋ 三方向最小對照 |
 | 105 | **虛擬化的項目「沒出現」跟「沒有名稱」在 UIA 樹上長得一樣** | `ListView`／`GridView` 會虛擬化，看不到的項目根本不在樹上；`ComboBox` 關著的時候**一個項目都沒有**（即使 `SelectedIndex=0`）。所以少一列的意思是「沒被實體化」而不是「沒有名稱」—— 又一次坑 98／99 的形狀。`read-names.ps1` 用 `item|<id>[none]` 把「一個項目都沒有」寫成一列，不讓它跟乾淨的結果長得一樣；`MainWindow.xaml` 的容器刻意給 `Height`、只放兩三筆 | 2026-12-16 量 WinUI 第二輪 |
 
 ## 沒做的、知道的

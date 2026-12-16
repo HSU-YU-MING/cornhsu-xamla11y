@@ -110,6 +110,52 @@ public sealed class ScanTests
         Assert.Equal(2, r.Findings.Count);
     }
 
+    /// <summary>
+    /// ⚠ 坑 106：**兩種記號都有的時候，答案不是 WPF，是「說不出來」。**
+    ///
+    /// 舊的寫法回「WPF，而且有記號」，而有記號就不進鄰居投票 —— 所以一個貨真價實的
+    /// WinUI 頁只要多宣告一個沒在用的 <c>clr-namespace:</c>，就會被用 WPF 的規則判，
+    /// 而且鄰居全是 WinUI 也救不回來。這跟坑 99 是同一個形狀。
+    ///
+    /// 實查：`powertoys` 的 `Views/NewPlusPage.xaml` 正是這一種，它上面真的開了兩筆火，
+    /// 兩筆都是誤報（其中一筆報 `<Button x:Uid="…">` 的名稱是圖示字元，而 `x:Uid` 正是
+    /// WinUI 從 .resw 帶名稱進來的那條路，我們看不到那份資源）。修完 278/314 個檔是外來的
+    /// （原本 277），findings 9 → 7，其餘一筆都沒變。
+    /// </summary>
+    [Fact]
+    public void Both_namespace_marks_at_once_means_undecidable_not_wpf()
+    {
+        // 兩種都有的那一個檔（真實世界的形狀：WinUI 頁多宣告了一個沒在用的 clr-namespace:）
+        const string both = "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+                            "xmlns:c=\"using:A.Controls\" xmlns:local=\"clr-namespace:A.ViewModels\"><Button/></Page>";
+        const string winui = "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:l=\"using:A\"><Button/></Page>";
+        const string wpf = "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:l=\"clr-namespace:A\"><Button/></Page>";
+
+        // 鄰居是 WinUI → 跟著 WinUI（所以不稽核，那個沒有名稱的 Button 不開火）
+        using (var p = new Folder().Add("U/Page.xaml", both).Add("U/Other.xaml", winui))
+        {
+            var r = p.Audit();
+            Assert.Equal(["U/Other.xaml", "U/Page.xaml"], r.Foreign.Select(f => f.File).Order(StringComparer.Ordinal));
+            Assert.Empty(r.Findings);
+        }
+
+        // 鄰居是 WPF → 留在 WPF（⚠ 這個方向也要測：不然「全部放過」也會讓上面那一條綠）
+        using (var p = new Folder().Add("W/Page.xaml", both).Add("W/Other.xaml", wpf))
+        {
+            var r = p.Audit();
+            Assert.Empty(r.Foreign);
+            Assert.Equal(2, r.Findings.Count);
+        }
+
+        // 沒有鄰居可問 → 還是 WPF。那是「預設」，不是「判定」
+        using (var p = new Folder().Add("Page.xaml", both))
+        {
+            var r = p.Audit();
+            Assert.Empty(r.Foreign);
+            Assert.Single(r.Findings);
+        }
+    }
+
     [Fact] // ⚠ .axaml 是 Avalonia 的慣用副檔名。只收 .xaml 的時候，一個真正的 Avalonia 專案
            // 在這支工具眼裡是「找不到 XAML 檔」—— 而那句話跟「你把路徑打錯了」長得一模一樣。
            // 憲法第 2 條要分開的兩件事裡，「工具沒看到」也包括「工具沒去找」

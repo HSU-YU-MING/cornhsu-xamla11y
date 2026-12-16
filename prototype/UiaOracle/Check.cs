@@ -110,7 +110,7 @@ internal static class Check
 
     /// <summary>名稱的案例檔；指令列可以只跑一份（check-names round3-names.txt）。</summary>
     internal static bool Show;
-    internal static string[] NameFiles = ["names.txt", "templates.txt", "more-names.txt", "round3-names.txt", "lists.txt"];
+    internal static string[] NameFiles = ["names.txt", "templates.txt", "more-names.txt", "round3-names.txt", "lists.txt", "uid.txt"];
 
     public static int Facts()
     {

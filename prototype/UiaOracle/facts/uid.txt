@@ -1,0 +1,19 @@
+# x:Uid 在 WPF 上會不會把名稱帶進來（2026-12-16）。
+#
+# 為什麼要量：WinUI 的 x:Uid 會從 .resw 把 AutomationProperties.Name 帶進來，而靜態分析看不到
+# 資源裡寫了什麼 —— 所以 WinUI 那邊的答案是「有 x:Uid 就不判」。問題是 WPF 的 XAML 也寫得出
+# x:Uid（LocBaml 的在地化鍵），如果 WPF 上也跟著不判，那是把真的缺名稱默默放過去。
+#
+# 量到的結論：**WPF 的 x:Uid 跟名稱完全無關**，所以 WPF 這邊不要不判。
+# 這幾列就是守住那句話的東西 —— 哪天有人想「順手也對 WPF 不判」，這裡會紅。
+#
+# ⚠ 每一列都另外明寫了 AutomationProperties.AutomationId='p'，這不是裝飾：
+#   WPF 的 x:Uid **會取代執行期的 AutomationId**（同一輪量到的，見 CLAUDE.md）。
+#   不明寫的話，查找鍵 p 會被 x:Uid 的值蓋掉，每一列都回「not in the UIA tree」——
+#   那看起來像「這個元素不存在」，而實際上只是查找鍵被換掉了。
+uid | Uid with content | <Button x:Name='p' AutomationProperties.AutomationId='p' x:Uid='B_Hello' Content='Hello'/>
+uid | Uid with no content at all | <Button x:Name='p' AutomationProperties.AutomationId='p' x:Uid='B_Empty'/>
+uid | Uid plus explicit Name wins | <Button x:Name='p' AutomationProperties.AutomationId='p' x:Uid='B_Both' AutomationProperties.Name='Explicit' Content='Hello'/>
+uid | Uid on an icon only button | <Button x:Name='p' AutomationProperties.AutomationId='p' x:Uid='B_Icon'>[ICON]</Button>
+uid | Uid on a TextBlock | <TextBlock x:Name='p' AutomationProperties.AutomationId='p' x:Uid='T_Hello' Text='Hello'/>
+uid | no Uid for comparison | <Button x:Name='p' AutomationProperties.AutomationId='p' Content='Hello'/>
