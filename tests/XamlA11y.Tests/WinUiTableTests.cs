@@ -55,6 +55,17 @@ public sealed class WinUiTableTests
         probe == "P_SpaceName";
 
     /// <summary>
+    /// 第七輪：<c>TreeViewItem</c>。九個探針，全部寫在 <c>ItemTemplate</c> 裡 ——
+    /// 它不能直接當 TreeView 的子元素（XamlCompiler 會失敗），而語料那 5 處也都是那樣寫的。
+    /// ⚠ 排除不是「跳過」：這九個由
+    /// <see cref="The_name_of_a_tree_item_is_the_text_one_level_in_or_the_items_type"/> 管。
+    /// ⚠ 第七輪還加了一支 <c>P_NestedGridOnly</c>（Button 的 Grid&gt;TextBlock），
+    /// 但它量的是第三輪那條「只看一層」的事實，所以照 <see cref="IsRoundThree"/> 歸類。
+    /// </summary>
+    private static bool IsRoundSeven(string probe) =>
+        probe.StartsWith("P_Tvi", StringComparison.Ordinal);
+
+    /// <summary>
     /// 第四輪：ToolTip 會不會變成名稱。七個探針，答案是**不會，而且連 HelpText 都不會**。
     /// ⚠ 排除不是「跳過」：這七個由
     /// <see cref="WinUiNameTests.A_tooltip_never_becomes_the_name"/> 與
@@ -140,16 +151,20 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(68, measured.Count);                   // 29 ＋ 第三輪 9 ＋ 第四輪 7 ＋ 第五輪 15 ＋ 第六輪 8
+        Assert.Equal(78, measured.Count);                   // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
-        Assert.Equal(9, measured.Count(m => IsRoundThree(m.Probe)));
+        // 第七輪加的 P_NestedGridOnly 也算第三輪那條事實（Button 只看一層），所以是 10 不是 9
+        Assert.Equal(10, measured.Count(m => IsRoundThree(m.Probe)));
         Assert.Equal(7, measured.Count(m => IsRoundFour(m.Probe)));
         // ⚠ 第五輪寫了 22 個探針，只有 15 個在 name| 那組 —— 另外幾個不在 UIA 樹上
         //   （TreeView 整個不見、兩個 MenuFlyout 項目沒實體化），那正是要量的答案。
         Assert.Equal(15, measured.Count(m => IsRoundFive(m.Probe)));
         Assert.Equal(8, measured.Count(m => IsRoundSix(m.Probe)));
-        Assert.Equal(13, Absent().Count);                   // 原本 7 ＋ 第五輪 3 ＋ 第六輪 3
+        Assert.Equal(9, measured.Count(m => IsRoundSeven(m.Probe)));
+        // ⚠ 第七輪多九個，全部是 TreeView 宿主：TreeView 本來就不在 UIA 樹上（第五輪量過），
+        //   而它長出來的 TreeViewItem **在**樹上 —— 這兩件事一起才是完整的答案。
+        Assert.Equal(22, Absent().Count);                   // 7 ＋ 五 3 ＋ 六 3 ＋ 七 9
         Assert.Equal(measured.Count, Probes().Count(p => measured.Any(m => m.Probe == p.Key)));
     }
 
@@ -170,6 +185,7 @@ public sealed class WinUiTableTests
             if (IsRoundThree(probe)) continue;               // 見 IsRoundThree 的說明
             if (IsRoundFour(probe)) continue;                // 見 IsRoundFour 的說明
             if (IsRoundSixScaffold(probe)) continue;         // 見 IsRoundSixScaffold 的說明
+            if (IsRoundSeven(probe)) continue;               // 見 IsRoundSeven 的說明
             var e = probes[probe];
             var control = e.Name.LocalName;
             if (WinUi.SelfNaming.Contains(control)) continue; // ProgressRing 的名字是框架給的，不在 XAML 裡
@@ -214,7 +230,8 @@ public sealed class WinUiTableTests
         // SplitButtonIconOnly，＋第六輪的 TplPartBare、TplPartUnderNamedHost、TplPartBarePresenter、NotRaw
         Assert.Equal(11, nameless.Count);
         // ⚠ 第三輪那三個巢狀的也量到空名稱，但那是「只有一層深」那條事實，不是這一條
-        Assert.Equal(3, Measured().Count(m => m.Name == "-" && IsRoundThree(m.Probe)));
+        // 第七輪的 P_NestedGridOnly 是第四個（Button 包一層 Grid，量到的還是空的）
+        Assert.Equal(4, Measured().Count(m => m.Name == "-" && IsRoundThree(m.Probe)));
         // ⚠ 第四輪有五個量到空名稱，那是「ToolTip 不會變成名稱」那條事實，不是這一條
         Assert.Equal(5, Measured().Count(m => m.Name == "-" && IsRoundFour(m.Probe)));
         foreach (var probe in nameless)
@@ -310,7 +327,8 @@ public sealed class WinUiTableTests
         Assert.Equal(7, absent.Count);   // 空的結果長得跟乾淨的結果一樣，先確認真的讀到了
         // 第五輪三個（TreeViewNodes、MenuItem、ToggleMenuItem）＋ 第六輪三個
         // （沒有名稱的 ContentControl 宿主，以及兩個 AccessibilityView="Raw" 的）
-        Assert.Equal(6, Absent().Count - absent.Count);
+        // ＋第七輪九個 TreeView 宿主
+        Assert.Equal(15, Absent().Count - absent.Count);
         // 探針名字是 P_Peer<型別>，把型別切出來對表
         var types = absent.Select(a => a["P_Peer".Length..]).ToList();
         foreach (var type in types)
@@ -498,5 +516,50 @@ public sealed class WinUiTableTests
         // 這些零件在 XAML 裡沒有任何名稱相關的屬性 —— 名稱只可能是框架的程式碼給的，
         // 那正是「這段程式碼不在這個專案裡」的意思。
         Assert.DoesNotContain(named.Keys, k => Probes().ContainsKey(k));
+    }
+
+    /// <summary>
+    /// 第七輪那九個探針量到的，就是 <c>TreeViewItem</c> 的三條路（而且三條都在這裡釘住）：
+    /// <list type="number">
+    ///   <item>Content 屬性或內容就是一個 TextBlock → 那段字</item>
+    ///   <item>內容是一層容器、裡面**只有一個** TextBlock → 那段字還是進得來</item>
+    ///   <item>其餘 → 名稱是資料物件的 <c>ToString()</c>，也就是
+    ///     <c>WinUiOracle.NoToString</c>（**不是空字串**）</item>
+    /// </list>
+    /// ⚠ 第三條是這一輪最重要的一件：報告如果說「沒有名稱」就是假話。
+    /// ⚠ 這裡拿 UIA 真的回報的字串比，所以它同時釘住「後備真的是 ToString」——
+    /// 探針的資料類別就叫 <c>NoToString</c> 而且刻意不覆寫，名稱才會長這樣。
+    /// </summary>
+    [Fact]
+    public void The_name_of_a_tree_item_is_the_text_one_level_in_or_the_items_type()
+    {
+        const string ToStringOfTheItem = "WinUiOracle.NoToString";
+        var names = Measured().Where(m => IsRoundSeven(m.Probe)).ToDictionary(m => m.Probe, m => m.Name);
+        Assert.Equal(9, names.Count);                        // 空的結果長得跟乾淨的結果一樣
+
+        // （一）自己身上就有字
+        Assert.Equal("項目自己的字", names["P_TviContent"]);
+        Assert.Equal("項目明寫的名稱", names["P_TviNamed"]);
+        Assert.Equal("綁進來的字", names["P_TviBoundText"]);   // 內容直接就是一個 TextBlock
+        // （二）包一層容器、裡面只有一個 TextBlock —— 字還是進得來
+        Assert.Equal("格子裡的字", names["P_TviGridText"]);
+        // （三）其餘全部落到資料物件的 ToString()，不是空的
+        foreach (var probe in (ReadOnlySpan<string>)["P_TviBare", "P_TviIconOnly", "P_TviGridIconText",
+                                                     "P_TviTwoBlocks", "P_TviDeep"])
+            Assert.True(names[probe] == ToStringOfTheItem,
+                $"{probe} 量到的是「{names[probe]}」，不是資料物件的 ToString()");
+    }
+
+    /// <summary>
+    /// ⚠ **那一層是 TreeViewItem 專屬的。** 同樣的 Grid&gt;TextBlock 形狀，Button 量到的是
+    /// 空的（<c>P_NestedGridOnly</c>，第七輪補量的對照組）。把那一層套給所有 Content 控制項
+    /// 就是一批假的 Pass —— 這一條就是那條界線的量測證據。
+    /// </summary>
+    [Fact]
+    public void The_same_one_level_does_not_apply_to_a_button()
+    {
+        var names = Measured().ToDictionary(m => m.Probe, m => m.Name);
+        Assert.Equal("格子裡的字", names["P_TviGridText"]);   // TreeViewItem：進得來
+        Assert.Equal("-", names["P_NestedGridOnly"]);         // Button：一模一樣的形狀，空的
     }
 }

@@ -326,8 +326,20 @@ public class WinUiNameTests
             Assert.Contains("could not get onto the UIA tree", Why(WinUi($"<{c}/>")));
         Assert.Contains("could not get onto the UIA tree", Why(WinUi("<TreeView/>")));
 
-        // ⚠ 這一個走另一句：探針寫不出來，不是量不到
-        Assert.Contains("no oracle probe has measured yet", Why(WinUi("<TreeViewItem Content=\"樹\"/>")));
+        // ⚠ 第七輪之後，**沒有任何一種被判定的型別還沒量過** —— TreeViewItem 是最後一個。
+        //   所以這裡不再拿某個型別當例子（那種例子會過期），改成直接釘住那個集合是空的：
+        //   以後有人往 Items／Inputs／Lists／Interactive 加型別卻沒寫探針，這一條就會紅，
+        //   而不是讓那些位置默默拿到一句「還沒量過」。
+        var judged = new HashSet<string>(StringComparer.Ordinal);
+        // ⚠ 這個類別自己有一支叫 WinUi 的輔助方法，會遮住型別名，所以要寫全名
+        foreach (var set in new[] { XamlA11y.Core.Analysis.WinUi.Items, XamlA11y.Core.Analysis.WinUi.Inputs,
+                                    XamlA11y.Core.Analysis.WinUi.Lists, XamlA11y.Core.Analysis.WinUi.Interactive })
+            judged.UnionWith(set);
+        var unmeasured = judged.Where(c => !XamlA11y.Core.Analysis.WinUi.Measured.Contains(c)
+                                        && !XamlA11y.Core.Analysis.WinUi.Unrealizable.Contains(c)).ToList();
+        Assert.True(judged.Count >= 30, $"只讀到 {judged.Count} 種型別，集合讀壞了");
+        Assert.True(unmeasured.Count == 0,
+            $"這幾種會被判定卻沒有探針量過：{string.Join("、", unmeasured)} —— 要嘛補探針，要嘛別判它");
 
         // 兩句都要有中文，不然中文模式會印英文（上一輪踩過）
         foreach (var r in new[] { "a WinUI control the oracle probed but could not get onto the UIA tree",
@@ -497,5 +509,131 @@ public class WinUiNameTests
     {
         Assert.Empty(WinUi("<Button AutomationProperties.AccessibilityView=\"Raw\" />").Findings);
         Assert.Single(WinUi("<Button />").Findings);
+    }
+
+    /// <summary>綁了 x:DataType 的 DataTemplate 加一支沒覆寫 ToString 的檢視模型。</summary>
+    private static AuditResult Tvi(string item, string code = "public class Vm { public string Name { get; set; } = \"\"; }") =>
+        new Folder()
+            .Add("U/Page.xaml", $"<Page {Ns} xmlns:vm=\"using:A\">"
+                + $"<Page.Resources><DataTemplate x:Key=\"T\" x:DataType=\"vm:Vm\">{item}</DataTemplate></Page.Resources>"
+                + "<Button Content=\"ok\"/></Page>")
+            .Add("U/Vm.cs", "namespace A;\n" + code)
+            .Audit();
+
+    /// <summary>
+    /// ⚠⚠ **沒有文字的 TreeViewItem，名稱不是空的 —— 是資料物件的 ToString()。**
+    /// 五支探針都量到「WinUiOracle.NoToString」（P_TviBare、P_TviIconOnly、P_TviGridIconText、
+    /// P_TviTwoBlocks、P_TviDeep）。所以講「沒有名稱」是假話，要講「念出來是型別名」。
+    ///
+    /// 這一條用的是語料的**原形**：nugetpe 的 Grid 裡同時有圖與字（不是只有一個 TextBlock）。
+    /// 實際災情：nugetpe 的套件瀏覽器與 stylophone 的資料夾瀏覽器，螢幕閱讀器念的是
+    /// 「PackageFolder」「FilePathViewModel」，不是資料夾名稱（三個類別與整條基底鏈都查過，
+    /// 沒有一個覆寫 ToString）。
+    /// </summary>
+    [Fact]
+    public void A_tree_item_with_no_text_is_named_by_its_type_not_called_nameless()
+    {
+        var r = Tvi("<TreeViewItem><Grid><Image /><TextBlock Text=\"{Binding Name}\" /></Grid></TreeViewItem>");
+        var f = Assert.Single(r.Findings);
+        Assert.Equal("item-type-name", f.Kind.Slug);
+        Assert.Contains("its name is the item's type name (Vm)", f.Message, StringComparison.Ordinal);
+        // ⚠ 不准說成「沒有名稱」
+        Assert.DoesNotContain("has no accessible name", f.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ⚠ 線的另一側，而且是**量出來的那一層**：容器裡剛好一個 TextBlock 的時候，
+    /// 那段字真的進得來（P_TviGridText 量到「格子裡的字」）。報它就是假紅燈。
+    /// </summary>
+    [Fact]
+    public void One_container_deep_with_a_single_text_block_really_gives_the_name()
+    {
+        Assert.Empty(Tvi("<TreeViewItem><Grid><TextBlock Text=\"資料夾\" /></Grid></TreeViewItem>").Findings);
+    }
+
+    /// <summary>
+    /// ⚠ **那一層只有一層。** 再深一層（P_TviDeep）、或容器裡兩個 TextBlock（P_TviTwoBlocks）
+    /// 都量到型別名 —— 所以不能寫成「往下找到文字為止」，那會變成一批假的 Pass。
+    /// stylophone 那一處就是 StackPanel 裡兩個 TextBlock 的形狀。
+    /// </summary>
+    [Theory]
+    [InlineData("<TreeViewItem><Border><Grid><TextBlock Text=\"深\" /></Grid></Border></TreeViewItem>")]
+    [InlineData("<TreeViewItem><StackPanel><TextBlock Text=\"甲\" /><TextBlock Text=\"乙\" /></StackPanel></TreeViewItem>")]
+    public void Deeper_than_one_level_or_two_text_blocks_does_not_give_the_name(string item)
+    {
+        Assert.Equal("item-type-name", Assert.Single(Tvi(item).Findings).Kind.Slug);
+    }
+
+    /// <summary>
+    /// ⚠ **這一層是 TreeViewItem 專屬的，不是所有 Content 控制項都這樣。**
+    /// 同樣的 Grid&gt;TextBlock 形狀，Button 量到的是**空的**（P_NestedGridOnly）。
+    /// 套給所有 Content 控制項就是一批假的 Pass，所以這一條守著那條界線。
+    /// </summary>
+    [Fact]
+    public void The_same_shape_on_a_button_is_still_nameless()
+    {
+        var f = Assert.Single(WinUi("<Button><Grid><TextBlock Text=\"格子裡的字\" /></Grid></Button>").Findings);
+        Assert.Equal("missing-name", f.Kind.Slug);
+    }
+
+    /// <summary>
+    /// 覆寫了 ToString 的檢視模型：念出來就是人看得懂的字，報它是假紅燈。
+    /// ⚠ 這一條也證明判斷真的有去讀專案的 C#，不是看型別名字猜的。
+    /// </summary>
+    [Fact]
+    public void A_view_model_that_overrides_to_string_is_not_reported()
+    {
+        Assert.Empty(Tvi("<TreeViewItem><Grid><Image /><TextBlock Text=\"{Binding Name}\" /></Grid></TreeViewItem>",
+            "public class Vm { public string Name { get; set; } = \"\"; public override string ToString() => Name; }").Findings);
+    }
+
+    /// <summary>
+    /// 範本沒寫 x:DataType：念出來是什麼真的看不到，所以停在「不知道」而不是報它。
+    /// ⚠ 回 Pass 會是假綠燈、報它會是假紅燈，兩邊都不對。
+    /// </summary>
+    [Fact]
+    public void Without_a_declared_data_type_the_reading_is_not_guessed()
+    {
+        var r = new Folder()
+            .Add("U/Page.xaml", $"<Page {Ns}><Page.Resources><DataTemplate x:Key=\"T\">"
+                + "<TreeViewItem><Grid><Image /><TextBlock Text=\"{Binding Name}\" /></Grid></TreeViewItem>"
+                + "</DataTemplate></Page.Resources><Button Content=\"ok\"/></Page>")
+            .Audit();
+        Assert.Empty(r.Findings);
+        Assert.Contains(r.Checks.SelectMany(c => c.BlockedReasons.Keys),
+            x => x.Contains("data item's ToString()", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// ⚠ TreeViewItem 本來走的是「還沒有探針量過」那條 —— 量完了就不該再那樣講。
+    /// 這一條守著那句話真的消失了，因為「還沒量」是一句會過期的話。
+    /// </summary>
+    [Fact]
+    public void It_no_longer_says_no_probe_has_measured_it()
+    {
+        var r = Tvi("<TreeViewItem />");
+        Assert.DoesNotContain(r.Checks.SelectMany(c => c.BlockedReasons.Keys),
+            x => x.Contains("no oracle probe has measured yet", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// ⚠ 包一層那條路**只放行量過的形狀**：容器裡那一個子元素必須是 <c>TextBlock</c>。
+    ///
+    /// 這一條不是從量測來的，是從「沒量過就不要放行」來的（憲法第 3 條）：
+    /// <c>&lt;Grid&gt;&lt;TextBox Text="字"/&gt;&lt;/Grid&gt;</c> 這種形狀 WinUI 會不會把那段字
+    /// 當成項目的名稱，**沒有探針量過**。而這是一條 Pass 的路 —— 放行錯了就是假綠燈，
+    /// 所以寧可停在「念出來是型別名」那條（會被人看到、會被人回報），也不要默默放行。
+    ///
+    /// ⚠ 變異測試抓到的就是這個：把那個型別檢查拿掉，所有測試照樣綠。
+    /// </summary>
+    [Fact]
+    public void Only_a_text_block_one_level_in_is_accepted_not_any_text_bearing_element()
+    {
+        // TextBox 身上也有 Text 屬性 —— 但那個形狀沒量過，所以不放行
+        // ⚠ TextBox 自己也會被判（它沒有名稱），所以這裡要挑出 TreeViewItem 那一筆，
+        //   不能用 Assert.Single —— 一開始就是這樣寫錯的。
+        var all = Tvi("<TreeViewItem><Grid><TextBox Text=\"字\" /></Grid></TreeViewItem>").Findings;
+        Assert.Contains(all, x => x.Kind.Slug == "item-type-name");
+        Assert.Contains(all, x => x.Kind.Slug == "input-no-name");   // 對照：TextBox 那一筆還在
     }
 }

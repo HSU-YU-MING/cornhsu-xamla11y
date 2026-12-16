@@ -78,7 +78,7 @@
 #   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
 help|[count]|1 with help text
 part|[count]|4 framework-named
-peer|[count]|93 declared|13 absent
+peer|[count]|112 declared|22 absent
 part|AddButton|新增新的索引標籤
 item|C_BoundDisplayMember[0]|ListItem|顯示成員一
 item|C_BoundDisplayMember[1]|ListItem|顯示成員二
@@ -145,6 +145,7 @@ name|P_MenuHost|Button|功能表的宿主
 peer|P_MenuItem|absent|-
 name|P_NavItem|ListItem|導覽項目的字
 name|P_NestedDeep|Button|-
+name|P_NestedGridOnly|Button|-
 name|P_NestedIconAndText|Button|-
 name|P_NestedRuns|Button|第一段第二段
 name|P_NestedSingleBlock|Button|只包一層的字
@@ -199,4 +200,22 @@ name|P_TplPartBound|Button|宿主的內容
 name|P_TplPartLiteral|Button|零件自己的字
 name|P_TplPartNamed|Button|零件明寫的名稱
 name|P_TplPartUnderNamedHost|Button|-
+name|P_TviBare|TreeItem|WinUiOracle.NoToString
+name|P_TviBoundText|TreeItem|綁進來的字
+name|P_TviContent|TreeItem|項目自己的字
+name|P_TviDeep|TreeItem|WinUiOracle.NoToString
+name|P_TviGridIconText|TreeItem|WinUiOracle.NoToString
+name|P_TviGridText|TreeItem|格子裡的字
+peer|P_TviHostBare|absent|-
+peer|P_TviHostBound|absent|-
+peer|P_TviHostContent|absent|-
+peer|P_TviHostDeep|absent|-
+peer|P_TviHostGrid|absent|-
+peer|P_TviHostIcon|absent|-
+peer|P_TviHostNamed|absent|-
+peer|P_TviHostReal|absent|-
+peer|P_TviHostTwo|absent|-
+name|P_TviIconOnly|TreeItem|WinUiOracle.NoToString
+name|P_TviNamed|TreeItem|項目明寫的名稱
+name|P_TviTwoBlocks|TreeItem|WinUiOracle.NoToString
 part|TogglePaneButton|關閉導覽

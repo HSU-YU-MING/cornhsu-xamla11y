@@ -342,9 +342,53 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
 上一輪 `LabeledBy` 那句謊就是理由寫錯：下次讀的人會去補一個補不出來的探針。所以這一組有自己的
 理由句，`Zh.cs` 也有對應。
 
-⚠ `TreeViewItem` **不在那一組** —— 它連探針都寫不出來：**不能直接當 `TreeView` 的子元素**，
-XamlCompiler 會失敗（實測）。它只能寫在 `ItemTemplate` 裡，而語料上真的有人那樣寫
-（nugetpe 的 `muxc:TreeViewItem`、powertoys 的 `TreeViewItem`，共 9 處），所以它走「還沒量」那條。
+⚠ `TreeViewItem` 一度在「量不出來」那一組，**第七輪已經量掉了**（2026-12-17）。它確實不能直接
+當 `TreeView` 的子元素（XamlCompiler 會失敗，實測），但**寫在 `ItemTemplate` 裡就量得到** ——
+語料那幾處本來就都是那樣寫的，所以探針也那樣寫。量完之後，**沒有任何一種被判定的型別還沒量過**
+（32 種量到、4 種量了而量到的是「上不了 UIA 樹」），`WinUiNameTests` 有一條釘住這件事。
+
+⚠ 順便修一個我自己寫錯的數字：上面原本寫「nugetpe 與 powertoys 共 9 處」。那是 `grep "TreeViewItem"`
+的生字串數（含 `Style TargetType`、`EventSetter` 的處理常式名、ResourceDictionary 的 `Source`）。
+**真正是元素的只有 5 處，而且是三個專案**：nugetpe 2（`InspectPackage.xaml` 660/679）、
+powertoys 2（`ArchiveControl.xaml`）、stylophone 1（`FoldersPage.xaml:25`）。數字是靠把規則改成
+吐 `"PROBE:" + control` 跑全語料量出來的，不是數 grep 的行數。
+
+#### `TreeViewItem` 量到的：它跟其他 Content 控制項**不一樣**（兩件事）
+
+**（一）它會往內看一層。** 同樣的形狀，Button 什麼都拿不到：
+
+| 形狀 | Button | TreeViewItem |
+|---|---|---|
+| `Grid > TextBlock` | `-`（P_NestedGridOnly） | 「格子裡的字」（P_TviGridText） |
+| `Border > Grid > TextBlock` | `-`（P_NestedDeep） | 型別名（P_TviDeep） |
+| `StackPanel > 兩個 TextBlock` | `-`（P_NestedTwoBlocks） | 型別名（P_TviTwoBlocks） |
+| 只有 `FontIcon` | `-`（P_NestedIconAndText） | 型別名（P_TviIconOnly） |
+
+所以那一層**只能給 TreeViewItem**，而且條件是「容器裡剛好一個子元素，而且那個就是 TextBlock」——
+套給所有 Content 控制項就是一批假的 Pass。⚠ 一開始我拿 `P_NestedDeep`（三層）去比
+`P_TviGridText`（兩層），那是兩個不同形狀，結論不算數；補了同深度的對照組才敢下判斷。
+
+**（二）沒有文字的時候名稱不是空的，是資料物件的 `ToString()`。** 五支探針（`P_TviBare`、
+`P_TviIconOnly`、`P_TviGridIconText`、`P_TviTwoBlocks`、`P_TviDeep`）全部量到
+`WinUiOracle.NoToString`。所以報告說「沒有名稱」是**假話**，要說「念出來是型別名」。
+
+⚠ 這推翻了 `WinUi.Items` 上面那句概括（「項目容器：沒有文字時名稱是空的，不是 WPF 那樣變成型別名」）。
+那句話的量測來源是 `C_ListViewIconOnly`（`ListViewItem`，量到的真的是空的），**但它不適用於
+`TreeViewItem`**。同一組裡兩個型別的答案相反，註解已改成逐型別講。
+
+⚠ 探針裡的 `P_TviGridIconText` 是**語料的原形**（nugetpe 的 Grid 同時有圖與字）。原本只寫了
+`P_TviGridText`（Grid 裡只有一個 TextBlock），差點就照那個下結論說那 2 處會 Pass ——
+補了原形才發現它們落在型別名那條。**探針要照語料的形狀寫，不是照自己想的形狀寫。**
+
+#### 實際災情（三個類別與整條基底鏈都查過，沒有一個覆寫 `ToString`）
+
+| 專案 | 念出來的 | 應該念 |
+|---|---|---|
+| nugetpe `InspectPackage.xaml` ×2 | `PackageFolder`、`PackageFile` | 資料夾／檔案名稱 |
+| stylophone `FoldersPage.xaml:25` | `FilePathViewModel` | 資料夾名稱 |
+
+powertoys 那 2 處有 `AutomationProperties.Name="{x:Bind Name}"`，所以走「名稱來自執行時的資料」，
+不是這一條。全語料跑過：5 處「還沒量過」歸零，換成 3 筆真的 finding，其餘專案一筆都沒變。
 
 ### 語料：＋8 筆，每一筆都看過原始 XAML
 

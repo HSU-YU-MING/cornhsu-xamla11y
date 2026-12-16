@@ -123,6 +123,13 @@
                 <TextBlock Text="圖示旁的字" />
             </StackPanel>
         </Button>
+        <!-- ⚠ 第七輪補量：**同樣的形狀在兩種控制項上比**。
+             P_NestedDeep（Border>Grid>TextBlock）在 Button 上量到空的，而 TreeViewItem 的
+             Grid>TextBlock 量到有字 —— 但那是兩種不同的深度，不能直接對比。
+             這兩支把深度對齊，才看得出差別是「控制項不同」還是「層數不同」。 -->
+        <Button x:Name="P_NestedGridOnly">
+            <Grid><TextBlock Text="格子包一層的字" /></Grid>
+        </Button>
         <Button x:Name="P_NestedRuns">
             <TextBlock><Run Text="第一段" /><Run Text="第二段" /></TextBlock>
         </Button>
@@ -334,6 +341,111 @@
                 </ControlTemplate>
             </ContentControl.Template>
         </ContentControl>
+
+        <!-- ⚠ 第七輪：TreeViewItem。它**不能直接當 TreeView 的子元素**（XamlCompiler 會失敗，
+             實測過），只能寫在 ItemTemplate 裡 —— 而語料上那 5 處真的都是那樣寫的
+             （nugetpe 2、powertoys 2、stylophone 1，全部都是 TreeViewItem）。
+             ⚠ 範本裡的 x:Name 在另一個名稱範圍，餵不到 $declared，所以靠 AutomationId 指名。
+             ⚠ 一個形狀一棵 TreeView：同一個 ItemTemplate 長出多個實例的話，
+               AutomationId 會重複，量到的就分不出是哪一個。 -->
+        <TreeView x:Name="P_TviHostBare">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviBare" AutomationProperties.AutomationId="P_TviBare" />
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        <TreeView x:Name="P_TviHostContent">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviContent" AutomationProperties.AutomationId="P_TviContent" Content="項目自己的字" />
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        <!-- ⚠ 這一棵就是語料的形狀：沒有名稱，裡面包一個 Grid，Grid 裡才是文字。
+             要量的就是「裡面那段文字會不會變成 TreeViewItem 的名稱」。 -->
+        <TreeView x:Name="P_TviHostGrid">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviGridText" AutomationProperties.AutomationId="P_TviGridText">
+                        <Grid><TextBlock Text="格子裡的字" /></Grid>
+                    </TreeViewItem>
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        <!-- ⚠ 裸的那支量到的是資料物件的 ToString（型別名），不是空字串 ——
+             這跟 KnownControls.Items 的註解「沒有文字時名稱是空的」看起來矛盾。
+             那句話是從 C_ListViewIconOnly 量的，而那個項目裡**有一個非文字的子元素**。
+             所以這一支要分開的是「完全沒有子元素」跟「有子元素但不是文字」。 -->
+        <TreeView x:Name="P_TviHostIcon">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviIconOnly" AutomationProperties.AutomationId="P_TviIconOnly">
+                        <FontIcon Glyph="&#xE8B7;" />
+                    </TreeViewItem>
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        <!-- ⚠ 深三層的 TreeViewItem，對上 Button 的 P_NestedDeep。 -->
+        <TreeView x:Name="P_TviHostDeep">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviDeep" AutomationProperties.AutomationId="P_TviDeep">
+                        <Border><Grid><TextBlock Text="埋三層的項目字" /></Grid></Border>
+                    </TreeViewItem>
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        <!-- ⚠ stylophone 那一處的原形：StackPanel 裡兩個 TextBlock。
+             Button 上同形狀（P_NestedTwoBlocks）量到的是空的。 -->
+        <TreeView x:Name="P_TviHostTwo">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviTwoBlocks" AutomationProperties.AutomationId="P_TviTwoBlocks">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="項目甲" /><TextBlock Text="項目乙" />
+                        </StackPanel>
+                    </TreeViewItem>
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        <!-- ⚠ nugetpe 那兩處的**原形**：Grid 裡同時有圖與字（不是只有一個 TextBlock）。
+             只有一個 TextBlock 的 P_TviGridText 量到有字，但這一支才是語料真正的形狀。 -->
+        <TreeView x:Name="P_TviHostReal">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviGridIconText" AutomationProperties.AutomationId="P_TviGridIconText">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Grid.Column="0" Glyph="&#xE8B7;" />
+                            <TextBlock Grid.Column="1" Text="圖旁邊的項目字" />
+                        </Grid>
+                    </TreeViewItem>
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        <TreeView x:Name="P_TviHostNamed">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviNamed" AutomationProperties.AutomationId="P_TviNamed"
+                                  AutomationProperties.Name="項目明寫的名稱" />
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        <!-- ⚠ 對照組：綁資料的文字。powertoys 那 2 處是 AutomationProperties.Name="{x:Bind Name}"，
+             所以它們本來就有答案；這一棵量的是「只有內容綁資料」的那種。 -->
+        <TreeView x:Name="P_TviHostBound">
+            <TreeView.ItemTemplate>
+                <DataTemplate>
+                    <TreeViewItem x:Name="P_TviBoundText" AutomationProperties.AutomationId="P_TviBoundText">
+                        <TextBlock Text="{Binding Label}" />
+                    </TreeViewItem>
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
 
     </StackPanel>
     </ScrollViewer>
