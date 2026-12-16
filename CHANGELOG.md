@@ -5,6 +5,23 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **幾乎整個專案都是別的框架時，exit 3 的訊息改成講實際比例，而且門檻從「一個都不是 WPF」
+  放寬成「WPF 不到 10%」。** 以前的條件是 `Foreign.Count + ParseErrors.Count == Files` ——
+  **全部**都不是 WPF 才擋，差一個檔就不開火。語料裡的 `avalonia` 正好踩在上面：
+  591 個檔裡 588 個是 Avalonia，剩下 3 個是 `tests/BuildTests/BuildTests.WpfHybrid/` 底下
+  真的 WPF 測試檔。那個專案在這裡確實回 exit 3（它的 3 個 WPF 檔裡一個互動元件都沒有，
+  撞到的是「no interactive elements found」那一條），但**訊息說的是
+  `none of the 592 XAML file(s) is WPF` —— 那句話本身就說錯了**，有 3 個是。
+  現在訊息是 `only 0.5% of the 592 XAML file(s) is WPF`。
+  ⚠ **`--min-coverage` 對這件事完全是瞎的**：不是 WPF 的檔連掃都沒掃，
+  所以它們對 `Resolution` 的分子跟分母都是零 —— 那是「掃到的東西裡判得出來的有多少」，
+  這裡問的是「掃到的東西佔專案的多少」，兩個不同的問題。這個門不吃 `--min-coverage`。
+  **語料上一個專案的答案都沒有改變**（55 列、0 列漂移）：這裡的 `Candidates == 0` 那道門
+  本來就先把這類專案攔下來了，所以這是把**訊息**修對、順便把那個懸崖填掉。
+  10% 是實查選的（這裡 55 個語料專案 ＋ XamlFit 的 55 個），理由寫在 `Trust.cs`。
+  XamlFit 同一天改成同一條線、同一個常數值（它那邊 `avalonia` 本來是 exit 0，現在是 3）。
+
 ### Added
 - **A WinUI 3 oracle** (`prototype/WinUiOracle`, five files). It opens a real WinUI window whose controls carry
   **content but no `AutomationProperties.Name`**, and `read-names.ps1` reads the UIA tree from a client to answer
