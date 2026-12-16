@@ -3,6 +3,10 @@
 //
 //   node scripts/corpus-diff.mjs <前> <後> [每類幾筆]
 //
+// 退出碼照 diff 的規矩：0 = 兩輪一樣，1 = 有差異，2 = 跑不起來（目錄給錯、報告讀不了）。
+// ⚠ 開發中前後各跑一次本來就會有差異，所以 1 不是「壞掉」—— 它是「有東西變了，去看」。
+//   以前不管印了什麼都回 0，於是這支腳本沒辦法被任何東西接住（XamlKeys 的 corpus-compare.mjs 是 1）。
+//
 // ⚠ 比的是 resolutionJudged／resolutionUnknown 這兩個整數，不是 summary.resolution，
 //   而且沒有容差。2026-12-16 量過才改的 —— 舊版是「|Δ resolution| > 0.4 才印」，兩個問題：
 //   1. 那個百分比在 JSON 裡已經 Math.Round(x, 1)，容差套在捨入過的值上，要跨過的其實是
@@ -24,6 +28,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const [before, after, limit = '12'] = process.argv.slice(2);
+if (!before || !after) { console.error('用法：node scripts/corpus-diff.mjs <前> <後> [每類幾筆]'); process.exit(2); }
+for (const d of [before, after]) if (!fs.existsSync(d)) { console.error(`讀不到 ${d}`); process.exit(2); }
 const load = dir => {
   const findings = new Map(), runs = new Map();
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) {
@@ -39,8 +45,10 @@ const group = (from, other) => {
   for (const [k, x] of from) if (!other.has(k)) out.set(x.kind, [...(out.get(x.kind) ?? []), `${k}  ${x.message}`]);
   return out;
 };
+let findingKinds = 0;
 for (const [title, changes] of [['gone', group(A.findings, B.findings)], ['added', group(B.findings, A.findings)]])
   for (const [kind, list] of changes) {
+    findingKinds++;
     console.log(`${title} ${kind} ${list.length}`);
     for (const l of list.slice(0, Number(limit))) console.log('   ' + l.slice(0, 260));
   }
@@ -100,3 +108,6 @@ for (const l of perCheck) console.log(l);
 //   的時候那句話會被讀成「什麼都沒變」。
 console.log(`resolution and exit: ${moved.join(', ') || 'no change'}`);
 console.log(`per-check counters and reasons: ${perCheck.length ? `${perCheck.length} line(s) above` : 'no change'}`);
+
+// 三種差異任何一種有，就是 1 —— 跟 diff 一樣。三行各自說自己涵蓋什麼，退出碼管全部。
+process.exit(findingKinds + moved.length + perCheck.length === 0 ? 0 : 1);

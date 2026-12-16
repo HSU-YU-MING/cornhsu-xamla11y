@@ -14,7 +14,17 @@
 - [ ] `CHANGELOG.md` 的版本段落寫完整，日期填好
 - [ ] `bash scripts/verify-readme-facts.sh --update`（README 的 Action 範例釘新版；CI 也會擋不一致）
 - [ ] 動過 console 輸出：`bash scripts/verify-readme-sample.sh --update`
-- [ ] 動過規則：`uiaoracle check`、`check-corpus` 都 0 WRONG（Windows 本機；CI 跑不了），`record` 重錄，`docs/verification.md` 與 `驗證.md` 的表更新
+- [ ] 動過規則：`uiaoracle check`、`check-corpus` 都 0 WRONG（Windows 本機；CI 跑不了），`record` 重錄
+- [ ] 動過規則：語料**先比對再重貼**，兩張表都要（順序不能反 —— 先重貼就沒有東西可以比了）：
+  ```bash
+  bash scripts/corpus-fetch.sh && bash scripts/corpus-run.sh <輸出目錄>
+  node scripts/corpus-freeze.mjs <輸出目錄>            # docs/corpus.tsv 的 55 列數字，漂移 exit 1
+  node scripts/docs-corpus.mjs <輸出目錄>              # docs/verification.md、驗證.md 的 33 列，不一致 exit 1
+  ```
+  漂移都看過、確定是這一版該有的之後，兩支各跑一次 `--update` 重貼。
+  ⚠ **CI 跑不了這一段**（要 55 個 clone 跟網路），所以它只能擋在這裡 ——
+  漏跑不會有任何紅燈，只會讓版控裡的數字停在舊的。
+  ⚠ `docs-corpus.mjs` 要 `XAMLA11Y_APPS` 指到作者的三個 App：讀不到那三份報告的時候它**直接丟例外**（不是印漂移），別把堆疊當成判定結果。
 - [ ] 佈景套件升版：重跑 `uiaoracle themes`、`focus-themes`，改 `data/known-controls.json` 的版本與 `THIRD-PARTY-NOTICES.md`
 
 ## 發版步驟
