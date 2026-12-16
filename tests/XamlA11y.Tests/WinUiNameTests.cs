@@ -636,4 +636,64 @@ public class WinUiNameTests
         Assert.Contains(all, x => x.Kind.Slug == "item-type-name");
         Assert.Contains(all, x => x.Kind.Slug == "input-no-name");   // 對照：TextBox 那一筆還在
     }
+
+    /// <summary>
+    /// ⚠⚠ **量過的控制項不准出現在「不認得的控制項」那份清單裡。**
+    ///
+    /// 那份清單的用途是「這幾種我不知道是什麼，請你用 treatAs 告訴我」。而 <c>ctx.Blocked</c>
+    /// 只要收到 control 就會把它加進去 —— 所以一個名稱綁在資料上的 <c>&lt;Button&gt;</c>
+    /// 以前會拿到 <c>"treatAs": { "Button": "Button" }</c> 這種建議。語料上這樣的位置有
+    /// **1351 處**（powertoys 1168、autodarkmode 97、stylophone 63、nugetpe 23），
+    /// 真正該在清單上的訊號被埋掉了。
+    ///
+    /// ⚠ 這一條不是比對某幾個控制項名字，是**把這支規則吐得出來的所有擋住理由跑一遍**，
+    /// 每一種都確認量過的控制項沒進清單 —— 以後新增一條 Blocked 路徑忘了這件事就會紅。
+    /// </summary>
+    [Theory]
+    [InlineData("<Button AutomationProperties.Name=\"{Binding L}\"/>", "Button")]
+    [InlineData("<Button Content=\"{Binding L}\"/>", "Button")]
+    [InlineData("<Button x:Uid=\"B_Save\"/>", "Button")]
+    [InlineData("<TextBox AutomationProperties.LabeledBy=\"{x:Bind T}\"/>", "TextBox")]
+    [InlineData("<ToggleSwitch Header=\"{Binding L}\"/>", "ToggleSwitch")]
+    [InlineData("<ComboBoxItem Content=\"甲\"/>", "ComboBoxItem")]
+    [InlineData("<MenuFlyoutItem Text=\"甲\"/>", "MenuFlyoutItem")]
+    [InlineData("<TreeView/>", "TreeView")]
+    // 第七輪那條：沒有文字、範本也沒寫 x:DataType → 念出來是資料的 ToString()，不是「不認得」
+    [InlineData("<Page.Resources><DataTemplate x:Key=\"T\"><TreeViewItem/></DataTemplate></Page.Resources>", "TreeViewItem")]
+    public void A_measured_control_is_never_listed_as_one_this_tool_does_not_know(string body, string control)
+    {
+        var r = WinUi(body);
+        // 先確認這個案例真的走到擋住那條（不然這條測試會變成「什麼都沒發生也算過」）
+        Assert.Contains(r.Checks, c => c.BlockedReasons.Count > 0);
+        Assert.DoesNotContain(r.UnknownControls, u => u.Element == control);
+    }
+
+    /// <summary>
+    /// 線的另一側：**真的沒量過的控制項還是要上清單**，不然這條修法就變成把整份清單關掉。
+    /// ⚠ 沒有這一條，上面那條用「永遠回空清單」就能通過。
+    /// </summary>
+    [Fact]
+    public void A_control_no_probe_has_measured_is_still_listed()
+    {
+        // ⚠ 這份清單**實際上是 WPF 那一支在餵**：WinUI 的規則只處理表上有的型別，
+        //   認不得的在 WinUI 檔裡連候選都不是（實測 <VendorFancyButton/> 在 WinUI 檔上
+        //   判得出來 0、判不出來 0 —— 什麼都沒發生）。所以這一條用 WPF 檔寫。
+        // ⚠ 名字要「看起來像控制項」才會變成候選（LooksInteractive 吃 Button 結尾）。
+        var u = Assert.Single(Wpf("<VendorFancyButton/>").UnknownControls);
+        Assert.Equal("VendorFancyButton", u.Element);
+    }
+
+    /// <summary>
+    /// ⚠ 「量了而量到的是上不了 UIA 樹」那四種（ComboBoxItem、MenuFlyoutItem、
+    /// ToggleMenuFlyoutItem、TreeView）**也不算不認得** —— 這個工具認得它們，
+    /// 寫了 treatAs 也不會變，它們就是上不了樹。理由句本身留著（那句話是對的）。
+    /// </summary>
+    [Fact]
+    public void A_probed_but_unrealizable_control_is_not_called_unknown()
+    {
+        var r = WinUi("<TreeView/>");
+        Assert.Empty(r.UnknownControls);
+        Assert.Contains(r.Checks.SelectMany(c => c.BlockedReasons.Keys),
+            x => x.Contains("could not get onto the UIA tree", StringComparison.Ordinal));
+    }
 }

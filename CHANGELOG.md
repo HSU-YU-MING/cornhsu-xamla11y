@@ -5,6 +5,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **「不認得的控制項」清單不再塞進這個工具其實認得的控制項。** 以前一個名稱綁在資料上的
+  `<Button>` 會拿到 `"treatAs": { "Button": "Button" }` 這種建議 —— 叫人家把 Button 宣告成
+  Button。原因是 `ctx.Blocked` 的第四個引數就是「列為不認得」，而 WinUI 那支規則 11 個位置
+  裡有 10 個傳了它卻認得那個控制項。語料上這樣的位置有 **1351 處**（powertoys 1168、
+  autodarkmode 97、stylophone 63、nugetpe 23），把真正該看的訊號埋掉了；修完剩 7 處。
+  「量了而量到的是上不了 UIA 樹」的那四種（`ComboBoxItem`、`MenuFlyoutItem`、
+  `ToggleMenuFlyoutItem`、`TreeView`，佔 467 處）也拿掉了 —— 工具認得它們，寫 treatAs
+  也不會變。⚠ **判定一個字都沒改**：60 個專案的退出碼與 finding 數一筆都沒變，只動建議。
+
 ### Added
 - **WinUI 的 `<TreeViewItem>` 沒有文字時，報告會講出它念起來是什麼。** 以前它走「還沒有探針
   量過」那條、整個被擋著。第七輪在真的 WinUI 視窗上量了九支探針，得到兩件它跟其他 Content
