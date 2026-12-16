@@ -17,8 +17,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   report's `exitCode`, names a project present in only one of the two runs, and flags a report whose percentage
   disagrees with its own two parts. `scripts/corpus-run.sh` now clears the previous round's report before each
   project, so one that fails this round disappears instead of looking unchanged.
-  Equal swaps are still invisible (both integers are sums over the gate checks, and a blocked candidate emits no
-  finding) -- catching those needs the per-check numbers and `blockedReasons`, which is not done.
+  **Equal swaps needed a second guard.** Both integers are sums over the gate checks, so one check losing 40 judged
+  candidates while another gains 40 moves neither -- and a blocked candidate emits no finding, so the finding diff sees
+  nothing either. The comparison now also walks every check in every project: `off`, `candidates`, `pass`, `findings`,
+  `suppressed`, `blocked` and `notJudged` one by one, plus `blockedReasons` and `notJudgedReasons` reason by reason
+  (that table is where "what this tool cannot see" lives, and `notJudged` is not in the resolution denominator at all,
+  so nothing else covers it). The per-check resolution is deliberately not compared -- it is derived from those
+  integers, so comparing them covers it. The two verdict lines are printed separately and each says what it covers,
+  because one `no change` line above a screen of counter moves reads as "nothing changed".
   Maintainer tooling only: no rule, report field or exit code changed.
 - **The corpus tables in `docs/verification.md` / `docs/驗證.md` and the project counts in both READMEs were stale.**
   The corpus grew from 49 to 55 public projects, and the fetch started pulling `.axaml`: v2rayN went from 24 XAML files
