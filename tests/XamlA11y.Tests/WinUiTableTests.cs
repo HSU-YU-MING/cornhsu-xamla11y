@@ -54,6 +54,14 @@ public sealed class WinUiTableTests
         probe.StartsWith("P_EmptyName", StringComparison.Ordinal) ||
         probe == "P_SpaceName";
 
+    /// <summary>
+    /// 第四輪：ToolTip 會不會變成名稱。七個探針，答案是**不會，而且連 HelpText 都不會**。
+    /// ⚠ 排除不是「跳過」：這七個由
+    /// <see cref="WinUiNameTests.A_tooltip_never_becomes_the_name"/> 與
+    /// <see cref="A_tooltip_reaches_neither_the_name_nor_the_help_text"/> 管。
+    /// </summary>
+    private static bool IsRoundFour(string probe) => probe.StartsWith("P_Tip", StringComparison.Ordinal);
+
     /// <summary>(x:Name, UIA 的 ControlType, UIA 的 Name)；只要單一控制項那組（P_）。</summary>
     private static List<(string Probe, string Type, string Name)> Measured()
     {
@@ -82,10 +90,11 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(38, measured.Count);                   // 第一、二輪 29 ＋ 第三輪 9
+        Assert.Equal(45, measured.Count);                   // 第一、二輪 29 ＋ 第三輪 9 ＋ 第四輪 7
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
         Assert.Equal(9, measured.Count(m => IsRoundThree(m.Probe)));
+        Assert.Equal(7, measured.Count(m => IsRoundFour(m.Probe)));
         Assert.Equal(7, Absent().Count);
         Assert.Equal(measured.Count, Probes().Count(p => measured.Any(m => m.Probe == p.Key)));
     }
@@ -105,6 +114,7 @@ public sealed class WinUiTableTests
         {
             if (name == "-") continue;                       // 沒有名稱的那幾個由下一條測
             if (IsRoundThree(probe)) continue;               // 見 IsRoundThree 的說明
+            if (IsRoundFour(probe)) continue;                // 見 IsRoundFour 的說明
             var e = probes[probe];
             var control = e.Name.LocalName;
             if (WinUi.SelfNaming.Contains(control)) continue; // ProgressRing 的名字是框架給的，不在 XAML 裡
@@ -139,10 +149,12 @@ public sealed class WinUiTableTests
     public void Nothing_named_in_the_tree_is_nothing_the_table_promises()
     {
         var probes = Probes();
-        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe)).Select(m => m.Probe).ToList();
+        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe)).Select(m => m.Probe).ToList();
         Assert.Equal(6, nameless.Count);   // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox
         // ⚠ 第三輪那三個巢狀的也量到空名稱，但那是「只有一層深」那條事實，不是這一條
         Assert.Equal(3, Measured().Count(m => m.Name == "-" && IsRoundThree(m.Probe)));
+        // ⚠ 第四輪有五個量到空名稱，那是「ToolTip 不會變成名稱」那條事實，不是這一條
+        Assert.Equal(5, Measured().Count(m => m.Name == "-" && IsRoundFour(m.Probe)));
         foreach (var probe in nameless)
         {
             var e = probes[probe];
@@ -334,5 +346,40 @@ public sealed class WinUiTableTests
 
         // ⚠ ComboBoxItem 刻意不在名單裡：它不是「還沒量」，是量過而且量不到（坑 105）
         Assert.DoesNotContain("ComboBoxItem", WinUi.Measured);
+    }
+
+    /// <summary>
+    /// ⚠ **ToolTip 連 HelpText 都進不去，而這一點跟 WPF 不一樣。**
+    ///
+    /// WPF 量到的是「ToolTip 只給 HelpText」，所以那邊至少還有東西進得了 UIA；
+    /// WinUI 這邊七個 ToolTip 探針**一個都沒有** HelpText —— 整棵樹上唯一有 HelpText 的是
+    /// `P_ComboBox`，而它的來源是 `PlaceholderText`。
+    ///
+    /// ⚠ **這同時解釋了第二輪那個例外**：「PlaceholderText 在 TextBox 上算、在 ComboBox 上不算」
+    /// 不是隨機的 —— ComboBox 的那段字確實進了 UIA，只是落在 HelpText 那一格，
+    /// 而 HelpText 不是名稱。
+    ///
+    /// ⚠ 只有非空的 HelpText 才會有列，所以 `help|[count]` 那一列是**必要的**：
+    /// 少了它，「腳本根本沒讀到」跟「真的沒有 HelpText」長得一模一樣（坑 98）。
+    /// </summary>
+    [Fact]
+    public void A_tooltip_reaches_neither_the_name_nor_the_help_text()
+    {
+        var rows = File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
+            .Where(l => l.StartsWith("help|", StringComparison.Ordinal)).ToList();
+        var count = rows.Single(l => l.StartsWith("help|[count]|", StringComparison.Ordinal));
+        Assert.Equal("help|[count]|1 with help text", count);
+
+        var withHelp = rows.Where(l => l != count).Select(l => l.Split('|')[1]).ToList();
+        Assert.Equal(["P_ComboBox"], withHelp);                       // 來源是 PlaceholderText，不是 ToolTip
+        Assert.DoesNotContain(withHelp, p => IsRoundFour(p));         // 七個 ToolTip 探針一個都沒有
+
+        // ⚠ 對照組：一模一樣的圖示按鈕，差別只在有沒有 ToolTip —— 量到的 Name 完全相同
+        var m = Measured().ToDictionary(x => x.Probe, x => x.Name, StringComparer.Ordinal);
+        Assert.Equal("-", m["P_TipIconOnly"]);
+        Assert.Equal("-", m["P_TipNone"]);
+        // 反方向：有內容／有明寫名稱的時候 ToolTip 蓋不掉它們
+        Assert.Equal("按鈕的內容", m["P_TipAndContent"]);
+        Assert.Equal("明寫的名稱", m["P_TipAndName"]);
     }
 }

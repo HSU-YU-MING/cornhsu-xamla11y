@@ -168,6 +168,42 @@
         <ListView x:Name="C_BoundNoToString" Height="70" />
         <ListView x:Name="C_BoundDisplayMember" Height="70" DisplayMemberPath="Label" />
 
+        <!-- ══ 第四輪：ToolTip 會不會變成名稱 ══════════════════════════════
+             為什麼要量：接判定層的時候，powertoys 的 317 筆新 finding 裡有 7 筆的元素
+             帶著 ToolTip。工具目前**不**把它當名稱 —— 那是 WPF 量到的預設
+             （docs/WPF實測.md：「ToolTip 只給 HelpText」），而 UIA 的 Name 與 HelpText
+             本來就是兩格。方向是安全的（把它當名稱才是沒實查的主張），但 WinUI 這邊
+             沒有直接量過，所以這一輪把它釘死。
+             ⚠ 這一輪連 HelpText 一起讀：只看 Name 的話，「ToolTip 什麼都沒做」跟
+             「ToolTip 跑去 HelpText 了」長得一模一樣 —— 又是坑 98 的形狀。 -->
+
+        <!-- 只有圖示的按鈕配 ToolTip：這是真實世界最常見的那一種（powertoys 就是） -->
+        <Button x:Name="P_TipIconOnly" ToolTipService.ToolTip="刪除這一筆">
+            <FontIcon Glyph="&#xE74D;" />
+        </Button>
+        <!-- 什麼內容都沒有，只有 ToolTip -->
+        <Button x:Name="P_TipNoContent" ToolTipService.ToolTip="只有提示文字" />
+        <!-- 有內容又有 ToolTip：誰贏 -->
+        <Button x:Name="P_TipAndContent" Content="按鈕的內容" ToolTipService.ToolTip="提示的內容" />
+        <!-- 明寫的名稱又有 ToolTip：確認 ToolTip 蓋不掉 Name -->
+        <Button x:Name="P_TipAndName" AutomationProperties.Name="明寫的名稱"
+                ToolTipService.ToolTip="提示的內容" Content="按鈕的內容" />
+        <!-- 輸入框沒有 Header、只有 ToolTip（powertoys 的 TextBox 很多是這樣） -->
+        <TextBox x:Name="P_TipTextBox" ToolTipService.ToolTip="輸入框的提示" />
+        <!-- ToolTip 的內容不是字串，是一個元素 -->
+        <Button x:Name="P_TipRich">
+            <FontIcon Glyph="&#xE713;" />
+            <ToolTipService.ToolTip>
+                <ToolTip>
+                    <TextBlock Text="包成元素的提示" />
+                </ToolTip>
+            </ToolTipService.ToolTip>
+        </Button>
+        <!-- 對照組：一模一樣的圖示按鈕，但沒有 ToolTip -->
+        <Button x:Name="P_TipNone">
+            <FontIcon Glyph="&#xE74D;" />
+        </Button>
+
     </StackPanel>
     </ScrollViewer>
 </Window>

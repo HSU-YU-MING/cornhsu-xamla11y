@@ -4,7 +4,8 @@
 # Three row kinds, and the third one exists because a missing row is not a readable answer:
 #   name|<id>|<ControlType>|<Name>        one control, measured on its own
 #   item|<id>[i]|<ControlType>|<Name>     an item inside a container (the container carries the id)
-#   peer|<id>|absent|-                    declared in MainWindow.xaml, NO node in the UIA tree
+#   peer|<id>|absent|-
+#   help|<id>|<HelpText>                  only when it is not empty; see the count row                    declared in MainWindow.xaml, NO node in the UIA tree
 #   peer|[count]|N declared|M absent      so that "found nothing" cannot read as "nothing absent"
 #
 # Keep this file ASCII: Windows PowerShell 5.1 reads BOM-less files as the ANSI code page, so a
@@ -55,6 +56,7 @@ try {
 
     $rows = @()
     $seen = @{}
+    $helpCount = 0
     $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                          [System.Windows.Automation.Condition]::TrueCondition)
     function Row([object]$e) {
@@ -71,6 +73,12 @@ try {
         $seen[$id] = $true
         $r = Row $e
         $rows += "name|$id|$($r[0])|$($r[1])"
+        # WARNING: reading Name alone cannot tell "the tooltip did nothing" apart from
+        # "the tooltip went to HelpText" -- those are different answers with different fixes.
+        # Only non-empty help text gets a row, so the count row below keeps a broken read
+        # from looking exactly like "no tooltips anywhere".
+        $help = $e.Current.HelpText
+        if (-not [string]::IsNullOrEmpty($help)) { $rows += "help|$id|$help"; $helpCount++ }
         if ($id -notlike 'C_*') { continue }
         # WARNING: ListView/GridView virtualize. An item that is not visible is never realized and
         # does not appear in the tree at all, so a MISSING item row means "not realized", never
@@ -109,6 +117,7 @@ try {
     foreach ($id in $absent) { $rows += "peer|$id|absent|-" }
     # The count row keeps "the walk found nothing" from reading as "nothing is absent".
     $rows += "peer|[count]|$($declared.Count) declared|$($absent.Count) absent"
+    $rows += "help|[count]|$helpCount with help text"
 
     # Sort by the id first so a container and its items stay together, then by the whole row.
     $rows = $rows | Sort-Object @{Expression={$_.Split("|")[1] -replace "\[.*",""}}, @{Expression={$_}}
@@ -131,7 +140,7 @@ if ($Update) {
     exit 0
 }
 
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' })
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' })
 # WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
 # from content and not from the author, and it is localized. Frozen here on a zh-TW display
 # language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "

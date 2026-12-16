@@ -23,6 +23,25 @@ This project follows [Semantic Versioning](https://semver.org/).
   XamlFit 同一天改成同一條線、同一個常數值（它那邊 `avalonia` 本來是 exit 0，現在是 3）。
 
 ### Added
+- **量了 WinUI 的 `ToolTip`：它不會變成名稱，而且連 HelpText 都進不去。** 七個探針凍在
+  `prototype/WinUiOracle/facts/winui-names.txt`（含一個拿掉 ToolTip 的對照組，結果一模一樣）。
+  ⚠ **這一點跟 WPF 不一樣** —— WPF 量到「ToolTip 只給 HelpText」，那邊至少還有東西進得了 UIA；
+  WinUI 這邊一個「只有圖示＋ToolTip」的按鈕，**螢幕閱讀器什麼都拿不到**。
+
+  ⚠ 順便解掉第二輪那個例外為什麼會存在：整棵樹上唯一有 HelpText 的是 `P_ComboBox`，
+  來源是 `PlaceholderText` —— 所以「PlaceholderText 在 TextBox 上算、在 ComboBox 上不算」
+  不是隨機的，ComboBox 的那段字確實進了 UIA，只是落在 HelpText 那一格。
+
+  **判定沒改、只改訊息**（跟 XamlFit 坑 187 同一類），所以**語料 55 列一列都沒漂**。
+  訊息現在會講出量到的事實：`<Button> 沒有名稱；它有 ToolTip，而 WinUI 的 ToolTip
+  不會變成名稱，連 HelpText 都不會（量過）`。寫了 ToolTip 的人顯然以為自己已經標上去了。
+
+### Fixed
+- ⚠ **`WinUiNameRule` 的訊息與理由在中文模式下會印英文**（上一版漏的）。那一版新增的七句
+  一句都沒進 `Zh.cs`，所以 `--lang zh-Hant` 原封不動印英文。七句全部補齊，並加了
+  `Every_reason_this_rule_gives_has_a_chinese_translation` 守著。
+
+### Added
 - **WinUI／UWP 的檔現在會被檢查名稱了**（`WinUiNameRule`）。在這之前它們整個不被分析，
   所以「這個 WinUI 按鈕沒有名稱」工具連看都沒看 —— 憲法第 2 條的「工具沒看到」那一邊。
   三輪量測（69 個探針凍在 `prototype/WinUiOracle/facts/winui-names.txt`）把名稱從哪裡來
