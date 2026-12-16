@@ -313,6 +313,9 @@ public static class WinUi
         ["NavigationViewItem"] = "ListItem",
         ["TabViewItem"] = "TabItem",
         ["ListBoxItem"] = "ListItem",
+        // 第六輪量到的（P_TplHostNamed）。ContentControl 不是名稱候選，所以這一條不會進訊息，
+        // 但它是量到的事實，寫在這裡比在測試裡開一個例外好。
+        ["ContentControl"] = "Group",
     };
 
     /// <summary>

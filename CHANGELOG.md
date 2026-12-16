@@ -5,7 +5,31 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`AutomationProperties.AccessibilityView="Raw"` 的元素不再被要求有名稱。** 量到的是這種
+  元素**整個不在 UIA 的 control view 上**（`peer|P_RawButton|absent`，而一模一樣沒設它的
+  `P_NotRaw` 在、名稱是空的）—— 那棵正是螢幕閱讀器走的樹，所以不在樹上的元素沒有名稱可言。
+  這支工具以前完全不認得這個屬性。語料上 powertoys 少一筆假紅燈（`Controls/ContextMenu.xaml`
+  那個被標成 `Raw` 的 `<ListView>`）。
+  ⚠ 這不代表「把可互動的控制項藏起來」沒問題 —— 那是另一條還沒有人寫的規則。
+- **凍結檔多一種 `part|` 列：框架自己在程式碼裡替自己範本的零件命名。**
+  `NavigationViewBackButton` → 「上一步」、`TogglePaneButton` → 「關閉導覽」、
+  TabView 的 `CloseButton` → 「關閉索引標籤」、`AddButton` → 「新增新的索引標籤」。
+  判定層靠它擋住「框架控制項範本裡的零件」。
+
 ### Changed
+- **範本零件的理由從一句錯的話換成四種各自成立的話。** 以前 `ControlTemplate` 裡的元素一律
+  `Blocked`，理由寫「名稱從套用範本的元素來（沒量過）」。第六輪量完發現那句話**四種情形裡錯三種**：
+  裸零件、宿主有名稱的零件、內容是光禿 `<ContentPresenter />` 的零件，三種名稱都是空的；
+  只有內容真的走 `TemplateBinding` 的那一種，名稱才是宿主的內容。現在分成：
+  範本的 `TargetType` 是框架控制項（擋著，它的程式碼在專案外）、內容走 `TemplateBinding`
+  從宿主進來（擋著，宿主那格有沒有東西看不到）、`PART_` 開頭（擋著，跟 WPF 那一支同一句話）、
+  專案自己的程式碼命名（放過），其餘照判。
+  **語料上 30 處一筆都沒有變成 finding** —— 換掉的是理由，不是判定。照舊那句去補救的人
+  會去找「宿主為什麼沒把名稱傳下來」，而正確答案是「它從來不會傳」。
+- **`switch` 的 `default` 分支那句理由補上中文。** 把「每句理由都要有中文」那條測試從手列的
+  清單改成從原始碼抽之後立刻抓到的 —— 跟 0.2.0 那次 `--lang zh-Hant` 印英文是同一種漏，
+  只是躲在另一條路上。
 - **幾乎整個專案都是別的框架時，exit 3 的訊息改成講實際比例，而且門檻從「一個都不是 WPF」
   放寬成「WPF 不到 10%」。** 以前的條件是 `Foreign.Count + ParseErrors.Count == Files` ——
   **全部**都不是 WPF 才擋，差一個檔就不開火。語料裡的 `avalonia` 正好踩在上面：

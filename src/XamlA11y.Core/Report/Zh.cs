@@ -180,6 +180,11 @@ public static partial class Zh
         ["this kind has no plain-text step, so set AutomationProperties.Name"] = "這一種沒有純文字那一步，要明寫 AutomationProperties.Name",
         ["x:Uid brings the name in from a .resw this tool cannot read"] = "x:Uid 從這支讀不到的 .resw 帶名稱進來",
         ["AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet"] = "由 AutomationProperties.LabeledBy 命名，而這支還沒去解析被指元素的字",
+        // ⚠ 這一句是 WinUiNameRule 那個 switch 的 default 分支吐的，**跟下面那句不一樣**。
+        // 第六輪把這份清單改成從原始碼抽，立刻就抓到它一直沒有中文（跟 PR #59 同一種漏）。
+        // 現在每一種 Measured 的型別都有來源，所以還沒有任何東西證明它走得到 —— 走不到也要有翻譯，
+        // 不然哪天走到了就是中文報告印英文。
+        ["a WinUI control this tool has not measured yet"] = "這支還沒量過的 WinUI 控制項",
         ["a WinUI control no oracle probe has measured yet"] = "還沒有探針量過的 WinUI 控制項",
         // ⚠ 跟上面那句**不是同一件事**：上面是「我還沒去量」，這句是「量了，而量到的是量不到」
         ["a WinUI control the oracle probed but could not get onto the UIA tree"] = "探針量過、但元素根本不在 UIA 樹上的 WinUI 控制項",
@@ -189,6 +194,10 @@ public static partial class Zh
         ["a control that was not measured"] = "沒量過的控制項",
         ["a template part that cannot take focus"] = "不能聚焦的範本零件",
         ["a template part that its control names in code"] = "由控制項的程式碼給名稱的範本零件",
+        // 第六輪量到的兩句。⚠ 跟上面那句**不是同一件事**：上面是專案自己的控制項，
+        // 這句是框架的控制項（程式碼在 WinUI 裡，這支永遠看不到）。
+        ["a part of a framework control's own template; that control names its parts in code, outside this project"] = "框架控制項自己範本裡的零件；那支控制項會在程式碼裡替零件命名，而那段程式碼不在這個專案裡（量過）",
+        ["its content comes from the templated parent through a TemplateBinding"] = "它的內容透過 TemplateBinding 從套用範本的元素進來（量過：這樣才拿得到名稱）",
         ["a template part that its control fills in code"] = "由控制項的程式碼填內容的範本零件",
         ["a collapsed item (its header is never shown)"] = "收合的項目（標題不會出現）",
         // 焦點

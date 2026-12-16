@@ -1,11 +1,12 @@
 # WinUI 3 default-AutomationPeer names: start the oracle window, read its UIA tree from a client,
 # print one row per probe, and compare with facts/winui-names.txt. -Update repastes the file.
 #
-# Three row kinds, and the third one exists because a missing row is not a readable answer:
+# Five row kinds, and the last two exist because a missing row is not a readable answer:
 #   name|<id>|<ControlType>|<Name>        one control, measured on its own
 #   item|<id>[i]|<ControlType>|<Name>     an item inside a container (the container carries the id)
-#   peer|<id>|absent|-
-#   help|<id>|<HelpText>                  only when it is not empty; see the count row                    declared in MainWindow.xaml, NO node in the UIA tree
+#   peer|<id>|absent|-                    declared in MainWindow.xaml, NO node in the view
+#   help|<id>|<HelpText>                  only when it is not empty; see the count row
+#   part|<AutomationId>|<Name>            a template part the FRAMEWORK named in its own code
 #   peer|[count]|N declared|M absent      so that "found nothing" cannot read as "nothing absent"
 #
 # Keep this file ASCII: Windows PowerShell 5.1 reads BOM-less files as the ANSI code page, so a
@@ -57,6 +58,12 @@ try {
     $rows = @()
     $seen = @{}
     $helpCount = 0
+    # NOTE -- FindAll walks the CONTROL view, not the raw view (that is what the separate
+    # RawViewWalker is for). So a probe that is "absent" below is absent from the very view a
+    # screen reader walks. Measured with it: AutomationProperties.AccessibilityView="Raw"
+    # makes a probe absent (P_RawButton, P_RawNamed), while the otherwise identical P_NotRaw
+    # is present with an empty name -- Raw really takes the element away, so demanding a
+    # name on a Raw element would be a false alarm.
     $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                          [System.Windows.Automation.Condition]::TrueCondition)
     function Row([object]$e) {
@@ -103,6 +110,30 @@ try {
         }
         if ($i -eq 0) { $rows += "item|$id[none]|-|-" }
     }
+    # WARNING -- this block measures a fact the WinUI name rule leans on: WinUI names the parts
+    # of its OWN control templates, in code, with localized strings (NavigationViewBackButton ->
+    # "Back", TabView's CloseButton -> "Close tab"). A project that restyles a system control
+    # copies those part names, so judging such a part as nameless is a FALSE ALARM.
+    #
+    # Only parts with BOTH an id and a name are listed, and only ones that are not our own
+    # probes. The count row keeps "read nothing" from reading as "the framework names nothing".
+    $partCount = 0
+    $bc = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Button)
+    foreach ($b in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $bc)) {
+        $pid2 = $b.Current.AutomationId
+        $pnm = $b.Current.Name
+        if ($pid2 -like 'P_*' -or $pid2 -like 'C_*') { continue }
+        if ([string]::IsNullOrEmpty($pid2) -or [string]::IsNullOrEmpty($pnm)) { continue }
+        # The pickers' FlyoutButton name trails the header, which differs per probe -- keep the
+        # part name only, so the row does not move when an unrelated probe changes.
+        if ($pid2 -eq 'FlyoutButton') { continue }
+        $key = "part|$pid2|$pnm"
+        if ($rows -notcontains $key) { $rows += $key; $partCount++ }
+    }
+    $rows += "part|[count]|$partCount framework-named"
+
     # Which probes have NO node in the UIA tree at all? That is the WinUI answer to WPF's
     # Wpf.HasPeer table, and it cannot be read from a row that is simply missing: a missing row
     # looks exactly like a probe nobody wrote (pit 98/99). So read the declared probes straight
@@ -142,7 +173,7 @@ if ($Update) {
     exit 0
 }
 
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' })
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' })
 # WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
 # from content and not from the author, and it is localized. Frozen here on a zh-TW display
 # language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "

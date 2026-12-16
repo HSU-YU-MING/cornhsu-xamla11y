@@ -37,6 +37,34 @@ internal static class WinUiNameRule
         || e.Elements().Any(c => c.Name.LocalName == "ToolTipService.ToolTip");
 
     /// <summary>⚠ 這兩句都要在 <c>Zh.Reasons</c> 裡有對應，不然中文模式會印英文。</summary>
+    /// <summary>內容從套用範本的元素流進來：Content 是 TemplateBinding，或內容是帶 TemplateBinding 的 ContentPresenter。
+    /// ⚠ 光禿的 `<ContentPresenter />` **不算** —— 量過了（P_TplPartBarePresenter），名稱一樣是空的。</summary>
+    private static bool FromTemplatedParent(XElement e) =>
+        ((string?)e.Attribute("Content"))?.Contains("TemplateBinding", StringComparison.Ordinal) == true
+        || e.Descendants().Any(d => d.Name.LocalName == "ContentPresenter"
+               && ((string?)d.Attribute("Content"))?.Contains("TemplateBinding", StringComparison.Ordinal) == true);
+
+    /// <summary>這個 TargetType 是不是專案自己定義的型別。前綴要解析成命名空間才算數：
+    /// 沒有前綴 = 預設命名空間 = 框架的；`muxc:` 之類指到 Microsoft.UI.Xaml.* 的也是框架的。</summary>
+    private static bool DefinedByProject(XElement tpl, string? target)
+    {
+        if (target is null) return false;
+        var colon = target.IndexOf(':');
+        if (colon < 0) return false;                       // 沒前綴 = 框架
+        var ns = tpl.GetNamespaceOfPrefix(target[..colon])?.NamespaceName;
+        if (ns is null) return false;                      // 解析不出來就當框架（擋著比較安全）
+        return !ns.StartsWith("using:Microsoft.UI.Xaml", StringComparison.Ordinal)
+            && !ns.StartsWith("using:Windows.UI.Xaml", StringComparison.Ordinal)
+            && !ns.StartsWith("clr-namespace:System.Windows", StringComparison.Ordinal)
+            && !ns.Contains("schemas.microsoft.com", StringComparison.Ordinal);
+    }
+
+    private const string FrameworkPartHint =
+        "a part of a framework control's own template; that control names its parts in code, outside this project";
+
+    private const string BoundPartHint =
+        "its content comes from the templated parent through a TemplateBinding";
+
     private const string TipHint = "it has a ToolTip, which in WinUI becomes neither the name nor the help text";
 
     private const string NoTextHint = "this kind has no plain-text step, so set AutomationProperties.Name";
@@ -73,16 +101,71 @@ internal static class WinUiNameRule
         //   要名稱的是那四組策展過的集合（跟 WPF 那一支同一個範圍），不是「所有沒有文字步驟的」。
         if (check is null) return;
 
-        // ⚠ 範本零件：名稱從套用範本的那個元素流進來（`{TemplateBinding Content}`），
-        //   而**範本零件三輪都沒量過**。powertoys 的 `Styles/TeachingTip.xaml` 實測踩到：
-        //   `<Button x:Name="ActionButton">` 在 ControlTemplate 裡，內容是 TemplateBinding，
-        //   報「沒有名稱」是假紅燈。
+        // ⚠ AccessibilityView="Raw"：量到的是**元素整個不在那棵樹上**
+        //   （peer|P_RawButton|absent、peer|P_RawNamed|absent，而一模一樣只是沒設這個屬性的
+        //   P_NotRaw 在、名稱是空的）。read-names.ps1 的 FindAll 走的就是螢幕閱讀器走的
+        //   control view，所以這不是「讀不到」而是「它不在」—— 不在那棵樹上的元素沒有
+        //   名稱可言，要它有名稱就是假紅燈。語料上三筆候選都帶這個屬性。
+        //   ⚠ 只管這個元素自己：設在容器上會不會connect帶走子元素，沒量過，不要推論。
+        if ((string?)e.Attribute("AutomationProperties.AccessibilityView") == "Raw")
+        {
+            ctx.Pass(check, e);
+            return;
+        }
+
+        // ⚠⚠ 範本零件：第六輪量過了，而量到的結果**把上一版那句話推翻**。
+        //   上一版寫「名稱從套用範本的那個元素流進來」，一律 Blocked。量到的是（facts/winui-names.txt）：
+        //     name|P_TplPartBare|Button|-                 裸零件在 UIA 樹上，名稱是空的
+        //     name|P_TplPartUnderNamedHost|Button|-        **宿主明寫名稱也不會流進零件**
+        //     name|P_TplPartBarePresenter|Button|-         光禿的 ContentPresenter 也不會
+        //     name|P_TplPartBound|Button|宿主的內容          內容走 TemplateBinding 才拿得到
+        //   所以「名稱從宿主流進來」只有最後那一種成立，其餘三種零件是真的沒有名稱。
+        //   一律 Blocked 等於把真問題跟拿不到混在一起 —— 憲法第 2 條。
         //   ⚠ DataTemplate 不走這一條：那裡面是真的元素，名稱來自執行期的資料，
         //   下面那幾支會回「the name comes from data at run time」，語意不一樣。
-        if (Context.ControlTemplateOf(e) is not null)
+        if (Context.ControlTemplateOf(e) is { } tpl)
         {
-            ctx.Blocked(check, e, "a template part: its name comes from the templated parent (not measured)", control);
-            return;
+            // (1) 這個範本是在重做「框架自己的控制項」—— 那支控制項的程式碼會替零件命名，
+            //     而那段程式碼不在這個專案裡，這支看不到。量到的（part| 那四列）：
+            //       NavigationViewBackButton → 上一步、TogglePaneButton → 關閉導覽、
+            //       TabView 的 CloseButton → 關閉索引標籤、AddButton → 新增新的索引標籤
+            //     powertoys 的 CustomNavigationViewStyle.xaml 就是抄系統範本再改，
+            //     報它的 NavigationViewBackButton 沒有名稱就是假紅燈。
+            //     ⚠⚠ 這道門的判斷方式錯過兩次，兩次都是在語料上被抓到的：
+            //     一、問「這個型別我認得嗎」—— TeachingTip 與 ScrollBar 都是框架的控制項、
+            //        都不在 KnownControls 裡，門就開著放過去，powertoys 的 AlternateCloseButton
+            //        與 ScrollBar 的 HorizontalLargeDecrease 被報成沒有名稱。
+            //     二、問「TargetType 有沒有前綴」—— 以為專案自己的型別才需要前綴。
+            //        但 `muxc:` 指的是 using:Microsoft.UI.Xaml.Controls，一樣是框架的，
+            //        於是 nugetpe 的 muxc:TabViewItem、muxc:TreeViewItem 又漏出去。
+            //     要問的是「這個前綴指到哪個命名空間」：指到專案自己的才算專案的。
+            var target = (string?)tpl.Attribute("TargetType");
+            if (!DefinedByProject(tpl, target))
+            {
+                ctx.Blocked(check, e, FrameworkPartHint, control);
+                return;
+            }
+
+            // (2) 內容從宿主透過 TemplateBinding 進來（量到：P_TplPartBound）。
+            //     宿主那一格到底有沒有東西，這支看不到，所以是擋著而不是放過。
+            if (FromTemplatedParent(e))
+            {
+                ctx.Blocked(check, e, BoundPartHint, control);
+                return;
+            }
+
+            // (3) PART_ ：控制項會拿這個名字去 GetTemplateChild，也可能在那裡替它命名。
+            //     跟 WPF 那一支（NameRules.cs）同一條判斷、同一句話，兩邊不要分家。
+            if (Markup.NameOf(e) is { } part && part.StartsWith("PART_", StringComparison.Ordinal))
+            {
+                ctx.Blocked(check, e, "a template part that its control names in code", control);
+                return;
+            }
+
+            // (4) 專案自己的程式碼替它命名（既有的機制，WPF 那邊也在用）。
+            if (ctx.Project.CodeNames(e)) { ctx.Pass(check, e); return; }
+
+            // 其餘的照判下去：量到裸零件就是沒有名稱，而且宿主的名稱不會流進來。
         }
 
         // ⚠ 第二道：**這個型別真的有探針量過嗎。** 上面那幾組集合比量到的多

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using XamlA11y.Core.Analysis;
 using Xunit;
 
@@ -12,8 +13,8 @@ public class WinUiNameTests
     private const string Ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
                               "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:l=\"using:A\"";
 
-    private static AuditResult WinUi(string body) =>
-        new Folder().Add("U/Page.xaml", $"<Page {Ns}>{body}</Page>").Audit();
+    private static AuditResult WinUi(string body, string extraNs = "") =>
+        new Folder().Add("U/Page.xaml", $"<Page {Ns} {extraNs}>{body}</Page>").Audit();
 
     private static AuditResult Wpf(string body) =>
         new Folder().Add("W/Page.xaml", "<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
@@ -227,16 +228,19 @@ public class WinUiNameTests
     [Fact]
     public void Every_reason_this_rule_gives_has_a_chinese_translation()
     {
-        string[] reasons =
-        [
-            "x:Uid brings the name in from a .resw this tool cannot read",
-            "AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet",
-            "a WinUI control no oracle probe has measured yet",
-            "a template part: its name comes from the templated parent (not measured)",
-            "the name comes from data at run time",
-            "it has a ToolTip, which in WinUI becomes neither the name nor the help text",
-            "this kind has no plain-text step, so set AutomationProperties.Name",
-        ];
+        // ⚠ 這份清單以前是手列的，而變異測試證明手列的沒有用：第六輪新加的兩句理由
+        //   一句都沒被抓到，清單裡還留著一句規則早就不再吐的話。改成直接從原始碼抽 ——
+        //   加了新理由卻忘了翻譯，這條會自己紅。
+        var src = File.ReadAllText(Path.Combine(ActionContractTests.RepoRoot(),
+            "src", "XamlA11y.Core", "Rules", "WinUiNameRule.cs"));
+        var reasons = Regex.Matches(src, @"ctx\.Blocked\([^;]*?""(?<r>[a-z][^""]{20,})""")
+            .Select(m => m.Groups["r"].Value)
+            .Concat(Regex.Matches(src, @"private const string \w*Hint\s*=\s*""(?<r>[^""]{20,})""")
+                .Select(m => m.Groups["r"].Value))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        // 抽不到就是正規表示式壞了，不是「這支沒有理由」—— 空的結果長得跟乾淨的結果一樣。
+        Assert.True(reasons.Count >= 7, $"只從原始碼抽到 {reasons.Count} 句理由，抽取式壞了");
         foreach (var r in reasons)
             Assert.True(XamlA11y.Core.Report.Zh.TryReason(r, out _), $"「{r}」沒有中文對應");
     }
@@ -329,5 +333,169 @@ public class WinUiNameTests
         foreach (var r in new[] { "a WinUI control the oracle probed but could not get onto the UIA tree",
                                   "a WinUI control no oracle probe has measured yet" })
             Assert.True(XamlA11y.Core.Report.Zh.TryReason(r, out _), $"「{r}」沒有中文對應");
+    }
+
+    /// <summary>
+    /// ⚠⚠ 這一輪推翻的那句話。第五輪以前，ControlTemplate 裡的元素一律 Blocked，理由寫
+    /// 「名稱從套用範本的元素來」。第六輪量到的是：**裸零件在那棵樹上，名稱是空的**
+    /// （<c>name|P_TplPartBare|Button|-</c>）。所以那句話對裸零件是錯的，它是真的沒有名稱。
+    /// </summary>
+    [Fact]
+    public void A_bare_part_of_a_projects_own_control_really_has_no_name()
+    {
+        var r = WinUi("""
+            <Style TargetType="l:MyCard">
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="l:MyCard">
+                    <Button x:Name="DeleteButton" Width="30" Height="30" />
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            """);
+        Assert.Equal(["missing-name"], r.Findings.Select(f => f.Kind.Slug));
+    }
+
+    /// <summary>
+    /// 量到的第二件事：<c>name|P_TplPartUnderNamedHost|Button|-</c> —— **宿主明寫了名稱，
+    /// 零件拿到的還是空的**。所以「名稱從套用範本的元素流進來」連宿主有名稱時都不成立。
+    /// </summary>
+    [Fact]
+    public void The_templated_parents_own_name_does_not_reach_the_part()
+    {
+        var r = WinUi("""
+            <Style TargetType="l:MyCard">
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="l:MyCard">
+                    <Button x:Name="DeleteButton" AutomationProperties.Name="" Width="30" Height="30" />
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            """);
+        Assert.Single(r.Findings);
+    }
+
+    /// <summary>
+    /// 量到的第三件事：<c>name|P_TplPartBound|Button|宿主的內容</c> —— 內容走 TemplateBinding
+    /// 才拿得到名稱。宿主那一格到底有沒有東西這支看不到，所以是擋著、不是放過。
+    /// powertoys 的 <c>Styles/TeachingTip.xaml</c> 是把 TemplateBinding 寫在
+    /// <c>&lt;ContentPresenter&gt;</c> 子元素上，兩種寫法都要認得。
+    /// </summary>
+    [Theory]
+    [InlineData("<Button x:Name=\"Go\" Content=\"{TemplateBinding Content}\" />")]
+    [InlineData("<Button x:Name=\"Go\"><ContentPresenter Content=\"{TemplateBinding Content}\" /></Button>")]
+    public void A_part_fed_by_a_template_binding_is_blocked_not_reported(string part)
+    {
+        var r = WinUi($"""
+            <Style TargetType="l:MyCard">
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="l:MyCard">{part}</ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            """);
+        Assert.Empty(r.Findings);
+        Assert.Contains("its content comes from the templated parent through a TemplateBinding",
+            r.Checks.SelectMany(c => c.BlockedReasons.Keys));
+    }
+
+    /// <summary>
+    /// ⚠ 光禿的 <c>&lt;ContentPresenter /&gt;</c>（沒有 TemplateBinding）**不算**內容從宿主來：
+    /// 量過了，<c>name|P_TplPartBarePresenter|Button|-</c>，名稱一樣是空的。
+    /// 第一版把「有 ContentPresenter 子元素」就當成擋得有理由，那會把一個真問題擋掉。
+    /// </summary>
+    [Fact]
+    public void A_bare_content_presenter_does_not_bring_the_parents_content_in()
+    {
+        var r = WinUi("""
+            <Style TargetType="l:MyCard">
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="l:MyCard">
+                    <Button x:Name="Go"><ContentPresenter /></Button>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            """);
+        Assert.Single(r.Findings);
+    }
+
+    /// <summary>
+    /// ⚠⚠ 這道門的判斷方式錯過兩次，兩次都在語料上被抓到，所以兩種寫法都留一條測試：
+    /// 一、<c>TargetType="TeachingTip"</c>／<c>"ScrollBar"</c> —— 框架的控制項，但不在
+    ///    KnownControls 裡，第一版問「這個型別我認得嗎」就把它們放出去了。
+    /// 二、<c>TargetType="muxc:TabViewItem"</c> —— 有前綴，但 <c>muxc</c> 指的是
+    ///    <c>using:Microsoft.UI.Xaml.Controls</c>，一樣是框架的；第二版問「有沒有前綴」又漏了。
+    /// 量到框架真的會在程式碼裡替自己的零件命名（<c>part|NavigationViewBackButton|上一步</c>），
+    /// 所以這些零件要擋著，報出來就是假紅燈。
+    /// </summary>
+    [Theory]
+    [InlineData("TeachingTip")]
+    [InlineData("ScrollBar")]
+    [InlineData("muxc:TabViewItem")]
+    [InlineData("Button")]
+    public void A_part_of_a_framework_controls_template_is_blocked(string target)
+    {
+        var r = WinUi($"""
+            <Style TargetType="{target}">
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{target}">
+                    <Button x:Name="AlternateCloseButton" Width="30" Height="30" />
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            """, extraNs: "xmlns:muxc=\"using:Microsoft.UI.Xaml.Controls\"");
+        Assert.Empty(r.Findings);
+        Assert.Contains("a part of a framework control's own template; that control names its parts in code, outside this project",
+            r.Checks.SelectMany(c => c.BlockedReasons.Keys));
+    }
+
+    /// <summary>
+    /// <c>PART_</c> 開頭的零件：控制項會拿這個名字去 <c>GetTemplateChild</c>，也可能在那裡
+    /// 替它命名。跟 WPF 那一支（<c>NameRules.cs</c>）同一條判斷、同一句話。
+    /// ⚠ 這條是變異測試補上的 —— 把這道門拿掉，原本一條測試都不會紅。
+    /// 語料上 powertoys 的 <c>TitleBar.xaml</c> 有 <c>PART_BackButton</c>、<c>PART_PaneButton</c>。
+    /// </summary>
+    [Fact]
+    public void A_part_named_PART_is_left_to_the_controls_own_code()
+    {
+        const string tpl = """
+            <Style TargetType="l:MyCard">
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="l:MyCard">
+                    <Button x:Name="{0}" Width="30" Height="30" />
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            """;
+        var part = WinUi(tpl.Replace("{0}", "PART_BackButton"));
+        Assert.Empty(part.Findings);
+        Assert.Contains("a template part that its control names in code",
+            part.Checks.SelectMany(c => c.BlockedReasons.Keys));
+        // 對照組：同一個範本、名字不以 PART_ 開頭，就該報出來
+        Assert.Single(WinUi(tpl.Replace("{0}", "BackButton")).Findings);
+    }
+
+    /// <summary>
+    /// <c>AutomationProperties.AccessibilityView="Raw"</c> 把元素整個拿出那棵樹
+    /// （量到的：<c>peer|P_RawButton|absent</c>，而一模一樣沒設它的 <c>P_NotRaw</c> 在）。
+    /// 不在樹上的元素沒有名稱可言，要它有名稱就是假紅燈 —— powertoys 的
+    /// <c>Controls/ContextMenu.xaml</c> 那個 <c>&lt;ListView&gt;</c> 就是這樣被誤報的。
+    /// ⚠ 這不代表「把可互動的控制項藏起來」沒問題，那是另一條還沒有人寫的規則。
+    /// </summary>
+    [Fact]
+    public void A_raw_element_is_not_asked_for_a_name()
+    {
+        Assert.Empty(WinUi("<Button AutomationProperties.AccessibilityView=\"Raw\" />").Findings);
+        Assert.Single(WinUi("<Button />").Findings);
     }
 }
