@@ -175,6 +175,13 @@ public static partial class Zh
         ["its Command is a resource this tool cannot read, which may be a RoutedUICommand"] = "Command 是這支讀不懂的資源，可能是 RoutedUICommand",
         ["its Command may be a RoutedUICommand, whose text would be the name"] = "Command 可能是 RoutedUICommand，它的文字會是名稱",
         ["the name comes from data at run time"] = "名稱來自執行時的資料",
+        // WinUI 的名稱規則（WinUiNameRule）
+        ["it has a ToolTip, which in WinUI becomes neither the name nor the help text"] = "它有 ToolTip，而 WinUI 的 ToolTip 不會變成名稱，連 HelpText 都不會（量過）",
+        ["this kind has no plain-text step, so set AutomationProperties.Name"] = "這一種沒有純文字那一步，要明寫 AutomationProperties.Name",
+        ["x:Uid brings the name in from a .resw this tool cannot read"] = "x:Uid 從這支讀不到的 .resw 帶名稱進來",
+        ["AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet"] = "由 AutomationProperties.LabeledBy 命名，而這支還沒去解析被指元素的字",
+        ["a WinUI control no oracle probe has measured yet"] = "還沒有探針量過的 WinUI 控制項",
+        ["a template part: its name comes from the templated parent (not measured)"] = "範本零件：名稱從套用範本的元素來（沒量過）",
         ["a class that sets its own accessible name in code"] = "類別在程式碼裡設自己的名稱",
         ["a control this tool does not know (declare it in treatAs)"] = "這支不認得的控制項（用 treatAs 宣告）",
         ["a control that was not measured"] = "沒量過的控制項",

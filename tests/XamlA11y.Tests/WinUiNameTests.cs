@@ -168,4 +168,76 @@ public class WinUiNameTests
         Assert.Empty(WinUi(body).Findings);
         Assert.NotEmpty(Wpf(body).Findings);
     }
+
+    /// <summary>
+    /// ⚠ **量過了：WinUI 的 ToolTip 不會變成名稱，而且連 HelpText 都進不去。**
+    ///
+    /// 七個探針凍在 `facts/winui-names.txt`（`P_TipIconOnly`、`P_TipNoContent`、`P_TipAndContent`、
+    /// `P_TipAndName`、`P_TipTextBox`、`P_TipRich`，加上拿掉 ToolTip 的對照組 `P_TipNone`）：
+    /// 帶提示的那幾個 Name 全是空的，而 `help|[count]|1 with help text` 說整棵樹上只有一個元素
+    /// 有 HelpText —— **而且不是它們任何一個**。
+    ///
+    /// ⚠ **這一條跟 WPF 不一樣。** WPF 量到「ToolTip 只給 HelpText」，所以那邊至少還有東西；
+    /// WinUI 這邊一個只有圖示配 ToolTip 的按鈕，螢幕閱讀器什麼都拿不到。
+    ///
+    /// ⚠ 這幾條的用途是**擋住一個看起來很合理的改動**：哪天有人想「它有 ToolTip，就當它有名稱吧」，
+    /// 這裡會紅。
+    /// </summary>
+    [Fact]
+    public void A_tooltip_never_becomes_the_name()
+    {
+        string[] missing = ["missing-name"];
+        // 只有圖示配 ToolTip —— 真實世界最常見的那一種（powertoys 上 6 筆）
+        Assert.Equal(missing, WinUi("<Button ToolTipService.ToolTip=\"刪除這一筆\"><FontIcon Glyph=\"&#xE74D;\"/></Button>")
+            .Findings.Select(f => f.Kind.Slug));
+        // 什麼內容都沒有，只有 ToolTip
+        Assert.Equal(missing, WinUi("<Button ToolTipService.ToolTip=\"只有提示文字\"/>").Findings.Select(f => f.Kind.Slug));
+        // 輸入框沒有 Header、只有 ToolTip
+        Assert.Equal(["input-no-name"], WinUi("<TextBox ToolTipService.ToolTip=\"輸入框的提示\"/>").Findings.Select(f => f.Kind.Slug));
+        // ToolTip 包成元素寫（P_TipRich 量的就是這種）
+        Assert.Equal(missing, WinUi("<Button><FontIcon Glyph=\"&#xE713;\"/><ToolTipService.ToolTip><ToolTip><TextBlock Text=\"包成元素的提示\"/></ToolTip></ToolTipService.ToolTip></Button>")
+            .Findings.Select(f => f.Kind.Slug));
+
+        // ⚠ 反方向也要釘：有內容／有明寫名稱的時候，ToolTip 不會把它們蓋掉
+        Assert.Empty(WinUi("<Button Content=\"按鈕的內容\" ToolTipService.ToolTip=\"提示的內容\"/>").Findings);
+        Assert.Empty(WinUi("<Button AutomationProperties.Name=\"明寫的名稱\" ToolTipService.ToolTip=\"提示\" Content=\"內容\"/>").Findings);
+    }
+
+    /// <summary>
+    /// ⚠ 判定沒改、只改訊息：寫了 ToolTip 的人顯然以為自己已經標上去了，所以那句
+    /// 「沒有名稱」後面要把量到的事實講出來，不然看起來像工具沒看到那個 ToolTip。
+    /// ⚠ 那句提示必須在 <c>Zh.Reasons</c> 裡有對應 —— 不然中文模式會印英文
+    /// （PR #59 的那幾句就是這樣漏掉的，這一版一起補了）。
+    /// </summary>
+    [Fact]
+    public void The_message_says_the_tooltip_does_not_count()
+    {
+        var withTip = Assert.Single(WinUi("<Button ToolTipService.ToolTip=\"刪除\"><FontIcon Glyph=\"&#xE74D;\"/></Button>").Findings);
+        Assert.Equal("<Button> has no accessible name; it has a ToolTip, which in WinUI becomes neither the name nor the help text", withTip.Message);
+        Assert.True(XamlA11y.Core.Report.Zh.TryMessage(withTip.Message, out var zh), "這句沒進 Zh.Reasons，中文模式會印英文");
+        Assert.Contains("ToolTip", zh);
+        Assert.Contains("HelpText", zh);
+
+        // 沒有 ToolTip 的就不要多嘴
+        var plain = Assert.Single(WinUi("<Button><FontIcon Glyph=\"&#xE74D;\"/></Button>").Findings);
+        Assert.Equal("<Button> has no accessible name", plain.Message);
+    }
+
+    /// <summary>⚠ PR #59 的那幾句 Blocked 理由當時沒進 Zh，中文模式會印英文。這條守住它們。</summary>
+    [Fact]
+    public void Every_reason_this_rule_gives_has_a_chinese_translation()
+    {
+        string[] reasons =
+        [
+            "x:Uid brings the name in from a .resw this tool cannot read",
+            "AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet",
+            "a WinUI control no oracle probe has measured yet",
+            "a template part: its name comes from the templated parent (not measured)",
+            "the name comes from data at run time",
+            "it has a ToolTip, which in WinUI becomes neither the name nor the help text",
+            "this kind has no plain-text step, so set AutomationProperties.Name",
+        ];
+        foreach (var r in reasons)
+            Assert.True(XamlA11y.Core.Report.Zh.TryReason(r, out _), $"「{r}」沒有中文對應");
+    }
 }

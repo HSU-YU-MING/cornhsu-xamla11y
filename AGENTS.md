@@ -293,14 +293,63 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
   「45 筆 fail」與「結果不可信」。**訊息已經改成不說假話**（會補一句「其中 19 個只查了名稱」，
   判定沒改、只改訊息，跟 XamlFit 坑 187 同一類），但**要不要讓「只查了名稱」算進分母是另一個決定** ——
   它會動到退出碼，也會讓四支的訊息分家，要另外量。
-- **`ToolTip` 對 WinUI 名稱的影響沒有直接量過。** 現在的作法是不把它當名稱 ——
-  那是 WPF 量到的預設（`ToolTip 只給 HelpText`），而且 UIA 的 Name／HelpText 本來就是兩格。
-  **把它當名稱才是沒實查的主張**，所以方向是安全的；powertoys 的 317 筆新 finding 裡有 7 筆的
-  元素帶 `ToolTip`，下一輪 oracle 值得補一個探針把它釘死。
+- ~~`ToolTip` 對 WinUI 名稱的影響沒有直接量過~~ —— **2026-12-17 第四輪量過了，見下一節。**
 - 還沒量的型別：範本零件（`PART_`）、`GridView`、`TreeView`／`TreeViewItem`、
   `NavigationViewItem`、`TabViewItem`、`MenuFlyoutItem`（它還放錯組）、`DatePicker`／`TimePicker`、
   `SplitButton` 那一家、`ListBox`。這 17 種現在走 `Blocked`，所以不會誤報，只會讓可解析率難看 ——
   **而那個難看是誠實的**。
+
+## ToolTip：WinUI 這邊**連 HelpText 都進不去**（2026-12-17 第四輪量過）
+
+接判定層的時候留了一個洞：工具不把 `ToolTip` 當名稱，而那是照 **WPF** 量到的預設
+（`docs/WPF實測.md`：「ToolTip 只給 HelpText」）推的，WinUI 這邊沒有直接量。方向本來就安全
+（把它當名稱才是沒實查的主張），但 powertoys 上有 6 筆 finding 的元素帶著 `ToolTip`，值得釘死。
+
+七個探針凍在 `facts/winui-names.txt`：
+
+```
+name|P_TipIconOnly|Button|-          圖示配提示（真實世界最常見的那一種）
+name|P_TipNoContent|Button|-         什麼內容都沒有，只有提示
+name|P_TipTextBox|Edit|-             輸入框沒有 Header、只有提示
+name|P_TipRich|Button|-              提示包成元素寫
+name|P_TipNone|Button|-              ⚠ 對照組：拿掉提示，結果一模一樣
+name|P_TipAndContent|Button|按鈕的內容    有內容的時候以內容為準
+name|P_TipAndName|Button|明寫的名稱       有明寫名稱的時候以名稱為準
+help|[count]|1 with help text
+help|P_ComboBox|下拉的預留文字
+```
+
+**答案：ToolTip 不會變成名稱。** 而且 ——
+
+### ⚠ 它連 HelpText 都進不去，**這一點跟 WPF 不一樣**
+
+WPF 量到的是「ToolTip 只給 HelpText」，所以那邊至少還有東西進得了 UIA。WinUI 這邊七個
+ToolTip 探針**一個都沒有** HelpText —— 整棵樹上唯一有 HelpText 的是 `P_ComboBox`。
+所以一個「只有圖示＋ToolTip」的 WinUI 按鈕，**螢幕閱讀器什麼都拿不到**。
+那 6 筆 finding 因此比原本以為的更站得住腳，不是更站不住。
+
+### ⚠ 順便解掉第二輪那個例外為什麼會存在
+
+`help|P_ComboBox|下拉的預留文字` —— 第二輪量到「`PlaceholderText` 在 TextBox 上算、
+在 ComboBox 上不算」，當時只知道結果、不知道為什麼。現在知道了：**ComboBox 的那段字確實進了
+UIA，只是落在 HelpText 那一格**，而 HelpText 不是名稱。那個例外不是隨機的。
+
+### 判定沒改、只改訊息（跟 XamlFit 坑 187 同一類）
+
+判定本來就不把 ToolTip 當名稱，所以**語料 55 列一列都沒漂**。改的是訊息：寫了 ToolTip 的人
+顯然以為自己已經標上去了，所以那句「沒有名稱」後面要把量到的事實講出來 ——
+`<Button> 沒有名稱；它有 ToolTip，而 WinUI 的 ToolTip 不會變成名稱，連 HelpText 都不會（量過）`。
+
+⚠ **順手補了一個 PR #59 漏掉的洞**：那一版 `WinUiNameRule` 的訊息與 Blocked 理由
+**一句都沒進 `Zh.cs`**，所以 `--lang zh-Hant` 會印英文。七句全部補齊，並加了
+`Every_reason_this_rule_gives_has_a_chinese_translation` 守著 —— 拿掉任何一句的中文對應會紅。
+
+### 腳本這一輪多讀了 HelpText
+
+`read-names.ps1` 新增 `help|<id>|<HelpText>` 列，**只有非空的才有列**，所以一定要配
+`help|[count]` 那一列 —— 少了它，「腳本根本沒讀到」跟「真的沒有 HelpText」長得一模一樣（坑 98）。
+⚠ 只讀 Name 的話，「ToolTip 什麼都沒做」跟「ToolTip 跑去 HelpText 了」也長得一樣，
+而那是兩個不同的答案、修法也不同。
 
 ## `x:Uid`：WPF 這邊**不要**不判（2026-12-16 量過）
 

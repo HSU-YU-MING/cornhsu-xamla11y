@@ -54,7 +54,8 @@
 #   GridView（跟 ListView 應該同形狀，但沒驗過）、
 #   x:Uid 來的在地化名稱、AutomationProperties.Name 空字串 vs 沒寫的差別、
 #   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
-peer|[count]|53 declared|7 absent
+help|[count]|1 with help text
+peer|[count]|60 declared|7 absent
 item|C_BoundDisplayMember[0]|ListItem|顯示成員一
 item|C_BoundDisplayMember[1]|ListItem|顯示成員二
 name|C_BoundDisplayMember|List|-
@@ -83,6 +84,7 @@ name|P_AutoSuggestBox|Group|建議框的標頭
 name|P_Button|Button|按鈕的字
 name|P_CalendarDatePicker|Button|日期選擇的標頭
 name|P_CheckBox|CheckBox|核取方塊的字
+help|P_ComboBox|下拉的預留文字
 name|P_ComboBox|ComboBox|-
 name|P_ComboBoxWithHeader|ComboBox|下拉的標頭
 name|P_EmptyName|Button|空字串旁的內容
@@ -121,5 +123,12 @@ name|P_TemplateWithoutPresenter|Button|沒有呈現器的字
 name|P_TextBlock|Text|文字區塊的字
 name|P_TextBox|Edit|預留文字
 name|P_TextBoxWithHeader|Edit|標頭的字
+name|P_TipAndContent|Button|按鈕的內容
+name|P_TipAndName|Button|明寫的名稱
+name|P_TipIconOnly|Button|-
+name|P_TipNoContent|Button|-
+name|P_TipNone|Button|-
+name|P_TipRich|Button|-
+name|P_TipTextBox|Edit|-
 name|P_ToggleButton|Button|切換鈕的字
 name|P_ToggleSwitch|Button|切換開關的標頭

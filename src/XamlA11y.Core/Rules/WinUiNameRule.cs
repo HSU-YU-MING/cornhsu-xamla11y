@@ -18,6 +18,43 @@ internal static class WinUiNameRule
 {
     private static readonly XName Uid = XName.Get("Uid", Markup.XamlNamespace);
 
+    /// <summary>
+    /// ⚠ **量過了：WinUI 的 ToolTip 不會變成名稱，而且連 HelpText 都進不去。**
+    ///
+    /// 七個探針（圖示配提示、只有提示、有內容又有提示、明寫名稱又有提示、輸入框只有提示、
+    /// 提示包成元素、以及拿掉提示的對照組）凍在 `facts/winui-names.txt`：
+    /// 帶提示的那幾個 Name 全是空的，而 `help|[count]|1 with help text` 那一列說整棵樹上
+    /// 只有一個元素有 HelpText —— **而且不是它們任何一個**（是 `P_ComboBox` 的 PlaceholderText）。
+    ///
+    /// ⚠ **這一條跟 WPF 不一樣。** WPF 量到的是「ToolTip 只給 HelpText」，所以那邊至少還有東西；
+    /// WinUI 這邊一個只有圖示配 ToolTip 的按鈕，螢幕閱讀器**什麼都拿不到**。
+    ///
+    /// 判定因此沒有改（本來就不把它當名稱）。改的是**訊息**：寫了 ToolTip 的人顯然以為自己
+    /// 已經標上去了，所以要把這件事講出來，不然那句「沒有無障礙名稱」看起來像工具沒看到它。
+    /// </summary>
+    private static bool HasToolTip(XElement e) =>
+        e.Attribute("ToolTipService.ToolTip") is not null
+        || e.Elements().Any(c => c.Name.LocalName == "ToolTipService.ToolTip");
+
+    /// <summary>⚠ 這兩句都要在 <c>Zh.Reasons</c> 裡有對應，不然中文模式會印英文。</summary>
+    private const string TipHint = "it has a ToolTip, which in WinUI becomes neither the name nor the help text";
+
+    private const string NoTextHint = "this kind has no plain-text step, so set AutomationProperties.Name";
+
+    /// <summary>
+    /// 「沒有名稱」統一從這裡報，而且**最多接一句提示** —— 照這個 repo 既有的
+    /// `{E} has no accessible name; {hint}` 形狀寫，那個 hint 會自動走 <c>Zh.Reasons</c> 翻譯。
+    ///
+    /// ⚠ 有 ToolTip 的時候優先講 ToolTip 那一句：寫了 ToolTip 的人顯然以為自己已經標上去了，
+    /// 那是他最需要聽到的一句（而且 WinUI 這邊連 HelpText 都沒有，比 WPF 更嚴重）。
+    /// </summary>
+    private static void Missing(Context ctx, XElement e, string control, string check, string? hint = null)
+    {
+        var why = HasToolTip(e) ? TipHint : hint;
+        var msg = why is null ? $"<{control}> has no accessible name" : $"<{control}> has no accessible name; {why}";
+        ctx.Report(KindOf(check), e, msg, check: check, control: control);
+    }
+
     public static void Check(Context ctx, XElement e)
     {
         var control = e.Name.LocalName;
@@ -104,7 +141,7 @@ internal static class WinUiNameRule
             case NameSource.NoText:
                 // 量到這一組沒有「純文字」那一步：要嘛明寫名稱、要嘛就是沒有名稱
                 if (WinUi.SelfNaming.Contains(control)) { ctx.Pass(check, e); return; }
-                ctx.Report(KindOf(check), e, $"<{control}> has no accessible name (this kind has no plain-text step: set AutomationProperties.Name)", check: check, control: control);
+                Missing(ctx, e, control, check, NoTextHint);
                 return;
 
             default:
@@ -156,7 +193,7 @@ internal static class WinUiNameRule
 
     private static void Judge(Context ctx, XElement e, string control, string check, string? text)
     {
-        if (text is null) { ctx.Report(KindOf(check), e, $"<{control}> has no accessible name", check: check, control: control); return; }
+        if (text is null) { Missing(ctx, e, control, check); return; }
         if (Markup.IsMarkup(text)) { ctx.Blocked(check, e, "the name comes from data at run time", control); return; }
         Say(ctx, e, control, check, text);
     }
@@ -172,7 +209,7 @@ internal static class WinUiNameRule
         {
             case NameKind.Named: ctx.Pass(check, e); return;
             case NameKind.DataBound: ctx.Blocked(check, e, "the name comes from data at run time", control); return;
-            case NameKind.Missing: ctx.Report(KindOf(check), e, $"<{control}> has no accessible name", check: check, control: control); return;
+            case NameKind.Missing: Missing(ctx, e, control, check); return;
             default:
                 ctx.Report(Kinds.MeaninglessName, e, $"<{control}> has an unreadable accessible name ({NameResolver.Escape(judged.Text ?? text)}): {judged.Why}", check: check, control: control);
                 return;
