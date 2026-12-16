@@ -204,6 +204,81 @@
             <FontIcon Glyph="&#xE74D;" />
         </Button>
 
+        <!-- ══ 第五輪：那 17 種「會被判定、卻沒有探針」的型別（坑 108 的另一半） ══
+             判定層上線時，35 種會被判定的型別裡只有 18 種有探針站在後面。其餘的走 Blocked，
+             理由是「還沒有探針量過」—— 誠實，但等於那些型別上的問題一個都查不到。
+             ⚠ 這一輪要回答的是**名稱從哪個屬性來**，所以每個探針的字都不一樣，
+                從 Name 讀回什麼就看得出來源，不靠我在旁邊註解。
+             ⚠ ComboBoxItem 不在這一輪：它不是「還沒量」，是量過而且量不到（坑 105）。 -->
+
+        <!-- 第五輪 a：按鈕家族，問的是「是不是都看 Content」 -->
+        <RepeatButton x:Name="P_RepeatButton" Content="連續按鈕的字" />
+        <DropDownButton x:Name="P_DropDownButton" Content="下拉按鈕的字" />
+        <SplitButton x:Name="P_SplitButton" Content="分割按鈕的字" />
+        <ToggleSplitButton x:Name="P_ToggleSplitButton" Content="切換分割按鈕的字" />
+        <!-- ⚠ AppBarToggleButton 跟 AppBarButton 一樣用 Label，這裡要證實它也是 -->
+        <AppBarToggleButton x:Name="P_AppBarToggleButton" Label="命令列切換的字" Icon="Accept" />
+        <!-- 對照組：只有圖示的分割按鈕，預期空的 -->
+        <SplitButton x:Name="P_SplitButtonIconOnly">
+            <FontIcon Glyph="&#xE74D;" />
+        </SplitButton>
+
+        <!-- 第五輪 b：兩個選取器，問的是「Header 算不算」 -->
+        <DatePicker x:Name="P_DatePicker" Header="日期選擇器的標頭" />
+        <TimePicker x:Name="P_TimePicker" Header="時間選擇器的標頭" />
+        <!-- ⚠ 對照組：沒有 Header 的兩個選取器 —— 這兩列是這一輪最重要的量測，見凍結檔的說明 -->
+        <DatePicker x:Name="P_DatePickerBare" />
+        <TimePicker x:Name="P_TimePickerBare" />
+
+        <!-- 第五輪 c：三種清單容器本身（規則問的是容器有沒有名稱，不是項目） -->
+        <ListBox x:Name="C_ListBoxItems" Height="90">
+            <ListBoxItem x:Name="P_ListBoxItem" Content="清單方塊項目的字" />
+            <ListBoxItem Content="第二個項目" />
+        </ListBox>
+        <!-- ⚠ GridView 會虛擬化：給 Height、只放兩筆，不然少一列的意思是「沒實體化」 -->
+        <GridView x:Name="C_GridViewItems" Height="120">
+            <GridViewItem x:Name="P_GridViewItem" Content="格線項目的字" />
+            <GridViewItem Content="第二格" />
+        </GridView>
+        <!-- ⚠ **TreeViewItem 不能直接寫成 TreeView 的子元素** —— XamlCompiler 會失敗（實測）。
+             WinUI 的 TreeView 吃的是 RootNodes／TreeViewNode，TreeViewItem 是產生出來的容器，
+             只能寫在 ItemTemplate 裡。所以這裡量的是**節點那條路**，
+             ⚠ 而 `<TreeViewItem Header=...>` 那種寫法的名稱來源**這一輪沒量到**，規則維持擋著。
+             （語料上真的有人這樣寫：nugetpe 的 muxc:TreeViewItem、powertoys 的 TreeViewItem，共 9 處。） -->
+        <TreeView x:Name="C_TreeViewNodes" Height="120">
+            <TreeView.RootNodes>
+                <TreeViewNode Content="樹狀節點的字" />
+                <TreeViewNode Content="第二個節點" />
+            </TreeView.RootNodes>
+        </TreeView>
+
+        <!-- 第五輪 d：導覽與分頁的項目 -->
+        <!-- ⚠ PaneDisplayMode=Left + IsPaneOpen 是刻意的：窄的時候會縮成漢堡，
+                 項目不會被實體化，那樣量到的是「收起來了」不是「沒有名稱」 -->
+        <NavigationView x:Name="C_NavItems" Height="160" PaneDisplayMode="Left"
+                        IsPaneOpen="True" IsSettingsVisible="False" IsBackButtonVisible="Collapsed">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="P_NavItem" Content="導覽項目的字" />
+                <NavigationViewItem Content="第二個導覽項目" />
+            </NavigationView.MenuItems>
+        </NavigationView>
+        <TabView x:Name="C_TabItems" Height="120">
+            <TabViewItem x:Name="P_TabItem" Header="分頁的標頭" />
+            <TabViewItem Header="第二個分頁" />
+        </TabView>
+
+        <!-- 第五輪 e：功能表項目
+             ⚠ 預期讀不到：MenuFlyout 關著的時候項目不會被實體化，跟 ComboBoxItem 同一個形狀
+                （坑 105）。**讀不到也是答案** —— 它決定規則該走「量不到」還是「量到沒有」。 -->
+        <Button x:Name="P_MenuHost" Content="功能表的宿主">
+            <Button.Flyout>
+                <MenuFlyout>
+                    <MenuFlyoutItem x:Name="P_MenuItem" Text="功能表項目的字" />
+                    <ToggleMenuFlyoutItem x:Name="P_ToggleMenuItem" Text="切換功能表項目的字" />
+                </MenuFlyout>
+            </Button.Flyout>
+        </Button>
+
     </StackPanel>
     </ScrollViewer>
 </Window>

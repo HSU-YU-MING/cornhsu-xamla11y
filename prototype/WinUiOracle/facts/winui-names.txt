@@ -40,6 +40,28 @@
 #    **ListView／GridView 會虛擬化，看不到的項目不會出現在樹上**。
 #    所以 `item|` 那幾列少一筆的意思是「沒被實體化」，**不是**「沒有名稱」。
 #
+# 8. ⚠⚠ **DatePicker 與 TimePicker 沒給 Header 也有名稱 —— 框架自己給的在地化字串。**
+#    P_DatePickerBare／P_TimePickerBare 什麼都沒設，Name 是「日期選擇器」「時間選擇器」。
+#    **這一列擋下了 6 筆假紅燈**（實測：把這兩種從 SelfNaming 拿掉，powertoys 4 筆、
+#    autodarkmode 2 筆，每一筆都是沒給 Header 的裸選取器）。語料上這兩種共 32 處，
+#    其餘 26 處有 Header 所以本來就會過 —— 32 是出現次數，不是假紅燈數。跟 P_ProgressRing 同一類
+#    （見第 7 點），所以同樣**不能比對字串內容**，只能知道「它有」。
+#    ⚠ 換英文機器會變 "date picker"／"time picker"，那兩列會報漂移 —— 那是語言不是回歸。
+#
+# 9. ⚠ **TabViewItem 看 Header、不看 Content**（P_TabItem）。那張表原本把它放在 Contents，
+#    跟 MenuFlyoutItem 同一種放錯（坑 108）。AppBarToggleButton 則跟 AppBarButton 一樣看 Label。
+#    其餘按鈕家族都真的看 Content：RepeatButton／DropDownButton／SplitButton／ToggleSplitButton。
+#    ⚠ UIA 的 ControlType 又多三處對不上：ToggleSplitButton→SplitButton、
+#    NavigationView→Custom、TabView→Tab。
+#
+# 10. ⚠ **四種東西探針寫了也讀不到，而「讀不到」跟「沒有名稱」是兩個不同的答案。**
+#    那幾列 peer 寫 absent：C_TreeViewNodes（整個 TreeView 都不在樹上）、
+#    P_MenuItem 與 P_ToggleMenuItem（MenuFlyout 關著的時候項目不會被實體化），
+#    加上第二輪就知道的 ComboBoxItem。跟坑 105 同一個形狀。
+#    ⚠ 還有一種連探針都寫不出來：**TreeViewItem 不能直接當 TreeView 的子元素**，
+#    XamlCompiler 會失敗（實測）—— 它只能寫在 ItemTemplate 裡。語料上真的有人這樣寫
+#    （nugetpe 的 muxc:TreeViewItem、powertoys 的 TreeViewItem，共 9 處），所以它維持擋著。
+#
 # 7. ⚠ **P_ProgressRing 的名稱既不是內容也不是作者給的 —— 是框架自己的在地化字串**
 #    （這台機器顯示語言 zh-TW，所以是「忙碌」，而且**後面帶一個空格**）。
 #    換成英文機器會是 "Busy "，那一列會報漂移 —— 那是語言不是回歸。
@@ -55,7 +77,7 @@
 #   x:Uid 來的在地化名稱、AutomationProperties.Name 空字串 vs 沒寫的差別、
 #   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
 help|[count]|1 with help text
-peer|[count]|60 declared|7 absent
+peer|[count]|82 declared|10 absent
 item|C_BoundDisplayMember[0]|ListItem|顯示成員一
 item|C_BoundDisplayMember[1]|ListItem|顯示成員二
 name|C_BoundDisplayMember|List|-
@@ -70,6 +92,12 @@ item|C_BoundWithToString[1]|ListItem|有ToString二
 name|C_BoundWithToString|List|-
 item|C_ComboBoxItems[none]|-|-
 name|C_ComboBoxItems|ComboBox|-
+item|C_GridViewItems[0]|ListItem|格線項目的字
+item|C_GridViewItems[1]|ListItem|第二格
+name|C_GridViewItems|List|-
+item|C_ListBoxItems[0]|ListItem|清單方塊項目的字
+item|C_ListBoxItems[1]|ListItem|第二個項目
+name|C_ListBoxItems|List|-
 item|C_ListViewIconOnly[0]|ListItem|-
 name|C_ListViewIconOnly|List|-
 item|C_ListViewItems[0]|ListItem|清單項目一
@@ -79,7 +107,15 @@ item|C_ListViewStrings[0]|ListItem|清單字串一
 item|C_ListViewStrings[1]|ListItem|清單字串二
 item|C_ListViewStrings[2]|ListItem|清單字串三
 name|C_ListViewStrings|List|-
+item|C_NavItems[0]|ListItem|導覽項目的字
+item|C_NavItems[1]|ListItem|第二個導覽項目
+name|C_NavItems|Custom|-
+item|C_TabItems[0]|TabItem|分頁的標頭
+item|C_TabItems[1]|TabItem|第二個分頁
+name|C_TabItems|Tab|-
+peer|C_TreeViewNodes|absent|-
 name|P_AppBarButton|Button|命令列按鈕的字
+name|P_AppBarToggleButton|Button|命令列切換的字
 name|P_AutoSuggestBox|Group|建議框的標頭
 name|P_Button|Button|按鈕的字
 name|P_CalendarDatePicker|Button|日期選擇的標頭
@@ -87,15 +123,23 @@ name|P_CheckBox|CheckBox|核取方塊的字
 help|P_ComboBox|下拉的預留文字
 name|P_ComboBox|ComboBox|-
 name|P_ComboBoxWithHeader|ComboBox|下拉的標頭
+name|P_DatePicker|Group|日期選擇器的標頭
+name|P_DatePickerBare|Group|日期選擇器
+name|P_DropDownButton|Button|下拉按鈕的字
 name|P_EmptyName|Button|空字串旁的內容
 name|P_EmptyNameTextBlock|Text|空字串旁的文字
 name|P_Expander|Group|展開器的標頭
+name|P_GridViewItem|ListItem|格線項目的字
 name|P_HyperlinkButton|Hyperlink|超連結的字
 name|P_IconButtonWithTooltip|Button|-
 name|P_IconOnlyButton|Button|-
 name|P_Image|Image|-
 name|P_LabeledComboBox|ComboBox|被指向的標籤
 name|P_LabeledTextBox|Edit|被指向的標籤
+name|P_ListBoxItem|ListItem|清單方塊項目的字
+name|P_MenuHost|Button|功能表的宿主
+peer|P_MenuItem|absent|-
+name|P_NavItem|ListItem|導覽項目的字
 name|P_NestedDeep|Button|-
 name|P_NestedIconAndText|Button|-
 name|P_NestedRuns|Button|第一段第二段
@@ -115,14 +159,20 @@ peer|P_PeerViewbox|absent|-
 name|P_ProgressBar|ProgressBar|-
 name|P_ProgressRing|ProgressBar|忙碌 
 name|P_RadioButton|RadioButton|選項按鈕的字
+name|P_RepeatButton|Button|連續按鈕的字
 name|P_RichEditBox|Edit|RichEdit 的標頭
 name|P_Slider|Slider|滑桿的標頭
 name|P_SpaceName|Button| 
+name|P_SplitButton|SplitButton|分割按鈕的字
+name|P_SplitButtonIconOnly|SplitButton|-
+name|P_TabItem|TabItem|分頁的標頭
 name|P_TemplatedButton|Button|範本按鈕的字
 name|P_TemplateWithoutPresenter|Button|沒有呈現器的字
 name|P_TextBlock|Text|文字區塊的字
 name|P_TextBox|Edit|預留文字
 name|P_TextBoxWithHeader|Edit|標頭的字
+name|P_TimePicker|Group|時間選擇器的標頭
+name|P_TimePickerBare|Group|時間選擇器
 name|P_TipAndContent|Button|按鈕的內容
 name|P_TipAndName|Button|明寫的名稱
 name|P_TipIconOnly|Button|-
@@ -131,4 +181,6 @@ name|P_TipNone|Button|-
 name|P_TipRich|Button|-
 name|P_TipTextBox|Edit|-
 name|P_ToggleButton|Button|切換鈕的字
+peer|P_ToggleMenuItem|absent|-
+name|P_ToggleSplitButton|SplitButton|切換分割按鈕的字
 name|P_ToggleSwitch|Button|切換開關的標頭

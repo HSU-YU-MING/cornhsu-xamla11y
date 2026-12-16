@@ -50,6 +50,12 @@ internal static class WinUiNameRule
     /// </summary>
     private static void Missing(Context ctx, XElement e, string control, string check, string? hint = null)
     {
+        // ⚠ **框架自己會給名稱的型別，在這裡一律當通過 —— 不管它走的是哪一條來源。**
+        //   原本只有 NoText 那一條查 SelfNaming，而 DatePicker／TimePicker 走的是 Header，
+        //   所以沒給 Header 的會一路掉到這裡被報「沒有名稱」。量過了：它們有名稱（框架給的）。
+        //   放這裡而不是放各分支，是因為少放一條就是一批假紅燈，而那很難從測試上看出來。
+        if (WinUi.SelfNaming.Contains(control)) { ctx.Pass(check, e); return; }
+
         var why = HasToolTip(e) ? TipHint : hint;
         var msg = why is null ? $"<{control}> has no accessible name" : $"<{control}> has no accessible name; {why}";
         ctx.Report(KindOf(check), e, msg, check: check, control: control);
@@ -84,7 +90,13 @@ internal static class WinUiNameRule
         //   憲法第 3 條說每條規則都要來自實查，這就是那道門。
         if (!WinUi.Measured.Contains(control))
         {
-            ctx.Blocked(check, e, "a WinUI control no oracle probe has measured yet", control);
+            // ⚠ **「量了，而量到的是量不到」不能跟「我還沒去量」講同一句話。**
+            //   前者查過了、答案是這個工具拿不到；後者是我沒做。混成一句就是上一輪
+            //   LabeledBy 那句謊的同一類 —— 理由寫錯，下次讀的人會去補一個補不出來的探針。
+            var why = WinUi.Unrealizable.Contains(control)
+                ? "a WinUI control the oracle probed but could not get onto the UIA tree"
+                : "a WinUI control no oracle probe has measured yet";
+            ctx.Blocked(check, e, why, control);
             return;
         }
 
@@ -140,7 +152,7 @@ internal static class WinUiNameRule
 
             case NameSource.NoText:
                 // 量到這一組沒有「純文字」那一步：要嘛明寫名稱、要嘛就是沒有名稱
-                if (WinUi.SelfNaming.Contains(control)) { ctx.Pass(check, e); return; }
+                // SelfNaming 由 Missing 統一處理（兩個地方各查一次遲早會漂開）
                 Missing(ctx, e, control, check, NoTextHint);
                 return;
 

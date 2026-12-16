@@ -23,6 +23,25 @@ This project follows [Semantic Versioning](https://semver.org/).
   XamlFit 同一天改成同一條線、同一個常數值（它那邊 `avalonia` 本來是 exit 0，現在是 3）。
 
 ### Added
+- **量了那 17 種「會被判定、卻沒有探針」的 WinUI 型別，12 種接上判定。** 22 個探針凍在
+  `prototype/WinUiOracle/facts/winui-names.txt`。語料 ＋8 筆 finding（powertoys 320 → 325、
+  autodarkmode 45 → 47、stylophone 31 → 32），**每一筆都開原始 XAML 核對過**：
+  5 筆 `GridView`、3 筆 `DropDownButton`，沒有一筆站在有名稱的元素上。
+
+  ⚠⚠ **最重要的是沒接上去的那一條：`DatePicker` 與 `TimePicker` 自己就有名稱。**
+  什麼都不設時 UIA 回報的 Name 是「日期選擇器」「時間選擇器」—— 框架給的在地化字串，
+  跟 `ProgressRing` 同一類。那張表把這兩種放在「看 Header」，**照表判會多 6 筆假紅燈**
+  （實測拿掉 `SelfNaming` 就跑出來）。同樣不能比對字串內容，只能知道「它有」。
+
+  ⚠ 表上又抓到放錯位置的：`TabViewItem` 看 `Header` 不看 `Content`、
+  `AppBarToggleButton` 看 `Label`、`ListBoxItem` 原本哪一組都不在。
+
+### Fixed
+- ⚠ **「量了而量到的是量不到」跟「我還沒去量」原本講同一句話。** 新增 `WinUi.Unrealizable`
+  與專屬的理由句：`ComboBoxItem`、`MenuFlyoutItem`／`ToggleMenuFlyoutItem`、`TreeView` 是
+  探針寫了而元素不在 UIA 樹上，不是沒去量。理由寫錯會讓下一個人去補一個補不出來的探針
+  （上一版 `LabeledBy` 那句的同一類）。
+
 - **量了 WinUI 的 `ToolTip`：它不會變成名稱，而且連 HelpText 都進不去。** 七個探針凍在
   `prototype/WinUiOracle/facts/winui-names.txt`（含一個拿掉 ToolTip 的對照組，結果一模一樣）。
   ⚠ **這一點跟 WPF 不一樣** —— WPF 量到「ToolTip 只給 HelpText」，那邊至少還有東西進得了 UIA；

@@ -25,7 +25,7 @@ public sealed class WinUiTableTests
     /// <summary>`peer|&lt;id&gt;|absent` 那幾列：XAML 裡宣告了、UIA 樹上卻完全找不到的探針。</summary>
     private static List<string> Absent() =>
         File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
-            .Where(l => l.StartsWith("peer|P_", StringComparison.Ordinal))
+            .Where(l => l.StartsWith("peer|", StringComparison.Ordinal) && !l.StartsWith("peer|[", StringComparison.Ordinal))
             .Select(l => l.Split('|')[1])
             .ToList();
 
@@ -62,6 +62,28 @@ public sealed class WinUiTableTests
     /// </summary>
     private static bool IsRoundFour(string probe) => probe.StartsWith("P_Tip", StringComparison.Ordinal);
 
+    /// <summary>
+    /// 第五輪：那 17 種「會被判定、卻沒有探針」的型別。22 個探針，其中 15 個在 UIA 樹上。
+    /// ⚠ 這一組**不從名稱來源那條測試排除** —— 它們就是要被那條比對的（那是這一輪的重點）。
+    /// 這個判斷式只給計數用。
+    /// </summary>
+    private static bool IsRoundFive(string probe) =>
+        probe.StartsWith("P_Repeat", StringComparison.Ordinal) ||
+        probe.StartsWith("P_DropDown", StringComparison.Ordinal) ||
+        probe.StartsWith("P_Split", StringComparison.Ordinal) ||
+        probe.StartsWith("P_ToggleSplit", StringComparison.Ordinal) ||
+        probe.StartsWith("P_AppBarToggle", StringComparison.Ordinal) ||
+        probe.StartsWith("P_DatePicker", StringComparison.Ordinal) ||
+        probe.StartsWith("P_TimePicker", StringComparison.Ordinal) ||
+        probe.StartsWith("P_ListBoxItem", StringComparison.Ordinal) ||
+        probe.StartsWith("P_GridViewItem", StringComparison.Ordinal) ||
+        probe.StartsWith("P_NavItem", StringComparison.Ordinal) ||
+        probe.StartsWith("P_TabItem", StringComparison.Ordinal) ||
+        probe.StartsWith("P_Menu", StringComparison.Ordinal) ||
+        probe.StartsWith("P_ToggleMenu", StringComparison.Ordinal) ||
+        probe.StartsWith("P_TreeViewItem", StringComparison.Ordinal) ||
+        probe is "C_ListBoxItems" or "C_GridViewItems" or "C_TreeViewNodes" or "C_NavItems" or "C_TabItems";
+
     /// <summary>(x:Name, UIA 的 ControlType, UIA 的 Name)；只要單一控制項那組（P_）。</summary>
     private static List<(string Probe, string Type, string Name)> Measured()
     {
@@ -76,6 +98,16 @@ public sealed class WinUiTableTests
     }
 
     /// <summary>探針的 XAML：x:Name → 那個元素。</summary>
+    /// <summary>所有探針，<c>C_</c> 的容器也算 —— <see cref="Probes"/> 只收單一控制項那組。</summary>
+    private static Dictionary<string, XElement> AllProbes()
+    {
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        return XDocument.Load(Path.Combine(OracleDir(), "MainWindow.xaml")).Descendants()
+            .Where(e => ((string?)e.Attribute(x + "Name")) is { } n
+                        && (n.StartsWith("P_", StringComparison.Ordinal) || n.StartsWith("C_", StringComparison.Ordinal)))
+            .ToDictionary(e => (string)e.Attribute(x + "Name")!, e => e, StringComparer.Ordinal);
+    }
+
     private static Dictionary<string, XElement> Probes()
     {
         var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -90,12 +122,15 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(45, measured.Count);                   // 第一、二輪 29 ＋ 第三輪 9 ＋ 第四輪 7
+        Assert.Equal(60, measured.Count);                   // 29 ＋ 第三輪 9 ＋ 第四輪 7 ＋ 第五輪 15
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
         Assert.Equal(9, measured.Count(m => IsRoundThree(m.Probe)));
         Assert.Equal(7, measured.Count(m => IsRoundFour(m.Probe)));
-        Assert.Equal(7, Absent().Count);
+        // ⚠ 第五輪寫了 22 個探針，只有 15 個在 name| 那組 —— 另外幾個不在 UIA 樹上
+        //   （TreeView 整個不見、兩個 MenuFlyout 項目沒實體化），那正是要量的答案。
+        Assert.Equal(15, measured.Count(m => IsRoundFive(m.Probe)));
+        Assert.Equal(10, Absent().Count);                   // 原本 7 ＋ 第五輪 3
         Assert.Equal(measured.Count, Probes().Count(p => measured.Any(m => m.Probe == p.Key)));
     }
 
@@ -150,7 +185,8 @@ public sealed class WinUiTableTests
     {
         var probes = Probes();
         var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe)).Select(m => m.Probe).ToList();
-        Assert.Equal(6, nameless.Count);   // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox
+        // 第五輪多一個：P_SplitButtonIconOnly（只有圖示的分割按鈕，量到的就是空的）
+        Assert.Equal(7, nameless.Count);   // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox、SplitButtonIconOnly
         // ⚠ 第三輪那三個巢狀的也量到空名稱，但那是「只有一層深」那條事實，不是這一條
         Assert.Equal(3, Measured().Count(m => m.Name == "-" && IsRoundThree(m.Probe)));
         // ⚠ 第四輪有五個量到空名稱，那是「ToolTip 不會變成名稱」那條事實，不是這一條
@@ -240,8 +276,13 @@ public sealed class WinUiTableTests
     [Fact]
     public void The_types_with_no_node_in_the_tree_are_the_ones_the_table_lists()
     {
-        var absent = Absent();
+        // ⚠ 這一條只管第三輪那批 P_Peer* 探針（那是 NoPeer 那張表的來源）。
+        //   第五輪也量到三個不在樹上的，但那是「關著所以沒實體化」，不是「這個型別沒有節點」——
+        //   兩件事混在一起，NoPeer 就會被塞進一堆其實有節點的型別。那三個由
+        //   Every_judged_winui_type_has_a_probe_behind_it 的 Unrealizable 反查管。
+        var absent = Absent().Where(a => a.StartsWith("P_Peer", StringComparison.Ordinal)).ToList();
         Assert.Equal(7, absent.Count);   // 空的結果長得跟乾淨的結果一樣，先確認真的讀到了
+        Assert.Equal(3, Absent().Count - absent.Count);   // 第五輪那三個
         // 探針名字是 P_Peer<型別>，把型別切出來對表
         var types = absent.Select(a => a["P_Peer".Length..]).ToList();
         foreach (var type in types)
@@ -339,13 +380,27 @@ public sealed class WinUiTableTests
         foreach (var t in WinUi.Measured)
             Assert.True(probed.Contains(t) || byItems.Contains(t), $"{t} 在 Measured 名單裡，但沒有探針量過它");
 
+        // ⚠ **「有探針」不等於「量到了」。** 探針寫了、元素卻不在 UIA 樹上的，
+        //   那一輪量到的是「量不到」—— 把它算成量過，就會把一個拿不到答案的型別放進判定。
+        //   （MenuFlyoutItem 就是這樣被抓出來的：P_MenuItem 寫了，但 MenuFlyout 關著沒實體化。）
+        var absent = Absent().ToHashSet(StringComparer.Ordinal);
+        var realized = Probes()
+            .Where(p => !absent.Contains(p.Key))
+            .Select(p => p.Value.Name.LocalName).ToHashSet(StringComparer.Ordinal);
+
         var judged = WinUi.Interactive
             .Concat(WinUi.Inputs).Concat(WinUi.Lists).Concat(WinUi.Items);
-        foreach (var t in judged.Where(probed.Contains))
-            Assert.True(WinUi.Measured.Contains(t), $"{t} 有探針量過、也會被判定，卻不在 Measured 名單裡");
+        foreach (var t in judged.Where(realized.Contains))
+            Assert.True(WinUi.Measured.Contains(t), $"{t} 有探針、而且真的在樹上量到了，卻不在 Measured 名單裡");
 
-        // ⚠ ComboBoxItem 刻意不在名單裡：它不是「還沒量」，是量過而且量不到（坑 105）
-        Assert.DoesNotContain("ComboBoxItem", WinUi.Measured);
+        // ⚠ 這幾種刻意不在名單裡：不是「還沒量」，是**量了而量到的是量不到**（坑 105 的形狀）
+        foreach (var t in WinUi.Unrealizable)
+            Assert.DoesNotContain(t, WinUi.Measured);
+        // 反方向：Unrealizable 裡的每一種都要真的有一個 absent 的探針站在後面，
+        // 不然那一組就變成「想擋什麼就寫什麼」
+        foreach (var t in WinUi.Unrealizable.Where(x => x != "ComboBoxItem"))
+            Assert.True(AllProbes().Any(p => p.Value.Name.LocalName == t && absent.Contains(p.Key)),
+                $"{t} 被當成「量不到」，卻沒有一個 absent 的探針證明它");
     }
 
     /// <summary>
