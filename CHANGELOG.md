@@ -23,6 +23,35 @@ This project follows [Semantic Versioning](https://semver.org/).
   XamlFit 同一天改成同一條線、同一個常數值（它那邊 `avalonia` 本來是 exit 0，現在是 3）。
 
 ### Added
+- **WinUI oracle 第三輪：69 列**（原本 40 列）。補的是規則真正卡住的那四件事，
+  而且其中一件的答案**跟 WPF 反過來**：
+  - ⚠⚠ **WinUI 的內容命名只有一層深。** `<Button Content="字">` 跟
+    `<Button><TextBlock Text="字"/></Button>` 有名稱；中間一隔了版面元素
+    （StackPanel／Border／Grid）**名稱就是空的**。WPF 會把巢狀內容攤平，WinUI 不會。
+    所以「圖示 ＋ 一段字包在 StackPanel 裡」那種按鈕 —— 真實專案裡最常見的那種 ——
+    **真的沒有無障礙名稱**，規則報它不是誤報。兩個 `<Run>` 則是**直接相接**，沒有分隔字元。
+  - **UIA 樹上根本沒有節點的 7 個型別**（`WinUi.NoPeer`）：Border、Grid、StackPanel、
+    Viewbox、Rectangle、FontIcon、PathIcon。⚠ 這是量的不是推的 —— 每個探針都給了 x:Name
+    與看得見的尺寸，再數它在不在樹上。FontIcon／PathIcon 沒有節點，配上「只有一層深」，
+    就解釋了為什麼只放圖示的按鈕名稱是空的。真值檔多了一種列（`peer|<id>|absent`）
+    與一列計數，因為**「某列不見了」本身不是一個讀得出來的答案**（坑 98／99）。
+  - ⚠ **`AutomationProperties.Name=""` 會被當成沒設**（名稱退回內容），
+    而 **`Name=" "`（一個空白）算數**，名稱就真的是那一個空白（U+0020）。
+    所以只檢查「Name 有沒有寫」的規則**會漏掉空白那一種** —— 寫了，而且念出來什麼都沒有。
+  - 綁 `ItemsSource` 的項目：字串用字串、有 `ToString` 用它的結果、
+    **沒有 `ToString` 念出型別的完整名稱**（量到 `WinUiOracle.NoToString`，連命名空間）、
+    `DisplayMemberPath` 用那個成員。
+
+  變異驗過五種（改深度常數、把 FontIcon 從 `NoPeer` 拿掉、讓空白也算沒設、
+  假裝巢狀其實有名稱、假裝沒 `ToString` 也念得出字），各紅 1～2 條，還原後兩個檔逐位元組相同。
+
+  ⚠ **`x:Uid`／`.resw` 這一項量不了，而原因已經查到底**：開 `AppxGeneratePriEnabled`
+  之後 `MrtCore.PriGen.targets(914,5)` 報 MSB4062，載不到
+  `Microsoft.Build.Packaging.Pri.Tasks.dll` —— 那個檔要的整個 `AppxPackage` 目錄
+  在這台機器的 .NET SDK 底下**不存在**（隨 Visual Studio 的 UWP／MSIX 元件走，沒裝）。
+  這次的失敗跟既有那個「假的 MSB4062」**不是同一個**：既有那個在 target 1446、
+  exe 已經寫出來之後才失敗；這個在 914，**exe 根本沒產生**。
+
 - **WinUI 的名稱來源表**（`WinUi`，在 `KnownControls.cs`）。把 `prototype/WinUiOracle`
   量到的 40 列變成程式讀得到的表：哪個 WinUI 控制項的名稱來自 `Content`、哪個來自 `Header`、
   `AppBarButton` 來自 `Label`、哪些根本拿不到名稱、UIA 實際回報的 ControlType 是什麼。

@@ -1,6 +1,12 @@
 # WinUI 3 default-AutomationPeer names: start the oracle window, read its UIA tree from a client,
 # print one row per probe, and compare with facts/winui-names.txt. -Update repastes the file.
 #
+# Three row kinds, and the third one exists because a missing row is not a readable answer:
+#   name|<id>|<ControlType>|<Name>        one control, measured on its own
+#   item|<id>[i]|<ControlType>|<Name>     an item inside a container (the container carries the id)
+#   peer|<id>|absent|-                    declared in MainWindow.xaml, NO node in the UIA tree
+#   peer|[count]|N declared|M absent      so that "found nothing" cannot read as "nothing absent"
+#
 # Keep this file ASCII: Windows PowerShell 5.1 reads BOM-less files as the ANSI code page, so a
 # Chinese comment here would come back mojibake (same rule as net48.ps1). The measured names ARE
 # Chinese -- that is fine, they are read at run time and written out as UTF-8.
@@ -48,6 +54,7 @@ try {
     if (-not $root) { Fail 'FromHandle gave no UIA element' }
 
     $rows = @()
+    $seen = @{}
     $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                          [System.Windows.Automation.Condition]::TrueCondition)
     function Row([object]$e) {
@@ -61,6 +68,7 @@ try {
         # P_ = one control, measured on its own. C_ = an item container: its items carry no
         # x:Name, so they have no AutomationId, and walking the container is the only way in.
         if ($id -notlike 'P_*' -and $id -notlike 'C_*') { continue }
+        $seen[$id] = $true
         $r = Row $e
         $rows += "name|$id|$($r[0])|$($r[1])"
         if ($id -notlike 'C_*') { continue }
@@ -85,6 +93,23 @@ try {
         }
         if ($i -eq 0) { $rows += "item|$id[none]|-|-" }
     }
+    # Which probes have NO node in the UIA tree at all? That is the WinUI answer to WPF's
+    # Wpf.HasPeer table, and it cannot be read from a row that is simply missing: a missing row
+    # looks exactly like a probe nobody wrote (pit 98/99). So read the declared probes straight
+    # out of MainWindow.xaml and say present/absent for each one, as a measured row.
+    #
+    # WARNING -- "absent" has a second cause. An element can be off the tree because it was never
+    # realized, because it is collapsed, or because its size is zero, none of which is "no peer".
+    # Every P_Peer* probe in MainWindow.xaml is therefore given a visible size. If you add one
+    # without a size and it comes back absent, you measured your own layout, not WinUI.
+    $declared = @(Select-String -Path (Join-Path $here 'MainWindow.xaml') -Pattern 'x:Name="(P_[A-Za-z0-9_]+|C_[A-Za-z0-9_]+)"' -AllMatches |
+        ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    if ($declared.Count -eq 0) { Fail 'read 0 declared probes out of MainWindow.xaml -- the pattern is broken' }
+    $absent = @($declared | Where-Object { -not $seen.ContainsKey($_) })
+    foreach ($id in $absent) { $rows += "peer|$id|absent|-" }
+    # The count row keeps "the walk found nothing" from reading as "nothing is absent".
+    $rows += "peer|[count]|$($declared.Count) declared|$($absent.Count) absent"
+
     # Sort by the id first so a container and its items stay together, then by the whole row.
     $rows = $rows | Sort-Object @{Expression={$_.Split("|")[1] -replace "\[.*",""}}, @{Expression={$_}}
 } finally {
@@ -106,7 +131,7 @@ if ($Update) {
     exit 0
 }
 
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' })
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' })
 # WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
 # from content and not from the author, and it is localized. Frozen here on a zh-TW display
 # language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "
