@@ -256,7 +256,7 @@
         <!-- ⚠ PaneDisplayMode=Left + IsPaneOpen 是刻意的：窄的時候會縮成漢堡，
                  項目不會被實體化，那樣量到的是「收起來了」不是「沒有名稱」 -->
         <NavigationView x:Name="C_NavItems" Height="160" PaneDisplayMode="Left"
-                        IsPaneOpen="True" IsSettingsVisible="False" IsBackButtonVisible="Collapsed">
+                        IsPaneOpen="True" IsSettingsVisible="False" IsBackButtonVisible="Visible" IsBackEnabled="True">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="P_NavItem" Content="導覽項目的字" />
                 <NavigationViewItem Content="第二個導覽項目" />
@@ -278,6 +278,62 @@
                 </MenuFlyout>
             </Button.Flyout>
         </Button>
+
+        <!-- ══ 第六輪：範本零件（WinUI 最後一塊沒量的） ══
+             規則現在對 ControlTemplate 裡的元素一律 Blocked，理由寫「名稱從套用範本的元素來
+             （沒量過）」—— 括號裡那四個字就是這一輪要拿掉的。語料上這道門擋住 30 處。
+             ⚠ 要回答的是：範本裡一個沒有名稱的零件，到底是
+                （a）螢幕閱讀器根本看不到它、（b）名稱從宿主流進來、還是（c）真的沒有名稱。
+                三個答案對應三種做法，而現在三個都當成「不知道」。
+             ⚠ 零件同時給 x:Name 與 AutomationId：前者餵 read-names.ps1 的 declared 清單，
+                後者餵讀取端。範本裡的 x:Name 在另一個 namescope，不敢假設它會變成 AutomationId。 -->
+
+        <ContentControl x:Name="P_TplHostPlain" Content="宿主的內容">
+            <ContentControl.Template>
+                <ControlTemplate TargetType="ContentControl">
+                    <StackPanel>
+                        <!-- 裸零件：沒有內容也沒有名稱 -->
+                        <Button x:Name="P_TplPartBare" AutomationProperties.AutomationId="P_TplPartBare"
+                                Width="40" Height="20" />
+                        <!-- 零件自己寫死的字 -->
+                        <Button x:Name="P_TplPartLiteral" AutomationProperties.AutomationId="P_TplPartLiteral"
+                                Content="零件自己的字" />
+                        <!-- ⚠ TeachingTip 那個形狀：內容從宿主 TemplateBinding 進來
+                             （第二輪在 powertoys 的 Styles/TeachingTip.xaml 上誤報過 6 筆） -->
+                        <Button x:Name="P_TplPartBound" AutomationProperties.AutomationId="P_TplPartBound"
+                                Content="{TemplateBinding Content}" />
+                        <!-- 零件自己明寫名稱 -->
+                        <Button x:Name="P_TplPartNamed" AutomationProperties.AutomationId="P_TplPartNamed"
+                                AutomationProperties.Name="零件明寫的名稱" Width="40" Height="20" />
+                        <!-- 光禿的 ContentPresenter：沒有 TemplateBinding，內容到底進不進得來 -->
+                        <Button x:Name="P_TplPartBarePresenter" AutomationProperties.AutomationId="P_TplPartBarePresenter">
+                            <ContentPresenter />
+                        </Button>
+                    </StackPanel>
+                </ControlTemplate>
+            </ContentControl.Template>
+        </ContentControl>
+
+        <!-- ⚠ AccessibilityView="Raw"：語料上三筆候選都帶這個屬性，而這支工具完全不認得它。
+             要問的是「它還在不在螢幕閱讀器走的那棵樹上」—— 那是 control view，
+             不是 read-names.ps1 平常讀的 raw view，所以下面多一種 view| 列。 -->
+        <Button x:Name="P_RawButton" AutomationProperties.AccessibilityView="Raw"
+                Width="40" Height="20" />
+        <Button x:Name="P_RawNamed" AutomationProperties.AccessibilityView="Raw"
+                AutomationProperties.Name="Raw 但有名稱" Width="40" Height="20" />
+        <Button x:Name="P_NotRaw" Width="40" Height="20" />
+
+        <!-- 宿主自己有名稱：零件會不會繼承到 -->
+        <ContentControl x:Name="P_TplHostNamed" AutomationProperties.Name="宿主明寫的名稱"
+                        Content="宿主的另一段內容">
+            <ContentControl.Template>
+                <ControlTemplate TargetType="ContentControl">
+                    <Button x:Name="P_TplPartUnderNamedHost"
+                            AutomationProperties.AutomationId="P_TplPartUnderNamedHost"
+                            Width="40" Height="20" />
+                </ControlTemplate>
+            </ContentControl.Template>
+        </ContentControl>
 
     </StackPanel>
     </ScrollViewer>

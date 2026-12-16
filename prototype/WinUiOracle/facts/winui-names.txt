@@ -77,7 +77,9 @@
 #   x:Uid 來的在地化名稱、AutomationProperties.Name 空字串 vs 沒寫的差別、
 #   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
 help|[count]|1 with help text
-peer|[count]|82 declared|10 absent
+part|[count]|4 framework-named
+peer|[count]|93 declared|13 absent
+part|AddButton|新增新的索引標籤
 item|C_BoundDisplayMember[0]|ListItem|顯示成員一
 item|C_BoundDisplayMember[1]|ListItem|顯示成員二
 name|C_BoundDisplayMember|List|-
@@ -114,6 +116,8 @@ item|C_TabItems[0]|TabItem|分頁的標頭
 item|C_TabItems[1]|TabItem|第二個分頁
 name|C_TabItems|Tab|-
 peer|C_TreeViewNodes|absent|-
+part|CloseButton|關閉索引標籤
+part|NavigationViewBackButton|上一步
 name|P_AppBarButton|Button|命令列按鈕的字
 name|P_AppBarToggleButton|Button|命令列切換的字
 name|P_AutoSuggestBox|Group|建議框的標頭
@@ -145,6 +149,7 @@ name|P_NestedIconAndText|Button|-
 name|P_NestedRuns|Button|第一段第二段
 name|P_NestedSingleBlock|Button|只包一層的字
 name|P_NestedTwoBlocks|Button|-
+name|P_NotRaw|Button|-
 name|P_NumberBox|Spinner|數字框的標頭
 name|P_PasswordBox|Edit|密碼框的標頭
 name|P_PathOnlyButton|Button|-
@@ -159,6 +164,8 @@ peer|P_PeerViewbox|absent|-
 name|P_ProgressBar|ProgressBar|-
 name|P_ProgressRing|ProgressBar|忙碌 
 name|P_RadioButton|RadioButton|選項按鈕的字
+peer|P_RawButton|absent|-
+peer|P_RawNamed|absent|-
 name|P_RepeatButton|Button|連續按鈕的字
 name|P_RichEditBox|Edit|RichEdit 的標頭
 name|P_Slider|Slider|滑桿的標頭
@@ -184,3 +191,12 @@ name|P_ToggleButton|Button|切換鈕的字
 peer|P_ToggleMenuItem|absent|-
 name|P_ToggleSplitButton|SplitButton|切換分割按鈕的字
 name|P_ToggleSwitch|Button|切換開關的標頭
+name|P_TplHostNamed|Group|宿主明寫的名稱
+peer|P_TplHostPlain|absent|-
+name|P_TplPartBare|Button|-
+name|P_TplPartBarePresenter|Button|-
+name|P_TplPartBound|Button|宿主的內容
+name|P_TplPartLiteral|Button|零件自己的字
+name|P_TplPartNamed|Button|零件明寫的名稱
+name|P_TplPartUnderNamedHost|Button|-
+part|TogglePaneButton|關閉導覽

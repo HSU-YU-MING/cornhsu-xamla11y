@@ -23,10 +23,10 @@ materialdesign	MaterialDesignInXAML/MaterialDesignInXamlToolkit	087728011a8d7192
 modernflyouts	ModernFlyouts-Community/ModernFlyouts	ecf57081572b1b567c47c0f18aba78010e2fecb1	31	29	27	40	21	1
 modernwpf	Kinnara/ModernWpf	23555a6c00623b2f80e67f20d7f1df49a1d28ad8	298	302	155	1174	272	1
 networkmanager	BornToBeRoot/NETworkManager	306e14b8909ff651cce312613cfb142d3b0dd6af	173	816	682	1569	68	1
-nugetpe	NuGetPackageExplorer/NuGetPackageExplorer	e2b0d9c8e0264d1580c1fc33a4bd866294856357	52	139	100	295	20	1
+nugetpe	NuGetPackageExplorer/NuGetPackageExplorer	e2b0d9c8e0264d1580c1fc33a4bd866294856357	52	139	100	297	18	1
 panuon	Panuon/Panuon.WPF.UI	d50ffb81a7c364d9abf694ebbcba3ebab623159a	235	60	26	56	113	1
 playnite	JosefNemec/Playnite	e2e6efcda311fea38fcd92f61c8ca90811d97f28	275	478	367	1079	0	1
-powertoys	microsoft/PowerToys	97f88693a48204b3719b399deedfd2e0ad4e8e51	314	325	288	326	706	1
+powertoys	microsoft/PowerToys	97f88693a48204b3719b399deedfd2e0ad4e8e51	314	324	288	333	699	1
 prismsamples	PrismLibrary/Prism-Samples-Wpf	b49c411f9fec13624d71b189c2882bce0f2bd8ac	102	33	2	44	0	1
 quicklook	QL-Win/QuickLook	e2f19a0ba9097024cc6520dd03735abd26f425f8	56	79	26	60	7	1
 scottplot	ScottPlot/ScottPlot	fb3f5aae90db568a51a0d2c90f3c570659b517a2	47	1	1	4	0	1

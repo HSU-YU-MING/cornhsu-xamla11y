@@ -63,6 +63,24 @@ public sealed class WinUiTableTests
     private static bool IsRoundFour(string probe) => probe.StartsWith("P_Tip", StringComparison.Ordinal);
 
     /// <summary>
+    /// 第六輪：範本零件與 AccessibilityView。十個探針，其中七個在那棵樹上。
+    /// ⚠ 其中**只有兩個宿主與 P_TplPartBound 從名稱來源那條測試排除**，理由各不相同：
+    ///   兩個 P_TplHost* 是鷹架 —— 它們存在只是為了撐起 ControlTemplate，不是被量的型別
+    ///     （ContentControl 根本不是名稱候選），而 UIA 把它們念成 Group。
+    ///   P_TplPartBound 的名稱是宿主的內容經 TemplateBinding 流進來的，屬性上寫的是
+    ///     「{TemplateBinding Content}」，拿屬性字面值去比一定對不上 —— 那正是這一輪量到的事。
+    /// 其餘七個照樣被那條比對，包含三個名稱是空的（那是這一輪的重點）。
+    /// </summary>
+    private static bool IsRoundSix(string probe) =>
+        probe.StartsWith("P_Tpl", StringComparison.Ordinal) ||
+        probe.StartsWith("P_Raw", StringComparison.Ordinal) ||
+        probe == "P_NotRaw";
+
+    /// <summary>名稱不是從 XAML 屬性字面值來的那三個，見 <see cref="IsRoundSix"/>。</summary>
+    private static bool IsRoundSixScaffold(string probe) =>
+        probe.StartsWith("P_TplHost", StringComparison.Ordinal) || probe == "P_TplPartBound";
+
+    /// <summary>
     /// 第五輪：那 17 種「會被判定、卻沒有探針」的型別。22 個探針，其中 15 個在 UIA 樹上。
     /// ⚠ 這一組**不從名稱來源那條測試排除** —— 它們就是要被那條比對的（那是這一輪的重點）。
     /// 這個判斷式只給計數用。
@@ -122,7 +140,7 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(60, measured.Count);                   // 29 ＋ 第三輪 9 ＋ 第四輪 7 ＋ 第五輪 15
+        Assert.Equal(68, measured.Count);                   // 29 ＋ 第三輪 9 ＋ 第四輪 7 ＋ 第五輪 15 ＋ 第六輪 8
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
         Assert.Equal(9, measured.Count(m => IsRoundThree(m.Probe)));
@@ -130,7 +148,8 @@ public sealed class WinUiTableTests
         // ⚠ 第五輪寫了 22 個探針，只有 15 個在 name| 那組 —— 另外幾個不在 UIA 樹上
         //   （TreeView 整個不見、兩個 MenuFlyout 項目沒實體化），那正是要量的答案。
         Assert.Equal(15, measured.Count(m => IsRoundFive(m.Probe)));
-        Assert.Equal(10, Absent().Count);                   // 原本 7 ＋ 第五輪 3
+        Assert.Equal(8, measured.Count(m => IsRoundSix(m.Probe)));
+        Assert.Equal(13, Absent().Count);                   // 原本 7 ＋ 第五輪 3 ＋ 第六輪 3
         Assert.Equal(measured.Count, Probes().Count(p => measured.Any(m => m.Probe == p.Key)));
     }
 
@@ -150,10 +169,14 @@ public sealed class WinUiTableTests
             if (name == "-") continue;                       // 沒有名稱的那幾個由下一條測
             if (IsRoundThree(probe)) continue;               // 見 IsRoundThree 的說明
             if (IsRoundFour(probe)) continue;                // 見 IsRoundFour 的說明
+            if (IsRoundSixScaffold(probe)) continue;         // 見 IsRoundSixScaffold 的說明
             var e = probes[probe];
             var control = e.Name.LocalName;
             if (WinUi.SelfNaming.Contains(control)) continue; // ProgressRing 的名字是框架給的，不在 XAML 裡
             if ((string?)e.Attribute("AutomationProperties.LabeledBy") is not null) continue;
+            // ⚠ 明寫了 AutomationProperties.Name 的，名稱就是從那裡來的，不是從表上那條來源。
+            //   之前沒有這一條是因為會這樣寫的探針剛好都被前面幾輪排除掉了。
+            if ((string?)e.Attribute("AutomationProperties.Name") is not null) continue;
 
             var source = WinUi.NameSourceOf(control);
             var from = source switch
@@ -186,7 +209,10 @@ public sealed class WinUiTableTests
         var probes = Probes();
         var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe)).Select(m => m.Probe).ToList();
         // 第五輪多一個：P_SplitButtonIconOnly（只有圖示的分割按鈕，量到的就是空的）
-        Assert.Equal(7, nameless.Count);   // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox、SplitButtonIconOnly
+        // ＋第六輪四個：裸零件、宿主有名稱的零件、光禿呈現器的零件，以及沒設 Raw 的對照組
+        // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox、
+        // SplitButtonIconOnly，＋第六輪的 TplPartBare、TplPartUnderNamedHost、TplPartBarePresenter、NotRaw
+        Assert.Equal(11, nameless.Count);
         // ⚠ 第三輪那三個巢狀的也量到空名稱，但那是「只有一層深」那條事實，不是這一條
         Assert.Equal(3, Measured().Count(m => m.Name == "-" && IsRoundThree(m.Probe)));
         // ⚠ 第四輪有五個量到空名稱，那是「ToolTip 不會變成名稱」那條事實，不是這一條
@@ -282,7 +308,9 @@ public sealed class WinUiTableTests
         //   Every_judged_winui_type_has_a_probe_behind_it 的 Unrealizable 反查管。
         var absent = Absent().Where(a => a.StartsWith("P_Peer", StringComparison.Ordinal)).ToList();
         Assert.Equal(7, absent.Count);   // 空的結果長得跟乾淨的結果一樣，先確認真的讀到了
-        Assert.Equal(3, Absent().Count - absent.Count);   // 第五輪那三個
+        // 第五輪三個（TreeViewNodes、MenuItem、ToggleMenuItem）＋ 第六輪三個
+        // （沒有名稱的 ContentControl 宿主，以及兩個 AccessibilityView="Raw" 的）
+        Assert.Equal(6, Absent().Count - absent.Count);
         // 探針名字是 P_Peer<型別>，把型別切出來對表
         var types = absent.Select(a => a["P_Peer".Length..]).ToList();
         foreach (var type in types)
@@ -436,5 +464,39 @@ public sealed class WinUiTableTests
         // 反方向：有內容／有明寫名稱的時候 ToolTip 蓋不掉它們
         Assert.Equal("按鈕的內容", m["P_TipAndContent"]);
         Assert.Equal("明寫的名稱", m["P_TipAndName"]);
+    }
+
+    /// <summary>
+    /// <c>part|</c> 那幾列：**框架自己在程式碼裡替自己範本的零件命名**。
+    /// 這不是閒置的量測 —— WinUiNameRule 擋住「框架控制項範本裡的零件」就是靠它，
+    /// 語料上 powertoys 的 <c>CustomNavigationViewStyle.xaml</c>（抄系統範本再改）
+    /// 有四處零件因此不被報成沒有名稱。
+    /// ⚠ 這條是變異測試補上的：把凍結檔裡的 <c>part|</c> 列刪掉，原本一條測試都不會紅。
+    /// </summary>
+    [Fact]
+    public void The_framework_names_the_parts_of_its_own_templates()
+    {
+        var rows = File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
+            .Where(l => l.StartsWith("part|", StringComparison.Ordinal))
+            .ToList();
+        var count = rows.Single(l => l.StartsWith("part|[count]", StringComparison.Ordinal));
+        var named = rows.Where(l => !l.StartsWith("part|[", StringComparison.Ordinal))
+            .Select(l => l.Split('|'))
+            .ToDictionary(p => p[1], p => p[2], StringComparer.Ordinal);
+
+        // 空的結果長得跟乾淨的結果一樣，所以計數列先對 —— 讀壞了不能看起來像「框架什麼都沒命名」。
+        Assert.Equal($"part|[count]|{named.Count} framework-named", count);
+        Assert.Equal(4, named.Count);
+
+        // 這四個就是那道門的證據。名稱是在地化字串，所以只確認「不是空的」。
+        foreach (var part in new[] { "NavigationViewBackButton", "TogglePaneButton", "CloseButton", "AddButton" })
+        {
+            Assert.True(named.ContainsKey(part), $"{part} 不在 part| 那幾列裡，那道門就沒有證據了");
+            Assert.False(string.IsNullOrWhiteSpace(named[part]), $"{part} 的名稱是空的");
+        }
+
+        // 這些零件在 XAML 裡沒有任何名稱相關的屬性 —— 名稱只可能是框架的程式碼給的，
+        // 那正是「這段程式碼不在這個專案裡」的意思。
+        Assert.DoesNotContain(named.Keys, k => Probes().ContainsKey(k));
     }
 }

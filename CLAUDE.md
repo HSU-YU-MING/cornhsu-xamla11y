@@ -51,7 +51,7 @@
 
 - 巢狀的內容怎麼攤平成一串字（`<Button><StackPanel><TextBlock/></StackPanel></Button>`）
 - 哪些型別在 UIA 樹上**根本沒有節點**（`Wpf.HasPeer`）
-- 圖示字型算不算名稱、範本零件（`PART_`）誰來填
+- 圖示字型算不算名稱
 - 繫結的名稱、資料項目、`ToString()` 變成型別名
 
 這些**每一條都是在 WPF 上量出來的**。把 WPF 的這些行為套到 WinUI 上，
@@ -59,8 +59,7 @@
 
 ⚠ **這一段寫於第二輪之後，第三輪（2026-12-16）已經把其中三件量掉了** ——
 巢狀內容、哪些型別在 UIA 樹上沒有節點、空的 `Name` 跟完全不寫，下一節有答案。
-**還沒量的剩兩件**：`x:Uid`／資源帶進來的名稱（量不了，原因在下一節），
-以及範本零件（`PART_`）誰來填。
+**還沒量的剩一件**：`x:Uid`／資源帶進來的名稱（量不了，原因在下一節）。
 
 ### 第三輪量完了（2026-12-16）—— 四項有答案、一項量不了
 
@@ -263,7 +262,7 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
 |---|---|---|
 | 1 | 這個型別需要名稱嗎（四組策展集合） | 不是候選，**連分母都不進**（坑 107） |
 | 2 | 這個型別真的有探針量過嗎（`WinUi.Measured`） | `Blocked`：18／35（坑 108） |
-| 3 | 它在 `ControlTemplate` 裡嗎 | `Blocked`：範本零件沒量過 |
+| 3 | 它在 `ControlTemplate` 裡嗎 | 四道門，其餘照判（第六輪量過，見下面那節） |
 | 4 | 名稱從哪裡來（量到的那張表） | `Blocked`：`x:Uid`、綁定、`LabeledBy` |
 
 ⚠ **「這串字念不念得出意思」共用 WPF 那一支**（`NameResolver.Judge`）：那是螢幕閱讀器的事，
@@ -295,7 +294,7 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
   它會動到退出碼，也會讓四支的訊息分家，要另外量。
 - ~~`ToolTip` 對 WinUI 名稱的影響沒有直接量過~~ —— **2026-12-17 第四輪量過了，見下一節。**
 - ~~還沒量的 17 種型別~~ —— **2026-12-17 第五輪量了，12 種接上判定、5 種維持擋著，見下一節。**
-- 還沒量的：範本零件（`PART_`）。
+- ~~還沒量的：範本零件（`PART_`）~~ —— **2026-12-17 第六輪量過了，見下面那節。WinUI 這邊沒有沒量過的了。**
 
 ## 那 17 種沒探針的型別（2026-12-17 第五輪量過）
 
@@ -436,6 +435,73 @@ AutomationId 的那個預設**蓋掉了**。最小對照（`x:Name='q'`、`x:Uid
 `nodeId`），但產出端（`uiaoracle export-screen`）寫的 id 是從執行期的 UIA 樹讀的 ——
 **不要假設那個 id 等於 XAML 的 `x:Name`**。
 
+## 範本零件與 `AccessibilityView`（2026-12-17 第六輪量過）
+
+WinUI 最後一塊沒量的。第五輪結束時 `ControlTemplate` 裡的元素一律 `Blocked`，理由寫
+「名稱從套用範本的元素來（沒量過）」—— 括號裡那四個字就是這一輪要拿掉的。語料上這道門擋住 30 處。
+
+### 量到的：那句話四種情形裡錯三種
+
+| 探針 | XAML | UIA 回報的名稱 |
+|---|---|---|
+| `P_TplPartBare` | 裸零件，什麼都沒設 | **空的** |
+| `P_TplPartUnderNamedHost` | 宿主明寫 `AutomationProperties.Name` | **空的** |
+| `P_TplPartBarePresenter` | 內容是光禿的 `<ContentPresenter />` | **空的** |
+| `P_TplPartBound` | `Content="{TemplateBinding Content}"` | 宿主的內容 |
+| `P_TplPartLiteral` | 零件自己寫死的字 | 零件自己的字 |
+| `P_TplPartNamed` | 零件明寫 `AutomationProperties.Name` | 零件明寫的名稱 |
+
+所以**「名稱從宿主流進來」只有最後那種成立**（坑 112）。宿主自己的名稱不會流下去，
+光禿的 `ContentPresenter` 也不會把宿主的內容帶進來 —— 第一版把「有 `ContentPresenter` 子元素」
+當成擋得有理由，那會擋掉一個真問題。
+
+### 量到的第二件事：框架會在程式碼裡替自己的零件命名
+
+凍結檔多了 `part|` 這一種列，因為判定層靠它：
+
+```
+part|NavigationViewBackButton|上一步
+part|TogglePaneButton|關閉導覽
+part|CloseButton|關閉索引標籤
+part|AddButton|新增新的索引標籤
+```
+
+這些零件在 XAML 裡一個名稱相關的屬性都沒有，名稱只可能是 WinUI 的程式碼給的，
+**而那段程式碼不在被稽核的專案裡**。專案抄了系統範本再改（powertoys 的
+`CustomNavigationViewStyle.xaml` 就是），零件名稱照抄，於是那支系統控制項照樣會替它命名。
+報這種零件沒有名稱就是假紅燈。
+
+### 判定層：四道門，其餘照判
+
+1. **範本的 `TargetType` 是框架的控制項** → 擋著（上面那四列就是證據）。
+   ⚠ 判斷方式是**把前綴解析成命名空間**，不是「我認不認得這個型別」，也不是「有沒有前綴」——
+   這兩種寫法各錯一次，都是語料抓到的（坑 113）。
+2. **內容走 `TemplateBinding` 從宿主進來** → 擋著（宿主那格有沒有東西這支看不到）。
+   `Content="{TemplateBinding X}"` 與帶 `TemplateBinding` 的 `<ContentPresenter>` 子元素兩種寫法都認。
+3. **`PART_` 開頭** → 擋著（控制項會拿這個名字 `GetTemplateChild`）。跟 WPF 那一支同一句話。
+4. **專案自己的程式碼替它命名**（既有的 `Project.CodeNames`）→ 放過。
+
+其餘照判 —— 量到裸零件就是沒有名稱。
+
+### 順手撞到的：`AccessibilityView="Raw"`
+
+語料上三筆候選都帶這個屬性，而**這支工具以前完全不認得它**。量到的是元素
+整個不在 `FindAll` 走的那棵樹上（`peer|P_RawButton|absent`，而一模一樣沒設它的
+`P_NotRaw` 在、名稱是空的）。那棵正是螢幕閱讀器走的 control view，所以這不是
+「讀不到」而是「它不在」—— 不在樹上的元素沒有名稱可言（坑 114）。
+
+⚠ **這不代表「把可互動的控制項藏起來」沒問題。** powertoys 那個 `<ListView>` 是
+可點選的清單，卻被標成 `Raw`，螢幕閱讀器完全看不到它 —— 那很可能是個真問題，
+只是**另一條還沒有人寫的規則**。這一輪只負責不再拿「沒有名稱」去報它。
+
+### 這一輪在語料上的淨效果：少一筆假紅燈
+
+30 處全部還是擋著或放過，**一筆都沒有變成 finding**。唯一的數字變化是 powertoys
+325 → 324（上面那個 `Raw` 的 `<ListView>`）。
+
+聽起來像白做，但換掉的是**理由**：原本 30 處共用一句錯的話，現在分成四種各自成立的話。
+照舊那句去補救的人會去找「宿主為什麼沒把名稱傳下來」，而正確答案是「它從來不會傳」。
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
@@ -571,6 +637,10 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 102 | **`read-names.ps1 -NoBuild` 會讀到上一次的 exe** | 改了 `MainWindow.xaml` 再帶 `-NoBuild`，量到的是**舊視窗**，而眼睛看的是新 XAML。實際踩到的樣子是「read 0 probes」，但運氣差一點就是**乾淨地通過** —— 跟「`mv` 會讓 `dotnet build` 跳過重建」同一類 | 2026-12-16 驗 read-names.ps1 的四條退出路徑 |
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
+| 115 | **手列的清單抓不到你新加的東西** | `Every_reason_this_rule_gives_has_a_chinese_translation` 的理由清單是手打的，所以第六輪新加的兩句一句都沒被檢查，清單裡還留著一句規則早就不再吐的話。改成從 `WinUiNameRule.cs` 抽字串之後，**立刻抓到 `default:` 分支那句從來沒有中文** —— 跟 PR #59 同一種漏，只是躲在另一條路上。手列的清單等於沒有清單 | 第六輪的變異測試 |
+| 114 | **`AccessibilityView="Raw"` 的元素根本不在那棵樹上** | 這支工具以前完全不認得這個屬性（`grep AccessibilityView` 零筆）。量到的是 `peer|P_RawButton|absent` —— 不是「名稱是空的」，是**整個元素不在 `FindAll` 走的那棵樹上**（而那棵正是螢幕閱讀器走的 control view）。powertoys 的 `Controls/ContextMenu.xaml` 那個 `<ListView>` 就是這樣被誤報了一筆 | 第六輪 |
+| 113 | **「這是框架的型別嗎」這個判斷我連錯兩次** | 第一次問「KnownControls 認得它嗎」——`TeachingTip` 與 `ScrollBar` 都是框架的、都不在表上，門就開著放過去。第二次改問「TargetType 有沒有前綴」，以為專案自己的型別才要前綴 —— 但 `muxc:` 指的是 `using:Microsoft.UI.Xaml.Controls`，一樣是框架的。**兩次都是語料抓到的，不是測試**。正解是把前綴解析成命名空間再看它指到哪 | 第六輪 |
+| 112 | **一句寫得很像有道理的理由，可以四種情形裡錯三種** | 「範本零件的名稱從套用範本的元素流進來」這句話三輪沒人質疑。第六輪量完：裸零件、宿主有名稱的零件、光禿 `ContentPresenter` 的零件，**三種名稱都是空的**，只有內容真的走 `TemplateBinding` 的那一種成立。一律擋著看起來很安全，其實是把真問題跟拿不到混在同一句話裡（憲法第 2 條） | 第六輪 |
 | 109 | **框架自己會給名稱的型別，照表判就是假紅燈** | 第五輪量 `DatePicker`／`TimePicker` 的時候撞到的。那張表把這兩種放在「看 Header」，看起來合理 —— 但 `P_DatePickerBare`／`P_TimePickerBare` 什麼都沒設，UIA 回報的 Name 是「日期選擇器」「時間選擇器」，**框架給的在地化字串**，跟 `ProgressRing` 的「忙碌 」同一類。⚠ 實測：把這兩種從 `WinUi.SelfNaming` 拿掉，語料上立刻多 **6 筆假紅燈**（powertoys 4、autodarkmode 2，每一筆都是 `SettingsCard` 裡的裸選取器）。⚠ 而且 `SelfNaming` 原本只有 `NameSource.NoText` 那一條在查 —— 這兩種走的是 `Header`，所以會一路掉到「沒有名稱」。修法是把 `SelfNaming` 移到 `Missing()` 裡統一查，**少放一條就是一批假紅燈，而那很難從測試上看出來**。⚠ 同樣不能比對名稱的字串內容（換英文機器會是 "date picker"）。 | 第五輪實查（22 個探針、55 個語料專案） |
 | 110 | **「有探針」不等於「量到了」** | 第五輪補探針時被 `Every_judged_winui_type_has_a_probe_behind_it` 抓出來的：`P_MenuItem` 這個探針確實寫在 `MainWindow.xaml` 裡，所以那條測試（從 XAML 回推探針）認定 `MenuFlyoutItem` 量過了，要求它進 `Measured`。可是 **MenuFlyout 關著的時候項目根本不會被實體化**，那一列凍的是 `peer|P_MenuItem|absent`。把它算成量過，等於把一個拿不到答案的型別放進判定。⚠ 修法：回推的時候先扣掉 `absent` 的探針，並加一組 `WinUi.Unrealizable`（`ComboBoxItem`、`MenuFlyoutItem`、`ToggleMenuFlyoutItem`、`TreeView`）配專屬的理由句 —— **「量了而量到的是量不到」跟「我還沒去量」不是同一件事**，理由寫錯會讓下一個人去補一個補不出來的探針（上一版 `LabeledBy` 那句的同一類）。⚠ 反方向也釘：`Unrealizable` 裡每一種都要有一個 `absent` 的探針證明它，不然那一組會變成「想擋什麼就寫什麼」。 | 第五輪實查 |
 | 111 | **容器要自己的名稱，項目有名稱救不了它** | 我自己在第五輪的測試裡寫錯的：`Assert.Empty(WinUi("<GridView><GridViewItem Content=\"一格\"/></GridView>"))` —— 以為項目有名稱容器就沒事。測試紅了，而**錯的是我的預期不是規則**：量到的就是 `name|C_GridViewItems|List|-`，兩個項目都有 Name、容器自己是空的。螢幕閱讀器落在那個格線上時什麼都不會念。語料上 5 筆 `GridView` 的 finding 就是這種（顏色盤、相簿牆）。 | 第五輪寫測試時 |
