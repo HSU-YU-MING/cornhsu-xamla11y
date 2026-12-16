@@ -17,6 +17,30 @@ This project follows [Semantic Versioning](https://semver.org/).
   `HyperlinkButton` as `Hyperlink` -- so a rule keyed on the XAML type name would not match what UIA sees.
   Not in `XamlA11y.slnx` and not in CI: it is Windows-only and its `dotnet build` ends in a *false* MSB4062
   (the packaging output group fails after the exe is already written -- see the csproj header before touching it).
+- **The WinUI oracle's second round: 40 rows instead of 12.** The first round only covered controls that carry
+  their own content. This adds the cases a rule actually has to decide, and the answers are not what the
+  documentation would lead you to write:
+  - **A `ToolTip` does not become the name.** An icon-only `Button` with `ToolTipService.ToolTip` set reports an
+    empty name. "Add a tooltip and it is accessible" is a common belief, and this is the row that refutes it.
+  - **The name comes from the `Content` property, not from the visual tree.** A `Button` whose
+    `ControlTemplate` has no `ContentPresenter` at all -- its content is never rendered -- still reports the
+    content as its name. So the template cannot tell you whether a name exists, which is also why static
+    analysis is enough for this one.
+  - **`Header` counts on all ten controls that have one** (`TextBox`, `ComboBox`, `ToggleSwitch`, `Slider`,
+    `PasswordBox`, `NumberBox`, `CalendarDatePicker`, `AutoSuggestBox`, `Expander`, `RichEditBox`), which makes
+    `ComboBox` + `PlaceholderText` the single exception in the table.
+  - **`AutomationProperties.LabeledBy` works and rescues an otherwise empty control.**
+  - **The UIA `ControlType` disagrees with the XAML type name in eleven places**, up from three.
+  - **One name comes from the framework itself and is localized** (`ProgressRing`), so that row is not portable
+    across display languages. Recording the display language as a compared row was tried and removed: the
+    reading flapped between two values across consecutive runs while the measured name never moved, so it was
+    measuring the reader, not the app. A gate that reddens at random is the kind that gets switched off.
+  - **Item containers virtualize**, so a missing item row means "not realized", never "no name"; a closed
+    `ComboBox` realizes no items at all. The script writes `item|<id>[none]` rather than let that look clean.
+
+  Still not measured, and so still not rule material: `MenuFlyoutItem`, `NavigationViewItem`, `TabViewItem`,
+  `GridView`, `x:Uid` names, an empty `AutomationProperties.Name` versus none, and items bound through
+  `ItemsSource` to objects rather than strings.
 
 ### Fixed
 - **25 of the 55 corpus projects had no frozen numbers at all, and the comparison could not be gated.**

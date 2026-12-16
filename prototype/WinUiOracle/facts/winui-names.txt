@@ -1,33 +1,94 @@
-# WinUI 3 的預設 AutomationPeer 會不會從內容自動生出名稱。真值由 read-names.ps1 實跑讀出來：
-# 開一個真的 WinUI 視窗（MainWindow.xaml），從 UIA client 走它的樹，每個探針一列。
-# name|<AutomationId>|<UIA ControlType>|<UIA 回報的 Name，空的寫 ->
+# WinUI 3 的預設 AutomationPeer 會不會生出名稱、生得出來是從哪裡。真值由 read-names.ps1 實跑讀出來：
+# 開一個真的 WinUI 視窗（MainWindow.xaml），從 UIA client 走它的樹。
 #
-# ⚠ MainWindow.xaml 裡每一個控制項都**只有內容、沒有 AutomationProperties.Name**，這是這支存在的
-#   全部理由。名稱字串刻意每個都不一樣（「按鈕的字」「核取方塊的字」…），所以從 Name 讀回什麼
-#   就看得出它是從哪個屬性來的 —— 不是我在旁邊註解「這個應該來自 Content」。
+#   name|<AutomationId>|<UIA ControlType>|<UIA 回報的 Name，空的寫 ->
+#   item|<容器 id>[n]|<UIA ControlType>|<Name>      ← 項目容器的第 n 個項目
 #
-# 量到的兩件事，查文件查不到：
+# ⚠ 視窗裡每一個控制項都**只有內容、沒有 AutomationProperties.Name**（LabeledBy 那兩個除外，
+#   它們量的就是 LabeledBy）。這是這支存在的全部理由。名稱字串刻意每個都不一樣，所以從 Name
+#   讀回什麼就看得出它是從哪個屬性來的 —— 不是我在旁邊註解「這個應該來自 Content」。
 #
-# 1. ⚠ PlaceholderText 在 TextBox 上會變成名稱，在 ComboBox 上不會。
-#    P_TextBox 只有 PlaceholderText="預留文字" → Name 就是它。
-#    P_ComboBox 只有 PlaceholderText="下拉的預留文字" → Name 是**空的**。
-#    同一個屬性名、兩種行為，所以規則不能照屬性名寫。
+# ⚠ **空名稱不是失敗，是答案。** 那幾列（`|-`）就是規則要抓的東西。
 #
-# 2. ⚠ UIA 回報的 ControlType 跟 XAML 型別名對不上三個地方：
-#    ToggleButton → Button、ToggleSwitch → Button、HyperlinkButton → Hyperlink。
-#    照型別名寫的規則會跟 UIA 看到的東西對不起來。
+# ── 量到的，照重要性排 ───────────────────────────────────────────────────
 #
-# ⚠ 這張表只蓋了 12 個型別，而且都是「控制項自己帶內容」那一類。
-#   還沒量的：項目容器（ListView／GridView 的項目）、LabeledBy、範本長出來的控制項、
-#   Icon-only 的按鈕（AutomationProperties.Name 真的缺的那一種，也就是規則要抓的那一種）。
-#   **沒量過的不要寫進規則。**
+# 1. ⚠ **ToolTip 不會變成名稱。** P_IconButtonWithTooltip 只有一個圖示當內容，外加
+#    ToolTipService.ToolTip="工具提示的字" —— Name 是**空的**。這條最值得寫成規則：
+#    「加個 ToolTip 就有無障礙名稱了」是很常見的誤解，而工具查得到、人查不到。
+#
+# 2. ⚠ **名稱來自 Content 這個「屬性」，不是來自視覺樹。** P_TemplateWithoutPresenter 的
+#    ControlTemplate 裡連 ContentPresenter 都沒有，內容根本沒被畫出來，Name 照樣是那段字。
+#    所以**看範本判斷不了**有沒有名稱 —— 這也表示靜態分析在這一格是夠用的。
+#
+# 3. ⚠ **PlaceholderText 在 TextBox 上算、在 ComboBox 上不算。** 而 Header 在這裡量到的
+#    八種控制項上**全部都算**（TextBox／ComboBox／ToggleSwitch／Slider／PasswordBox／
+#    NumberBox／CalendarDatePicker／AutoSuggestBox／Expander／RichEditBox）。
+#    所以 ComboBox + PlaceholderText 是這張表裡唯一的例外，規則不能照屬性名寫。
+#
+# 4. ⚠ **UIA 回報的 ControlType 跟 XAML 型別名對不上十一處**，照型別名寫的規則會對不起來：
+#    HyperlinkButton→Hyperlink、ToggleButton→Button、ToggleSwitch→Button、
+#    CalendarDatePicker→Button、AppBarButton→Button、NumberBox→Spinner、
+#    AutoSuggestBox→Group、Expander→Group、PasswordBox→Edit、RichEditBox→Edit、
+#    ProgressRing→ProgressBar、ListView→List。
+#
+# 5. **LabeledBy 真的有效，而且救得回空的。** P_LabeledComboBox 沒有 Header 也沒有 Content，
+#    本來會是空的，指了 LabeledBy 之後 Name 就是被指元素的字。
+#
+# 6. ⚠ **ComboBox 關著的時候一個項目都讀不到**（`item|C_ComboBoxItems[none]`），即使
+#    SelectedIndex=0。ComboBoxItem 要等下拉打開才被實體化。
+#    ListView 的項目讀得到，但那是因為這裡刻意給了 Height、只放兩三筆 ——
+#    **ListView／GridView 會虛擬化，看不到的項目不會出現在樹上**。
+#    所以 `item|` 那幾列少一筆的意思是「沒被實體化」，**不是**「沒有名稱」。
+#
+# 7. ⚠ **P_ProgressRing 的名稱既不是內容也不是作者給的 —— 是框架自己的在地化字串**
+#    （這台機器顯示語言 zh-TW，所以是「忙碌」，而且**後面帶一個空格**）。
+#    換成英文機器會是 "Busy "，那一列會報漂移 —— 那是語言不是回歸。
+#    曾經把顯示語言也記成一列想讓這件事自己說明，拿掉了：那個讀數在連續幾次執行之間
+#    在 zh-TW 與 en-US 之間跳，而量到的名稱每次都是中文那個，所以那一列量的是**讀取端
+#    自己的執行緒**，不是產生名稱的那個 App。為什麼跳**不知道**（腳本外面連抽六次都是 zh-TW）。
+#    詳情寫在 read-names.ps1 裡。
+#
+# ── 還沒量的（**沒量過的不要寫進規則**）─────────────────────────────────
+#
+#   MenuFlyoutItem、NavigationViewItem、TabViewItem、DataGrid 的格（要先打開或要套件）、
+#   GridView（跟 ListView 應該同形狀，但沒驗過）、
+#   x:Uid 來的在地化名稱、AutomationProperties.Name 空字串 vs 沒寫的差別、
+#   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
+item|C_ComboBoxItems[none]|-|-
+name|C_ComboBoxItems|ComboBox|-
+item|C_ListViewIconOnly[0]|ListItem|-
+name|C_ListViewIconOnly|List|-
+item|C_ListViewItems[0]|ListItem|清單項目一
+item|C_ListViewItems[1]|ListItem|清單項目二
+name|C_ListViewItems|List|-
+item|C_ListViewStrings[0]|ListItem|清單字串一
+item|C_ListViewStrings[1]|ListItem|清單字串二
+item|C_ListViewStrings[2]|ListItem|清單字串三
+name|C_ListViewStrings|List|-
+name|P_AppBarButton|Button|命令列按鈕的字
+name|P_AutoSuggestBox|Group|建議框的標頭
 name|P_Button|Button|按鈕的字
+name|P_CalendarDatePicker|Button|日期選擇的標頭
 name|P_CheckBox|CheckBox|核取方塊的字
 name|P_ComboBox|ComboBox|-
 name|P_ComboBoxWithHeader|ComboBox|下拉的標頭
+name|P_Expander|Group|展開器的標頭
 name|P_HyperlinkButton|Hyperlink|超連結的字
+name|P_IconButtonWithTooltip|Button|-
+name|P_IconOnlyButton|Button|-
+name|P_Image|Image|-
+name|P_LabeledComboBox|ComboBox|被指向的標籤
+name|P_LabeledTextBox|Edit|被指向的標籤
+name|P_NumberBox|Spinner|數字框的標頭
+name|P_PasswordBox|Edit|密碼框的標頭
+name|P_PathOnlyButton|Button|-
+name|P_ProgressBar|ProgressBar|-
+name|P_ProgressRing|ProgressBar|忙碌 
 name|P_RadioButton|RadioButton|選項按鈕的字
+name|P_RichEditBox|Edit|RichEdit 的標頭
 name|P_Slider|Slider|滑桿的標頭
+name|P_TemplatedButton|Button|範本按鈕的字
+name|P_TemplateWithoutPresenter|Button|沒有呈現器的字
 name|P_TextBlock|Text|文字區塊的字
 name|P_TextBox|Edit|預留文字
 name|P_TextBoxWithHeader|Edit|標頭的字
