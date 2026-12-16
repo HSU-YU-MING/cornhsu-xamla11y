@@ -22,6 +22,37 @@ This project follows [Semantic Versioning](https://semver.org/).
   10% 是實查選的（這裡 55 個語料專案 ＋ XamlFit 的 55 個），理由寫在 `Trust.cs`。
   XamlFit 同一天改成同一條線、同一個常數值（它那邊 `avalonia` 本來是 exit 0，現在是 3）。
 
+### Added
+- **WinUI／UWP 的檔現在會被檢查名稱了**（`WinUiNameRule`）。在這之前它們整個不被分析，
+  所以「這個 WinUI 按鈕沒有名稱」工具連看都沒看 —— 憲法第 2 條的「工具沒看到」那一邊。
+  三輪量測（69 個探針凍在 `prototype/WinUiOracle/facts/winui-names.txt`）把名稱從哪裡來
+  量清楚之後，這一版把那張表接上判定。
+
+  **跑的是名稱那四組**（`control-names`／`input-names`／`list-names`／`item-names`），
+  ⚠ **其餘十三種一條都不跑** —— 那些是對 WPF 實查出來的，套過去就是拿一個框架的事實去判
+  另一個框架（坑 106 那兩筆誤報就是那個形狀）。報告會分開講：主控台印
+  「只查了名稱：278 個 WinUI/UWP 檔」，JSON 多一格 `summary.namesOnlyFiles`。
+
+  ⚠ 規則有三道門，每一道都是接的時候才發現非有不可的：
+  1. **誰算候選** —— 第一版把量到的「名稱不會從文字來」當成「所以沒有名稱就是錯」，
+     那是兩個不同的主張，結果 `<ScrollViewer MaxHeight="200">` 被報成 `list-no-name`。
+     powertoys 上實測 **669 筆**（坑 107）。
+  2. **這個型別真的有探針量過嗎** —— 那幾組集合是照型別關係列的，35 種會被判定、
+     只有 18 種有探針。`MenuFlyoutItem` 甚至放錯組（它的字在 `Text`、不在 `Content`）。
+     沒量過的走「不知道」（坑 108）。
+  3. **範本零件** —— `ControlTemplate` 裡的元素名稱從套用範本的那個元素流進來，
+     而範本零件三輪都沒量過（powertoys 的 `Styles/TeachingTip.xaml` 實測 6 筆假紅燈）。
+
+  **升級必做**：語料基準動了 7 列（有 WinUI 檔的那 7 個專案），48 列一筆都沒變。
+  `scottplot` 的退出碼 **0 → 1** —— 那是真的紅燈：它的 `Sandbox.WinUI.Desktop/MainPage.xaml`
+  有一個 `<NumberBox>` 旁邊擺了 `<TextBlock>` 當標籤，但沒有 `Header`／`AutomationProperties.Name`／
+  `LabeledBy`，螢幕閱讀器念不出任何東西。專案裡有 WinUI 檔的，這一版會開始對它們報名稱。
+
+- ⚠ **「只有 X% 是 WPF」那道門的訊息會補一句「其中 N 個只查了名稱」**。
+  **判定沒改、只改訊息**（跟 XamlFit 坑 187 同一類）：那道門的分母還是 `Foreign`，
+  所以退出碼與四支工具的位子完全不變。改訊息是因為一個真的查了 19 個檔、報了 45 筆的專案，
+  不能看起來像什麼都沒查。 ⚠ 要不要讓「只查了名稱」算進分母是**另一個決定**，會動到退出碼。
+
 ### Fixed
 - ⚠ **兩種命名空間記號都有的檔不再被當成 WPF 稽核**（坑 106）。`DialectOf` 原本把
   「同時看到 `using:` 與 `clr-namespace:`」判成「WPF，而且**有記號**」，而有記號就不進

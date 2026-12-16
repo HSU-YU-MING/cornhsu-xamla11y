@@ -34,7 +34,16 @@ public static class ConsoleReport
         if (r.CodeBuilt.Any) o.WriteLine("  " + Summary.CodeBuilt(r.CodeBuilt, lang));
         if (r.Checks.Where(c => c.Off).ToList() is { Count: > 0 } off) o.WriteLine(lang.T("  turned off: ", "  關掉的：") + string.Join(lang.T(", ", "、"), off.Select(c => lang.CheckTitle(c.Check))));
         if (r.Gaps.Excluded > 0) o.WriteLine(lang.T($"  excluded: {r.Gaps.Excluded} XAML file(s)", $"  排除 {r.Gaps.Excluded} 個 XAML 檔"));
-        foreach (var g in r.Foreign.GroupBy(f => f.Dialect)) o.WriteLine(lang.T($"  not checked: {g.Count()} {g.Key} file(s) (WPF only)", $"  沒有檢查：{g.Count()} 個 {g.Key} 檔（只看 WPF）"));
+        var namesOnly = r.NamesOnly.ToHashSet(StringComparer.Ordinal);
+        foreach (var g in r.Foreign.GroupBy(f => f.Dialect))
+        {
+            // ⚠ 分開講。這些檔跑了名稱、沒跑其他十三種 —— 說「沒有檢查」是假話，
+            //   說「檢查過了」更是假話。
+            var named = g.Count(f => namesOnly.Contains(f.File));
+            if (named == 0) o.WriteLine(lang.T($"  not checked: {g.Count()} {g.Key} file(s) (WPF only)", $"  沒有檢查：{g.Count()} 個 {g.Key} 檔（只看 WPF）"));
+            else if (named == g.Count()) o.WriteLine(lang.T($"  names only: {named} {g.Key} file(s) — the other checks are measured on WPF", $"  只查了名稱：{named} 個 {g.Key} 檔（其他幾種是對 WPF 實查出來的，沒套）"));
+            else o.WriteLine(lang.T($"  names only: {named} of {g.Count()} {g.Key} file(s); {g.Count() - named} not checked", $"  {g.Count()} 個 {g.Key} 檔有 {named} 個只查了名稱，其餘 {g.Count() - named} 個沒有檢查"));
+        }
         foreach (var f in r.ParseErrors) o.WriteLine(lang.T("  !! could not parse ", "  !! 讀不懂 ") + Text.Safe(f) + (r.ParseWhy.TryGetValue(f, out var why) ? lang.T(": ", "：") + Text.Safe(why) : ""));
         foreach (var d in r.Gaps.Unreadable) o.WriteLine(lang.T("  !! could not read the folder ", "  !! 資料夾讀不到 ") + Text.Safe(d));
         foreach (var f in r.InvalidIgnores) o.WriteLine($"  !! {Text.Safe(lang.Ignore(f))}");

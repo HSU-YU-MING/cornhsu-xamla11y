@@ -313,6 +313,28 @@ public static class WinUi
     ///   **真的沒有無障礙名稱**。規則報它不是誤報，是對的；而且 WinUI 比 WPF **更需要**這條規則。
     ///   不要因為「看起來明明有字」就把它當成工具判錯。
     /// </summary>
+    /// <summary>
+    /// ⚠ **真的有探針量過的型別。** 上面那幾組集合是照 WinUI 的文件與型別關係列的，
+    /// 比量到的多 —— 35 種會被判定的型別裡，只有 18 種有探針站在後面。
+    ///
+    /// 沒有這道門的時候，規則會對 `MenuFlyoutItem`、`NavigationViewItem`、`TabViewItem`、
+    /// `GridView`… 開火，而那是**沒有實查的判定**（憲法第 3 條）。powertoys 上實測，
+    /// 這道門關掉會多報 `<MenuFlyoutItem x:Name="PinMenuItem" Click="Pin_Click" />` 這種 ——
+    /// 而 MenuFlyoutItem 的字其實在 `Text`，不在 `Content`，上面那張表根本放錯組。
+    ///
+    /// ⚠ `ComboBoxItem` **刻意不在這裡**：它不是「還沒量」，是**量過而且量不到** ——
+    /// ComboBox 關著的時候一個項目都不會被實體化（坑 105），所以那一列是 `[none]`。
+    ///
+    /// ⚠ 這份名單由 <c>WinUiTableTests</c> 拿 `MainWindow.xaml` 的探針回推核對：
+    /// 往上面幾組加型別卻沒加探針，測試會紅，不會默默開始開火。
+    /// </summary>
+    public static readonly HashSet<string> Measured = new(StringComparer.Ordinal)
+    {
+        "Button", "CheckBox", "RadioButton", "HyperlinkButton", "ToggleButton", "AppBarButton",
+        "ComboBox", "TextBox", "PasswordBox", "RichEditBox", "AutoSuggestBox", "NumberBox",
+        "Slider", "ToggleSwitch", "CalendarDatePicker", "Expander", "ListView", "ListViewItem",
+    };
+
     public const int ContentNameDepth = 1;
 
     /// <summary>

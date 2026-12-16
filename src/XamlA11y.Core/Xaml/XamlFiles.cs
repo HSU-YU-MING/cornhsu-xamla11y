@@ -102,6 +102,9 @@ public static class XamlFiles
     /// </summary>
     public static readonly string[] XamlExtensions = [".xaml", ".axaml"];
 
+    /// <summary>⚠ 這個字串是報告裡的方言名，也是「只查名稱」那條路的判斷依據 —— 兩邊要對得起來。</summary>
+    public const string WinUiDialect = "WinUI/UWP";
+
     public static List<string> Enumerate(string root, string extension, IReadOnlyList<string> exclude, ScanGaps? gaps = null)
         => Enumerate(root, [extension], exclude, gaps);
 
@@ -242,7 +245,7 @@ public static class XamlFiles
                 else if (a.Value.StartsWith("clr-namespace:", StringComparison.Ordinal)) sawClr = true;
             }
 
-        if (sawUsing && !sawClr) return ("WinUI/UWP", true);
+        if (sawUsing && !sawClr) return (WinUiDialect, true);
 
         // ⚠ 坑 106：**兩種記號都有的時候，答案不是 WPF，是「說不出來」。**
         //

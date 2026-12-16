@@ -105,6 +105,16 @@ public static class Auditor
                 SameNameRule.Check(ctx, e);
                 LabelRule.Check(ctx, e);
             }
+        // ⚠ WinUI／UWP：**只跑名稱**。其餘十三種規則是對 WPF 實查出來的，套過去就是拿
+        //   一個框架的事實去判另一個框架 —— powertoys 的 NewPlusPage.xaml 被當成 WPF 判的
+        //   那兩筆誤報（坑 106）就是那個形狀。
+        foreach (var doc in project.NamesOnlyDocs)
+            foreach (var e in doc.Root.DescendantsAndSelf())
+            {
+                if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
+                WinUiNameRule.Check(ctx, e);
+            }
+
         FocusRule.Check(ctx);
         ctx.RunLater();
         return ctx.Finish();
@@ -259,6 +269,7 @@ public sealed class Context(Project project, AuditOptions options)
             ParseErrors = Project.ParseErrors,
             ParseWhy = Project.ParseWhy,
             Foreign = Project.Foreign,
+            NamesOnly = [.. Project.NamesOnlyDocs.Select(d => d.File)],
             Themes = Project.Themes,
             Gaps = Project.Gaps,
             UnknownControls = [.. _unknown.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value))],

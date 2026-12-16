@@ -247,6 +247,61 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
 50% WPF → exit 0。只測會紅的那一側等於沒證明它不會亂紅。
 退回舊條件會讓前者紅（實際變異過）。
 
+## WinUI 的判定層：**只跑名稱**（2026-12-17 接上）
+
+在這之前 WinUI 的檔整個不被分析，所以「這個 WinUI 按鈕沒有名稱」工具連看都沒看 ——
+憲法第 2 條的「工具沒看到」那一邊。三輪量測（69 個探針）把名稱從哪裡來量清楚之後，
+`WinUiNameRule` 把那張表接上判定。
+
+**跑的是名稱那四組**（`control-names`／`input-names`／`list-names`／`item-names`），
+**其餘十三種一條都不跑** —— 那些是對 WPF 實查出來的，套過去就是拿一個框架的事實去判另一個，
+而那正是坑 106 那兩筆誤報的形狀。
+
+規則依序問四件事，前三件都是門：
+
+| 順序 | 問什麼 | 答「不知道」的時候 |
+|---|---|---|
+| 1 | 這個型別需要名稱嗎（四組策展集合） | 不是候選，**連分母都不進**（坑 107） |
+| 2 | 這個型別真的有探針量過嗎（`WinUi.Measured`） | `Blocked`：18／35（坑 108） |
+| 3 | 它在 `ControlTemplate` 裡嗎 | `Blocked`：範本零件沒量過 |
+| 4 | 名稱從哪裡來（量到的那張表） | `Blocked`：`x:Uid`、綁定、`LabeledBy` |
+
+⚠ **「這串字念不念得出意思」共用 WPF 那一支**（`NameResolver.Judge`）：那是螢幕閱讀器的事，
+不是框架的事，寫第二份只會漂開。字型那一格給 `null` —— WinUI 的圖示字型還沒量過。
+
+### 語料實測（55 個專案，7 列漂移、48 列一筆都沒變）
+
+| 專案 | findings | 退出碼 |
+|---|---|---|
+| powertoys | 7 → 320 | 1（不變） |
+| autodarkmode | 0 → 45 | 3（不變） |
+| stylophone | 0 → 31 | 3（不變） |
+| livecharts2 | 18 → 27 | 1（不變） |
+| nugetpe | 131 → 139 | 1（不變） |
+| avalonia | 0 → 3 | 3（不變） |
+| **scottplot** | 0 → 1 | **0 → 1** |
+
+⚠ `scottplot` 是唯一退出碼變了的，而且是**真的紅燈**：`Sandbox.WinUI.Desktop/MainPage.xaml` 的
+`<NumberBox x:Name="ScaleValueBox">` 旁邊擺了一個 `<TextBlock Text="Scale factor (%)"/>` 當標籤，
+但沒有 `Header`、沒有 `AutomationProperties.Name`、沒有 `LabeledBy` —— 螢幕閱讀器念不出任何東西。
+`avalonia` 那 3 筆也是同一種（它的 `samples/WinUIEmbedSample` 真的是 WinUI XAML，不是誤判）。
+
+### ⚠ 還沒做的，而且卡點已經不是「沒量過」
+
+- **那道門的分母還沒動。** WinUI 的檔**同時**還算 `Foreign`，所以「只有 X% 是 WPF」那道門與
+  四支工具的位子完全不變。代價是兩個純 WinUI 的專案（autodarkmode、stylophone）會同時出現
+  「45 筆 fail」與「結果不可信」。**訊息已經改成不說假話**（會補一句「其中 19 個只查了名稱」，
+  判定沒改、只改訊息，跟 XamlFit 坑 187 同一類），但**要不要讓「只查了名稱」算進分母是另一個決定** ——
+  它會動到退出碼，也會讓四支的訊息分家，要另外量。
+- **`ToolTip` 對 WinUI 名稱的影響沒有直接量過。** 現在的作法是不把它當名稱 ——
+  那是 WPF 量到的預設（`ToolTip 只給 HelpText`），而且 UIA 的 Name／HelpText 本來就是兩格。
+  **把它當名稱才是沒實查的主張**，所以方向是安全的；powertoys 的 317 筆新 finding 裡有 7 筆的
+  元素帶 `ToolTip`，下一輪 oracle 值得補一個探針把它釘死。
+- 還沒量的型別：範本零件（`PART_`）、`GridView`、`TreeView`／`TreeViewItem`、
+  `NavigationViewItem`、`TabViewItem`、`MenuFlyoutItem`（它還放錯組）、`DatePicker`／`TimePicker`、
+  `SplitButton` 那一家、`ListBox`。這 17 種現在走 `Blocked`，所以不會誤報，只會讓可解析率難看 ——
+  **而那個難看是誠實的**。
+
 ## `x:Uid`：WPF 這邊**不要**不判（2026-12-16 量過）
 
 WinUI 的 `x:Uid` 會從 `.resw` 把 `AutomationProperties.Name` 帶進來，而靜態分析看不到資源裡
@@ -420,6 +475,8 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 102 | **`read-names.ps1 -NoBuild` 會讀到上一次的 exe** | 改了 `MainWindow.xaml` 再帶 `-NoBuild`，量到的是**舊視窗**，而眼睛看的是新 XAML。實際踩到的樣子是「read 0 probes」，但運氣差一點就是**乾淨地通過** —— 跟「`mv` 會讓 `dotnet build` 跳過重建」同一類 | 2026-12-16 驗 read-names.ps1 的四條退出路徑 |
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
+| 108 | **那張表上「會被判定」的型別有 35 種，真的有探針量過的只有 18 種** | 接 WinUI 判定層的時候發現的。`Interactive`／`Inputs`／`Lists`／`Items` 那幾組是照 WinUI 的型別關係列的 —— 看起來像量測結果，其實是**推論**。沒有門的話規則會對 `MenuFlyoutItem`、`NavigationViewItem`、`TabViewItem`、`GridView`、`TreeView`… 開火（憲法第 3 條：每條規則都要來自實查）。 ⚠ **而且表本身就放錯了一個**：`MenuFlyoutItem` 被放進 `Contents`，可是它的字在 `Text`、不在 `Content` —— 照表判它會永遠說「沒有名稱」。powertoys 上實測，這道門擋掉 15 筆。 ⚠ 修法是 `WinUi.Measured`（18 種），規則第二道就問它。 ⚠ **`ComboBoxItem` 刻意不在名單裡，而它跟其他 17 種不是同一回事**：它不是「還沒量」，是**量過而且量不到** —— ComboBox 關著的時候一個項目都不會被實體化（坑 105），所以那一列凍的是 `[none]`。 ⚠ `WinUiTableTests.Every_judged_winui_type_has_a_probe_behind_it` 從 `MainWindow.xaml` 的探針回推核對，兩個方向都釘：往那幾組加型別卻沒加探針會紅。**名單偷加一個沒探針的型別，變異驗過會紅 2 條。** | 接判定層時實查（55 個語料專案） |
+| 107 | **「名稱不會從文字來」跟「所以沒有名稱就是錯」是兩個不同的主張** | WinUI 判定層第一版踩的，而且踩得很大聲：powertoys 上一口氣報了 **669 筆**。量到的 `NoTexts` 那一組講的是「這一種控制項沒有『純文字』那一步」——它回答的是**名稱會從哪裡來**，不是**誰需要名稱**。第一版把這一組直接接到「沒有名稱 → 報」，於是 `<ScrollViewer MaxHeight="200">` 被報成 `list-no-name`。 ⚠ 要名稱的是那四組策展過的集合（跟 WPF 那一支同一個範圍），不是「所有沒有文字步驟的」。修完 669 → 356。 ⚠ 這一條的形狀值得記住：**一張量出來的表，接到判定的時候可以接錯**。表是對的、判定是錯的，而且表上每一格都還驗得過。 ⚠ 另外三個也是接的時候才發現的：**範本零件**（`ControlTemplate` 裡的 `<Button x:Name="ActionButton">`，名稱從套用範本的元素流進來，而範本零件三輪都沒量過 —— powertoys 的 `Styles/TeachingTip.xaml` 實測 6 筆假紅燈）、**`PlaceholderText` 忘了接**（量到「在 TextBox 上算、在 ComboBox 上不算」，是那張表唯一的例外，漏接等於對有名字的 TextBox 報沒名字）、**`LabeledBy` 的理由寫錯**（寫成「沒量過」，可是它**量過而且真的有效** —— 不知道的是被指元素寫了什麼字，所以理由要講那一件，不要講假的）。 | 接判定層時在 powertoys 上實跑 |
 | 106 | **兩種命名空間記號都有的時候，答案不是 WPF，是「說不出來」** | `DialectOf` 的 `sawUsing && !sawClr` 判 WinUI，而**兩種都有**就掉到最後一行 `return (null, sawClr)` = **「WPF，而且有記號」**。有記號就不進 `ResolveAmbiguous`，所以鄰居全是 WinUI 也救不回來 —— **跟坑 99 同一個形狀**（說不出框架的檔被當成 WPF，還順便鎖住不讓鄰居投票）。 ⚠ **它真的在開火**：`powertoys` 的 `src/settings-ui/Settings.UI/SettingsXAML/Views/NewPlusPage.xaml` 是貨真價實的 WinUI 頁（五個 `using:`、根元素 `NavigablePage`），只因為多宣告了一個**沒在用的** `xmlns:local="clr-namespace:…ViewModels"` 就被用 WPF 的規則判，**兩筆 finding 全是誤報**：一筆拿 WPF 的「`ContentControl` 沒有 `AutomationPeer`」去講 WinUI 的自訂控制項；另一筆報 `<Button x:Uid="FileCreationButton">` 的名稱是圖示字元 —— 而 **`x:Uid` 正是 WinUI 從 `.resw` 帶名稱進來的那條路**，我們看不到那份資源。 ⚠ 語料實查（55 個專案）：兩種記號都有的檔 **13 個** —— avalonia 10（清一色 Avalonia 的目錄 → 投票判 Avalonia，對）、modernwpf 2（目錄裡一個 Avalonia 檔都沒有 → 留在 WPF，對）、powertoys 1（WinUI 占多數的目錄 → 判 WinUI，對）。三個方向都是對的，所以**修法就是「不要標記號」**，把它交回既有的鄰居投票。 ⚠ **不要改成「兩種都有就一律當 WinUI」**：modernwpf 那兩個檔會被誤判成 WinUI 而整個不稽核。測試三個方向都釘（鄰居是 WinUI／鄰居是 WPF／沒有鄰居可問），**兩種錯法都變異驗過**（改回舊行為紅 1、改成一律 WinUI 也紅 1）。 ⚠ 沒有鄰居可問的時候它仍然是 WPF —— 那是**預設**，不是判定。 ⚠ 語料基準動了一列：powertoys findings **9 → 7**、fail 4 → 3、可解析率的 judged 19 → 18、unknown **16 → 8**，其餘 54 列一筆都沒變 | 語料實跑（55 個專案）＋ 三方向最小對照 |
 | 105 | **虛擬化的項目「沒出現」跟「沒有名稱」在 UIA 樹上長得一樣** | `ListView`／`GridView` 會虛擬化，看不到的項目根本不在樹上；`ComboBox` 關著的時候**一個項目都沒有**（即使 `SelectedIndex=0`）。所以少一列的意思是「沒被實體化」而不是「沒有名稱」—— 又一次坑 98／99 的形狀。`read-names.ps1` 用 `item|<id>[none]` 把「一個項目都沒有」寫成一列，不讓它跟乾淨的結果長得一樣；`MainWindow.xaml` 的容器刻意給 `Height`、只放兩三筆 | 2026-12-16 量 WinUI 第二輪 |
 

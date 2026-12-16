@@ -35,6 +35,8 @@ public static class JsonReport
             parseErrors = r.ParseErrors.Count,
             parseErrorFiles = r.ParseErrors,
             foreignFiles = r.Foreign.GroupBy(f => f.Dialect).Select(g => new { dialect = g.Key, files = g.Count() }),
+            // ⚠ foreignFiles 的子集：這些檔跑了名稱、沒跑其他十三種
+            namesOnlyFiles = r.NamesOnly.Count,
             candidates = r.Candidates,
             judged = r.Judged,
             blocked = r.Blocked,
