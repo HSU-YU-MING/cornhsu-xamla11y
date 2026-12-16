@@ -50,15 +50,43 @@ try {
     $rows = @()
     $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                          [System.Windows.Automation.Condition]::TrueCondition)
-    foreach ($e in $all) {
-        $id = $e.Current.AutomationId
-        if ($id -notlike 'P_*') { continue }
+    function Row([object]$e) {
         $type = $e.Current.ControlType.ProgrammaticName -replace 'ControlType\.', ''
         $name = $e.Current.Name
         if ([string]::IsNullOrEmpty($name)) { $name = '-' }
-        $rows += "name|$id|$type|$name"
+        return @($type, $name)
     }
-    $rows = $rows | Sort-Object
+    foreach ($e in $all) {
+        $id = $e.Current.AutomationId
+        # P_ = one control, measured on its own. C_ = an item container: its items carry no
+        # x:Name, so they have no AutomationId, and walking the container is the only way in.
+        if ($id -notlike 'P_*' -and $id -notlike 'C_*') { continue }
+        $r = Row $e
+        $rows += "name|$id|$($r[0])|$($r[1])"
+        if ($id -notlike 'C_*') { continue }
+        # WARNING: ListView/GridView virtualize. An item that is not visible is never realized and
+        # does not appear in the tree at all, so a MISSING item row means "not realized", never
+        # "no name". That is why the containers in MainWindow.xaml are given a Height and only a
+        # few items each. The [none] row below keeps "no items at all" from looking like clean.
+        $kinds = @([System.Windows.Automation.ControlType]::ListItem,
+                   [System.Windows.Automation.ControlType]::TreeItem,
+                   [System.Windows.Automation.ControlType]::DataItem)
+        $items = @()
+        foreach ($k in $kinds) {
+            $cond = New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $k)
+            $items += @($e.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))
+        }
+        $i = 0
+        foreach ($it in $items) {
+            $r = Row $it
+            $rows += "item|$id[$i]|$($r[0])|$($r[1])"
+            $i++
+        }
+        if ($i -eq 0) { $rows += "item|$id[none]|-|-" }
+    }
+    # Sort by the id first so a container and its items stay together, then by the whole row.
+    $rows = $rows | Sort-Object @{Expression={$_.Split("|")[1] -replace "\[.*",""}}, @{Expression={$_}}
 } finally {
     # Only ever the process this script started, by its own id.
     if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
@@ -78,7 +106,18 @@ if ($Update) {
     exit 0
 }
 
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' })
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' })
+# WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
+# from content and not from the author, and it is localized. Frozen here on a zh-TW display
+# language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "
+# and a drift on that row alone; that is the display language, not a regression.
+#
+# This script DID record the display language as a compared row, to make that self-explanatory.
+# It had to come out: across consecutive runs the reading flapped between zh-TW and en-US while
+# the measured name stayed the Chinese one EVERY time, 41 rows against 41 with only the culture
+# row differing. So the row was measuring this reader's own thread, not the app that produced the
+# name -- noise, and a gate that reddens at random is the kind that gets switched off. Why it
+# flaps is NOT known: six bare samples outside this script read zh-TW every time.
 $diff = Compare-Object -ReferenceObject $want -DifferenceObject $rows
 if ($diff) {
     "drift ($($want.Count) frozen, $($rows.Count) measured):"

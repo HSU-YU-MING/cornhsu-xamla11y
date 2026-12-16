@@ -21,7 +21,7 @@
 | 每一筆訊息的中文 | `Report/Zh.cs`（照英文句型翻） |
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
-| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`，`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
+| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（40 列：`P_` 是單一控制項，`C_` 是項目容器＋它的項目），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
 | 能不能信（exit 3） | `Report/Trust.cs` |
@@ -257,6 +257,8 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 101 | **WinUI oracle 的 `dotnet build` 會以 MSB4062 失敗，而那是假失敗** | 失敗的 target（`CopyLocalFilesOutputGroup`）只是封裝用的輸出群組，`winuioracle.exe`、`Microsoft.WinUI.dll`、兩個 `.xbf` 與全部 projection DLL **在它失敗之前就已經寫好了**，exe 真的開得出窗。我差點拿這個去要「裝 Visual Studio 的 UWP 元件」的授權（好幾 GB）—— **看到 MSB4062 先去輸出資料夾看東西在不在**。繞法試過三個都沒用，寫在 `WinUiOracle.csproj` 的檔頭，不要刪 | 2026-12-16 建 WinUI oracle |
 | 102 | **`read-names.ps1 -NoBuild` 會讀到上一次的 exe** | 改了 `MainWindow.xaml` 再帶 `-NoBuild`，量到的是**舊視窗**，而眼睛看的是新 XAML。實際踩到的樣子是「read 0 probes」，但運氣差一點就是**乾淨地通過** —— 跟「`mv` 會讓 `dotnet build` 跳過重建」同一類 | 2026-12-16 驗 read-names.ps1 的四條退出路徑 |
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
+| 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
+| 105 | **虛擬化的項目「沒出現」跟「沒有名稱」在 UIA 樹上長得一樣** | `ListView`／`GridView` 會虛擬化，看不到的項目根本不在樹上；`ComboBox` 關著的時候**一個項目都沒有**（即使 `SelectedIndex=0`）。所以少一列的意思是「沒被實體化」而不是「沒有名稱」—— 又一次坑 98／99 的形狀。`read-names.ps1` 用 `item|<id>[none]` 把「一個項目都沒有」寫成一列，不讓它跟乾淨的結果長得一樣；`MainWindow.xaml` 的容器刻意給 `Height`、只放兩三筆 | 2026-12-16 量 WinUI 第二輪 |
 
 ## 沒做的、知道的
 
