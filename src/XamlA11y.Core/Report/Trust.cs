@@ -43,11 +43,19 @@ public static class Trust
         //   往下拉到 20%／40% 會擋到 scottplot、netsparkle 這種真的混用、WPF 那半邊答得出來的 ——
         //   而永遠開火的閘門會被關掉。
         //   這個值刻意不給旗標調：真的只想看 WPF 那一塊，把路徑指到那個子目錄，分母就跟著縮小。
+        // ⚠ **判定沒改、只改訊息**（跟 XamlFit 坑 187 同一類）。
+        //   WinUI 的檔現在會跑名稱那一組規則，所以「都不是 WPF」後面不能只接「結果不可信」——
+        //   那會讓一個真的查了 19 個檔的名稱、而且報了 45 筆的專案，看起來像什麼都沒查。
+        //   不可信的是**其他那幾種**：它們是對 WPF 實查出來的，在這些檔上一條都沒跑。
+        //   ⚠ 這道門的**分母沒動**（還是 Foreign），所以退出碼跟四支工具的位子都不變。
+        //   要不要讓「只查了名稱」算進分母，是另一個決定，要另外量。
+        var namesOnly = r.NamesOnly.Count;
+        string Only(string en, string zh) => namesOnly == 0 ? "" : lang.T($" ({namesOnly} checked for names only)", $"（其中 {namesOnly} 個只查了名稱）");
         if (r.Foreign.Count > 0 && 100.0 * (r.Files - r.Foreign.Count) / r.Files < MinAnalysedShare)
             return r.Foreign.Count + r.ParseErrors.Count == r.Files
-                ? Say($"none of the {r.Files} XAML file(s) is WPF", $"{r.Files} 個 XAML 檔都不是 WPF")
-                : Say(string.Create(inv, $"only {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% of the {r.Files} XAML file(s) is WPF"),
-                      string.Create(inv, $"{r.Files} 個 XAML 檔只有 {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% 是 WPF"));
+                ? Say($"none of the {r.Files} XAML file(s) is WPF{Only("", "")}", $"{r.Files} 個 XAML 檔都不是 WPF{Only("", "")}")
+                : Say(string.Create(inv, $"only {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% of the {r.Files} XAML file(s) is WPF{Only("", "")}"),
+                      string.Create(inv, $"{r.Files} 個 XAML 檔只有 {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% 是 WPF{Only("", "")}"));
         if (r.ParseErrors.Count == r.Files) return Say("no XAML file could be parsed", "XAML 檔都讀不懂");
         var wpf = r.Files - r.Foreign.Count;
         if (minCoverage > 0 && 100.0 * (wpf - r.ParseErrors.Count) / wpf < minCoverage)

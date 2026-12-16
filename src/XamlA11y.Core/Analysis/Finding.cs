@@ -115,6 +115,13 @@ public sealed class AuditResult
     public required IReadOnlyList<string> ParseErrors { get; init; }
     public IReadOnlyDictionary<string, string> ParseWhy { get; init; } = new Dictionary<string, string>();
     public required IReadOnlyList<(string File, string Dialect)> Foreign { get; init; }
+
+    /// <summary>
+    /// 只查了名稱的檔（WinUI／UWP）。⚠ 這些檔**也在** <see cref="Foreign"/> 裡 ——
+    /// 其餘十三種規則真的沒跑，所以方言統計與「只有 X% 是 WPF」那道門不變。
+    /// 報告要把這兩件事分開講，不然「沒有檢查 278 個 WinUI 檔」會變成假話。
+    /// </summary>
+    public IReadOnlyList<string> NamesOnly { get; init; } = [];
     public required IReadOnlyList<ThemeUse> Themes { get; init; }
     /// <summary>不認得的控制項 → 卡住幾個位置。</summary>
     public required IReadOnlyList<(string Element, int Count)> UnknownControls { get; init; }
@@ -174,6 +181,7 @@ public sealed class AuditResult
             ParseErrors = [.. ParseErrors.Where(files.Contains)],
             ParseWhy = ParseWhy,
             Foreign = [.. Foreign.Where(f => files.Contains(f.File))],
+            NamesOnly = [.. NamesOnly.Where(files.Contains)],
             Themes = Themes,
             UnknownControls = [.. judgements.Where(j => j.Control is not null).GroupBy(j => j.Control!).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal)],
             InvalidIgnores = [.. InvalidIgnores.Where(Here)],

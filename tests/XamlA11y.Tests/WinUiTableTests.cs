@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using XamlA11y.Core.Analysis;
 
@@ -300,5 +301,38 @@ public sealed class WinUiTableTests
     {
         Assert.Equal(NameSource.Header, WinUi.NameSourceOf(control));
         Assert.NotEqual(NameSource.Header, Wpf.NameSourceOf(control));
+    }
+
+    /// <summary>
+    /// ⚠ **這張表上「會被判定」的型別，每一個都要有探針站在後面。**
+    ///
+    /// 那幾組集合（Interactive／Inputs／Lists／Items）是照 WinUI 的型別關係列的，比量到的多：
+    /// 35 種會被判定、只有 18 種有探針。差的那 17 種裡包含 `MenuFlyoutItem` —— 而它的字其實在
+    /// `Text`、不在 `Content`，表上根本放錯組。所以 <c>WinUi.Measured</c> 那道門不是保險，
+    /// 是憲法第 3 條本身。
+    ///
+    /// 這條測試從 `MainWindow.xaml` 的探針回推，釘住兩個方向：**名單裡的都真的有探針**，
+    /// 而且**有探針又會被判定的都在名單裡**。往集合加型別卻沒加探針，這裡會紅。
+    /// </summary>
+    [Fact]
+    public void Every_judged_winui_type_has_a_probe_behind_it()
+    {
+        var xaml = File.ReadAllText(Path.Combine(OracleDir(), "MainWindow.xaml"));
+        var probed = Regex.Matches(xaml, "<([A-Za-z][A-Za-z0-9]*)\\s[^>]*x:Name=\"[PC]_")
+            .Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        Assert.True(probed.Count > 20, $"只從 MainWindow.xaml 回推到 {probed.Count} 種型別 —— 樣式壞了");
+
+        // ⚠ ListViewItem 是靠容器裡的 item| 那幾列量到的，它自己沒有 P_ 探針
+        var byItems = new[] { "ListViewItem" };
+        foreach (var t in WinUi.Measured)
+            Assert.True(probed.Contains(t) || byItems.Contains(t), $"{t} 在 Measured 名單裡，但沒有探針量過它");
+
+        var judged = WinUi.Interactive
+            .Concat(WinUi.Inputs).Concat(WinUi.Lists).Concat(WinUi.Items);
+        foreach (var t in judged.Where(probed.Contains))
+            Assert.True(WinUi.Measured.Contains(t), $"{t} 有探針量過、也會被判定，卻不在 Measured 名單裡");
+
+        // ⚠ ComboBoxItem 刻意不在名單裡：它不是「還沒量」，是量過而且量不到（坑 105）
+        Assert.DoesNotContain("ComboBoxItem", WinUi.Measured);
     }
 }

@@ -25,6 +25,15 @@ public sealed partial class Project
     /// <summary>解析不了的檔案 → 原因（重複的屬性、巢狀太深、編碼）。</summary>
     public IReadOnlyDictionary<string, string> ParseWhy { get; init; } = new Dictionary<string, string>();
     public IReadOnlyList<(string File, string Dialect)> Foreign { get; init; } = [];
+
+    /// <summary>
+    /// WinUI／UWP 的檔：**只跑名稱那一組規則**，其餘十三種是對 WPF 實查出來的，不套。
+    ///
+    /// ⚠ 這些檔**同時**還留在 <see cref="Foreign"/> 裡，是刻意的：那十三種規則真的沒跑，
+    /// 所以「只有 X% 是 WPF」那道門與各報告的方言統計一個字都不會變。
+    /// 要改那道門的語意是另一件事，要另外量（它會動到退出碼）。
+    /// </summary>
+    public IReadOnlyList<XamlDoc> NamesOnlyDocs { get; init; } = [];
     public IReadOnlyList<ThemeUse> Themes { get; init; } = [];
     public int FilesScanned { get; init; }
     public ScanGaps Gaps { get; init; } = new();
@@ -61,11 +70,23 @@ public sealed partial class Project
         var styles = new StyleIndex();
         var list = new List<XamlDoc>();
         var foreign = new List<(string, string)>();
+        var namesOnly = new List<XamlDoc>();
         var appDirs = new List<string>();
         for (var i = 0; i < files.Count; i++)
         {
             if (docs[i]?.Root is null) continue;
-            if (dialects[i] is { } d) { foreign.Add((rels[i], d)); continue; }
+            if (dialects[i] is { } d)
+            {
+                foreign.Add((rels[i], d));
+                // ⚠ WinUI 的檔讀進來、但**不進** styles／appDirs：那個樣式索引是 WPF 的，
+                //   而 WinUI 的名稱規則不靠它（量到的那張表只看元素自己）。
+                if (d == XamlFiles.WinUiDialect)
+                {
+                    docs[i]!.AddAnnotation(new SourceFile(rels[i]));
+                    namesOnly.Add(new XamlDoc(rels[i], files[i], docs[i]!));
+                }
+                continue;
+            }
             docs[i]!.AddAnnotation(new SourceFile(rels[i]));
             list.Add(new XamlDoc(rels[i], files[i], docs[i]!));
             styles.Add(docs[i]!, rels[i]);
@@ -81,6 +102,7 @@ public sealed partial class Project
             ParseErrors = errors,
             ParseWhy = why,
             Foreign = foreign,
+            NamesOnlyDocs = namesOnly,
             FilesScanned = files.Count,
             TreatAs = treatAs ?? new Dictionary<string, string>(),
             Themes = FindThemes(list, rels, appDirs),

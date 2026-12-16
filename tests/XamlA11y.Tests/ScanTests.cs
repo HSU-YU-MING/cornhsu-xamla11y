@@ -107,7 +107,11 @@ public sealed class ScanTests
         using var p = new Folder().Add("W/A.xaml", wpf).Add("W/B.xaml", plain).Add("U/A.xaml", winui).Add("U/B.xaml", plain).Add("U/Deep/C.xaml", plain);
         var r = p.Audit();
         Assert.Equal(["U/A.xaml", "U/B.xaml", "U/Deep/C.xaml"], r.Foreign.Select(f => f.File).Order(StringComparer.Ordinal));
-        Assert.Equal(2, r.Findings.Count);
+        // ⚠ 這五個檔裡的 <Button/> 都沒有名稱，所以五筆都報 —— WPF 那兩個走 WPF 的規則、
+        //   WinUI 那三個走「只跑名稱」那一支。**判成哪個方言不能再靠「有沒有 finding」來看**，
+        //   要看 NamesOnly（WinUI 的檔只跑了名稱，其餘十三種沒跑）。
+        Assert.Equal(5, r.Findings.Count);
+        Assert.Equal(["U/A.xaml", "U/B.xaml", "U/Deep/C.xaml"], r.NamesOnly.Order(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -136,7 +140,8 @@ public sealed class ScanTests
         {
             var r = p.Audit();
             Assert.Equal(["U/Other.xaml", "U/Page.xaml"], r.Foreign.Select(f => f.File).Order(StringComparer.Ordinal));
-            Assert.Empty(r.Findings);
+            // ⚠ 兩個檔都判成 WinUI，所以兩個都只跑名稱（那兩個 <Button/> 的確沒有名稱）
+            Assert.Equal(["U/Other.xaml", "U/Page.xaml"], r.NamesOnly.Order(StringComparer.Ordinal));
         }
 
         // 鄰居是 WPF → 留在 WPF（⚠ 這個方向也要測：不然「全部放過」也會讓上面那一條綠）
@@ -144,6 +149,7 @@ public sealed class ScanTests
         {
             var r = p.Audit();
             Assert.Empty(r.Foreign);
+            Assert.Empty(r.NamesOnly);          // 留在 WPF → 十四種規則全跑，不是「只跑名稱」
             Assert.Equal(2, r.Findings.Count);
         }
 
@@ -152,6 +158,7 @@ public sealed class ScanTests
         {
             var r = p.Audit();
             Assert.Empty(r.Foreign);
+            Assert.Empty(r.NamesOnly);
             Assert.Single(r.Findings);
         }
     }
