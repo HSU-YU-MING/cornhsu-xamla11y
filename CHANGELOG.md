@@ -6,6 +6,20 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **The corpus comparison hid small moves and never compared the exit code.** `scripts/corpus-diff.mjs` named a
+  project only when `summary.resolution` moved by more than 0.4, and that percentage is already rounded to one decimal
+  in the JSON -- so the real threshold was "0.5 after rounding". Measured over the 55 corpus projects: moving 11, 12 or
+  13 gate items from blocked to judged in WPF-Samples (gate denominator 2,964) still printed `no change`; the 14th
+  printed. Across the 46 projects that have a gate denominator, **75 items could silently become judged and 93 could
+  silently become blocked**. The exit code was not compared at all, so a project like SukiUI -- all Avalonia, which
+  exits 3 for `result is not trustworthy` even under `--min-coverage 0` -- could change that verdict in silence.
+  The comparison now uses `resolutionJudged` / `resolutionUnknown` as integers with no tolerance, compares the
+  report's `exitCode`, names a project present in only one of the two runs, and flags a report whose percentage
+  disagrees with its own two parts. `scripts/corpus-run.sh` now clears the previous round's report before each
+  project, so one that fails this round disappears instead of looking unchanged.
+  Equal swaps are still invisible (both integers are sums over the gate checks, and a blocked candidate emits no
+  finding) -- catching those needs the per-check numbers and `blockedReasons`, which is not done.
+  Maintainer tooling only: no rule, report field or exit code changed.
 - **The corpus tables in `docs/verification.md` / `docs/驗證.md` and the project counts in both READMEs were stale.**
   The corpus grew from 49 to 55 public projects, and the fetch started pulling `.axaml`: v2rayN went from 24 XAML files
   to 53 and HandyControl from 342 to 487. Resolution and findings did not move at all — every added file is correctly
