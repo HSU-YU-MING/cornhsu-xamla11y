@@ -53,6 +53,7 @@ public static class Checks
     public const string RecordedNames = "recorded-names";
     public const string TaskReachability = "task-reachability";
     public const string DialogFocus = "dialog-focus";
+
 }
 
 /// <summary>所有的問題、檢查、分組：讀 data/findings.json（改字只改那裡）。</summary>

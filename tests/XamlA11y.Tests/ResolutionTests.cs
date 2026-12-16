@@ -191,4 +191,79 @@ public sealed class ResolutionTests
             Assert.DoesNotContain("not trustworthy", text, StringComparison.Ordinal);
         }
     }
+
+    private const string WinUiFile =
+        "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+        "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:l=\"using:A\"><Button/></Page>";
+
+    /// <summary>
+    /// ⚠⚠ **這一條記的是一個刻意不做的決定。**
+    ///
+    /// 純 WinUI 的專案現在名稱那幾組真的會跑（而且會報），所以「要不要讓這些檔算進
+    /// 『分析得到的』那一邊、讓這道門不開火」是個真問題。**答案是不要**，而且是量過才定的：
+    /// 60 個語料專案裡只有兩個會改變答案（autodarkmode、stylophone），而在那兩個專案上
+    /// 11 組規則裡**只有 4 組有候選、其餘 7 組一條都沒跑**。讓它們進分母等於使用者修完
+    /// 名稱那幾筆就拿到 exit 0「通過」，而七成的規則從頭到尾沒跑過 —— 假綠燈（坑 98／99）。
+    ///
+    /// 所以 exit 3 是**對的**，這條測試就是守住它不要哪天被「順手改善」掉。
+    /// </summary>
+    [Fact]
+    public void A_pure_winui_project_still_cannot_be_trusted_even_though_names_ran()
+    {
+        using var p = new Folder();
+        for (var i = 0; i < 6; i++) p.Add($"P{i}.xaml", WinUiFile);
+        var r = p.Run("audit", p.Root);
+        Assert.Equal(3, r.Exit);
+        // 而且名稱那幾組真的有報 —— 不然這條測的就只是「WinUI 專案會紅」而已
+        Assert.Contains("missing-name", r.Out + r.Err, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ⚠ 判定沒改，改的是**那句話**。以前這兩種情形共用「都不是 WPF……結果不可信」：
+    ///   純 Avalonia  → 一個檔都沒分析，這支工具答不了這個專案
+    ///   純 WinUI     → 名稱全查過了、而且報了，不可信的是其餘那幾組
+    /// 下一步完全不同，講同一句話就是把「沒看到」跟「看到了一部分」混在一起（憲法第 2 條）。
+    /// </summary>
+    [Fact]
+    public void The_reason_tells_a_winui_project_apart_from_one_this_tool_cannot_read()
+    {
+        using var winui = new Folder();
+        for (var i = 0; i < 6; i++) winui.Add($"P{i}.xaml", WinUiFile);
+        var w = winui.Run("audit", winui.Root).Out + winui.Run("audit", winui.Root).Err;
+        Assert.Contains("all 6 XAML file(s) are WinUI/UWP", w, StringComparison.Ordinal);
+        Assert.Contains("the other 7 group(s) were measured on WPF and did not run at all", w, StringComparison.Ordinal);
+
+        using var av = new Folder();
+        for (var i = 0; i < 6; i++) av.Add($"Av{i}.axaml", AvaloniaFile);
+        var a = av.Run("audit", av.Root).Out + av.Run("audit", av.Root).Err;
+        Assert.Contains("none of the 6 XAML file(s) is WPF", a, StringComparison.Ordinal);
+        // ⚠ 對照組：Avalonia 那邊**不准**出現 WinUI 那句，不然兩種又混成一句了
+        Assert.DoesNotContain("WinUI/UWP", a, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 那句話裡的「4 組跑了、7 組沒跑」是從 <see cref="XamlA11y.Core.Rules.WinUiNameRule.Reports"/> 算的，
+    /// 而真正決定跑哪幾組的是 <c>WinUiNameRule.CheckOf</c>。兩邊漂開的話，門上那個數字
+    /// 會默默變成假的 —— 而**假的數字跟真的數字長得一模一樣**，所以這裡釘住。
+    /// </summary>
+    [Fact]
+    public void The_groups_that_run_on_names_only_files_are_the_ones_the_rule_can_report()
+    {
+        using var p = new Folder();
+        for (var i = 0; i < 6; i++)
+            p.Add($"P{i}.xaml", WinUiFile.Replace("<Button/>",
+                "<Button/><TextBox/><ListView/><ComboBox/><CheckBox/><HyperlinkButton/>"));
+        var r = p.Run("audit", p.Root, "--json", p.At("r.json"));
+        var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.json")));
+        var ran = json.RootElement.GetProperty("summary").GetProperty("checks").EnumerateArray()
+            .Where(c => c.GetProperty("candidates").GetInt32() > 0)
+            .Select(c => c.GetProperty("check").GetString()!)
+            .ToList();
+        // 空的結果長得跟乾淨的結果一樣：先確認真的有東西跑過
+        Assert.NotEmpty(ran);
+        foreach (var c in ran)
+            Assert.True(XamlA11y.Core.Rules.WinUiNameRule.Reports.Contains(c),
+                $"{c} 在只查名稱的檔上跑出了候選，卻不在 XamlA11y.Core.Rules.WinUiNameRule.Reports 裡 —— 門上那個數字會變成假的");
+        Assert.Equal(3, r.Exit);
+    }
 }
