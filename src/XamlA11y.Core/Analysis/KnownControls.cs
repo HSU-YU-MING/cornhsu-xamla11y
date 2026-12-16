@@ -182,6 +182,7 @@ public static class Wpf
         "ContentControl", "HeaderedContentControl", "ItemsControl",
     };
 
+
     /// <summary>文字本身就是圖示的字型：內容是字母也念不出意思。</summary>
     public static bool IsIconFont(string family)
     {
@@ -193,4 +194,113 @@ public static class Wpf
                || f.Contains("material design icons", StringComparison.Ordinal) || f.Contains("material icons", StringComparison.Ordinal) || f.Contains("material symbols", StringComparison.Ordinal)
                || f.Contains("iconfont", StringComparison.Ordinal) || f.Contains("icofont", StringComparison.Ordinal) || f.Contains("icomoon", StringComparison.Ordinal) || f.Contains("ionicons", StringComparison.Ordinal);
     }
+}
+
+/// <summary>
+/// WinUI 3／UWP 的名稱來源。**每一列都是量出來的**，不是從文件抄的，也不是照 WPF 推的 ——
+/// 真的開一個 WinUI 視窗、每個控制項只給內容不給 <c>AutomationProperties.Name</c>、
+/// 從外面讀 UIA 樹（<c>prototype/WinUiOracle</c>，40 列凍在 <c>facts/winui-names.txt</c>）。
+/// <c>WinUiTableTests</c> 拿那個檔逐列對這張表，所以這兩邊不會漂開。
+///
+/// ⚠ **跟 WPF 最大的差別：<c>Header</c> 會變成名稱。** WPF 的 TextBox／ComboBox／Slider
+///   沒有 Header 這個屬性，名稱只能靠 <c>LabeledBy</c>；WinUI 這些控制項自己有 Header，
+///   而且它**就是** UIA 的名稱。照 WPF 那張表判 WinUI，這一整類會被報成「沒有名稱」—— 假紅燈。
+/// </summary>
+public static class WinUi
+{
+    /// <summary>看 Content 的純文字（量到的：Button、CheckBox、RadioButton、HyperlinkButton、ToggleButton）。</summary>
+    private static readonly HashSet<string> Contents = new(StringComparer.Ordinal)
+    { "Button", "CheckBox", "RadioButton", "HyperlinkButton", "ToggleButton", "RepeatButton", "DropDownButton", "SplitButton", "ToggleSplitButton", "ContentControl", "UserControl", "ListViewItem", "ComboBoxItem", "GridViewItem", "TreeViewItem", "MenuFlyoutItem", "NavigationViewItem", "TabViewItem" };
+
+    /// <summary>
+    /// 看 Header 的純文字。⚠ **這一組在 WPF 裡是「沒有純文字這一步」**，是兩個方言最大的分歧。
+    /// 量到的：TextBox、ComboBox、ToggleSwitch、Slider、PasswordBox、NumberBox、
+    /// CalendarDatePicker、AutoSuggestBox、Expander、RichEditBox。
+    /// </summary>
+    private static readonly HashSet<string> Headers = new(StringComparer.Ordinal)
+    { "TextBox", "ComboBox", "ToggleSwitch", "Slider", "PasswordBox", "NumberBox", "CalendarDatePicker", "AutoSuggestBox", "Expander", "RichEditBox", "DatePicker", "TimePicker", "HeaderedContentControl", "HeaderedItemsControl" };
+
+    /// <summary>沒有純文字這一步（清單、容器、進度）。</summary>
+    private static readonly HashSet<string> NoTexts = new(StringComparer.Ordinal)
+    { "ListView", "GridView", "TreeView", "ItemsControl", "ItemsRepeater", "ListBox", "ProgressBar", "ProgressRing", "ScrollViewer", "Pivot", "NavigationView", "TabView", "CommandBar", "MenuBar", "MenuFlyout", "InfoBar", "ColorPicker", "RatingControl", "Control" };
+
+    /// <summary>沒有純文字的版面元素（跟 WPF 同一批，加上 WinUI 自己的圖示型別）。</summary>
+    private static readonly HashSet<string> Nothings = new(StringComparer.Ordinal)
+    { "Grid", "StackPanel", "Canvas", "RelativePanel", "VariableSizedWrapGrid", "WrapPanel", "UniformGridLayout", "Border", "Viewbox", "Image", "Path", "Rectangle", "Ellipse", "Line", "Polygon", "Polyline", "Shape", "Panel", "FrameworkElement", "ContentPresenter", "ItemsPresenter", "Popup", "FontIcon", "SymbolIcon", "BitmapIcon", "PathIcon", "ImageIcon", "AnimatedIcon", "IconSourceElement" };
+
+    /// <summary>
+    /// 要有名稱的互動元件。⚠ <c>AppBarButton</c> 的名稱來自 <c>Label</c>（量到的），
+    /// 不是 Content —— 它在 <see cref="NameSourceOf"/> 裡單獨一條。
+    /// </summary>
+    public static readonly HashSet<string> Interactive = new(StringComparer.Ordinal)
+    { "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "HyperlinkButton", "DropDownButton", "SplitButton", "ToggleSplitButton", "AppBarButton", "AppBarToggleButton", "MenuFlyoutItem", "ToggleMenuFlyoutItem", "NavigationViewItem", "TabViewItem", "ListViewItem", "GridViewItem", "ComboBoxItem", "TreeViewItem", "Expander" };
+
+    /// <summary>要有名稱的輸入元件。</summary>
+    public static readonly HashSet<string> Inputs = new(StringComparer.Ordinal)
+    { "TextBox", "PasswordBox", "RichEditBox", "ComboBox", "AutoSuggestBox", "NumberBox", "Slider", "ToggleSwitch", "CalendarDatePicker", "DatePicker", "TimePicker" };
+
+    /// <summary>要有名稱的清單與表格。</summary>
+    public static readonly HashSet<string> Lists = new(StringComparer.Ordinal)
+    { "ListView", "GridView", "TreeView", "ListBox" };
+
+    /// <summary>
+    /// 項目容器：沒有文字時名稱是空的（**不是** WPF 那樣變成型別名）。
+    /// 量到的：C_ListViewIconOnly 裡只放 FontIcon 的那個項目，名稱是空的。
+    /// </summary>
+    public static readonly HashSet<string> Items = new(StringComparer.Ordinal)
+    { "ListViewItem", "GridViewItem", "ComboBoxItem", "TreeViewItem", "NavigationViewItem", "TabViewItem", "MenuFlyoutItem" };
+
+    /// <summary>
+    /// 自己就有內建名稱、不給也不算缺（量到的只有 ProgressRing：
+    /// UIA 回報 ControlType=ProgressBar、Name="忙碌 "，而且**那是在地化過的**
+    /// —— 所以規則不能比對字串內容，只能知道「它有」）。
+    /// ⚠ ProgressBar **沒有**內建名稱（同一輪量的），兩個不要一起算。
+    /// </summary>
+    public static readonly HashSet<string> SelfNaming = new(StringComparer.Ordinal) { "ProgressRing" };
+
+    /// <summary>
+    /// XAML 的型別名 → UIA 實際回報的 ControlType。⚠ 量出來跟直覺差很多，
+    /// 而規則的訊息要講使用者在輔助工具裡會看到的那個字：
+    /// ToggleButton／ToggleSwitch／CalendarDatePicker 都是 <c>Button</c>、
+    /// HyperlinkButton 是 <c>Hyperlink</c>、NumberBox 是 <c>Spinner</c>、
+    /// AutoSuggestBox 與 Expander 是 <c>Group</c>、ProgressRing 是 <c>ProgressBar</c>、
+    /// TextBox／PasswordBox／RichEditBox 是 <c>Edit</c>、ListView 是 <c>List</c>。
+    /// </summary>
+    public static readonly Dictionary<string, string> SpokenAs = new(StringComparer.Ordinal)
+    {
+        ["ToggleButton"] = "Button",
+        ["ToggleSwitch"] = "Button",
+        ["CalendarDatePicker"] = "Button",
+        ["AppBarButton"] = "Button",
+        ["HyperlinkButton"] = "Hyperlink",
+        ["NumberBox"] = "Spinner",
+        ["AutoSuggestBox"] = "Group",
+        ["Expander"] = "Group",
+        ["ProgressRing"] = "ProgressBar",
+        ["TextBox"] = "Edit",
+        ["PasswordBox"] = "Edit",
+        ["RichEditBox"] = "Edit",
+        ["TextBlock"] = "Text",
+        ["ListView"] = "List",
+        ["ListBox"] = "List",
+        ["ListViewItem"] = "ListItem",
+    };
+
+    /// <summary>
+    /// ⚠ <c>PlaceholderText</c> 會變成 <c>TextBox</c> 的名稱，但**不會**變成
+    /// <c>ComboBox</c> 的（同一輪量的，兩個都只給 PlaceholderText：TextBox 拿到名字、
+    /// ComboBox 的名稱是空的）。文件沒寫這件事。所以這是一個**只對一個型別成立**的來源，
+    /// 不要擴大套用。
+    /// </summary>
+    public static bool PlaceholderNames(string control) => control == "TextBox";
+
+    public static NameSource NameSourceOf(string control) =>
+        control == "TextBlock" ? NameSource.Text
+        // AppBarButton 的字在 Label，不在 Content（量到的）
+        : control is "AppBarButton" or "AppBarToggleButton" ? NameSource.Header
+        : Contents.Contains(control) ? NameSource.Content
+        : Headers.Contains(control) ? NameSource.Header
+        : NoTexts.Contains(control) ? NameSource.NoText
+        : Nothings.Contains(control) ? NameSource.Nothing
+        : NameSource.Unknown;
 }
