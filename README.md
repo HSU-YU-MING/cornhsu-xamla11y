@@ -181,7 +181,7 @@ MAUI means TalkBack and VoiceOver: two more sets of rules, not a port.
 - **Every rule was compared with the real thing.** Some 21,000 answers, against real WPF windows, a UI Automation client, pixels,
   Axe-Windows and NVDA: no contradictions. The recorded answers ship with the tests, so CI checks them on every change.
 - **It says how much it could see.** *Resolution* is the share of elements it could judge, of those that should get an answer. Below `--min-coverage`
-  (60) the run exits 3, *not trustworthy*, rather than 0. Of 49 public projects and 3 apps, 38 are above 85% without
+  (60) the run exits 3, *not trustworthy*, rather than 0. Of 55 public projects and 3 apps, 38 are above 85% without
   any configuration; controls of a library nobody has told it about stay unknown until you declare them with
   [`treatAs`](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/config-schema.md).
 - **"NVDA says" is only written for what was run.** Narrator and JAWS were not.

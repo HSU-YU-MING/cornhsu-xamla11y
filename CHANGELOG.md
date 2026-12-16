@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **The corpus tables in `docs/verification.md` / `docs/驗證.md` and the project counts in both READMEs were stale.**
+  The corpus grew from 49 to 55 public projects, and the fetch started pulling `.axaml`: v2rayN went from 24 XAML files
+  to 53 and HandyControl from 342 to 487. Resolution and findings did not move at all — every added file is correctly
+  named as Avalonia and skipped — so **no test went red and only the documents were wrong**.
+  ⚠ The oracle row ("49 public projects … 10,398 names") is deliberately left at 49: it records one comparison against a
+  real WPF window, and raising that number means re-running the oracle, not editing the text.
 - **A XAML file whose root element carries a prefix was audited as the wrong framework.**
   `DialectOf` only read the root element's *own* namespace. In
   `<cont:BaseWindow xmlns="https://github.com/avaloniaui" xmlns:cont="clr-namespace:…">`

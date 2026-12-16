@@ -139,7 +139,7 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 - **每條規則都跟真的比過。** 大約 21,000 個答案，對照真的 WPF 視窗、UI Automation client、像素、Axe-Windows、NVDA，沒有一個說錯。
   錄下來的答案跟著測試走，每次改動 CI 都比一遍。
 - **看到多少會講。** *可解析率* = 該有答案的元素裡，真的判得出來的比例。低於 `--min-coverage`（60）是 exit 3「結果不可信」，不是 0。
-  49 個公開專案與 3 個 App 不設定直接跑，38 個在 85% 以上；沒人說過的控制項庫是「不知道」，用 [`treatAs`](docs/config-schema.md) 宣告。
+  55 個公開專案與 3 個 App 不設定直接跑，38 個在 85% 以上；沒人說過的控制項庫是「不知道」，用 [`treatAs`](docs/config-schema.md) 宣告。
 - **報告上的「NVDA 會念」只寫跑過的。** 朗讀程式（Narrator）與 JAWS 沒跑過。
 
 每個專案的數字：[docs/驗證.md](docs/驗證.md)。

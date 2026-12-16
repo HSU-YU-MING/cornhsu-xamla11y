@@ -79,6 +79,10 @@
    名稱的規則大改之後，用真的 NVDA 再走一次：`node prototype/UiaOracle/nvda.mjs … zh_TW` 與 `… en`（各約 4 分鐘，會出聲、搶焦點，先講；只在自己的視窗是前景時按鍵），`nvda-merge.mjs` 合成 `nvda-facts.json`。走訪的另外跑：最後加 `nvda-walk.txt`（各約 3 分鐘），`nvda-merge.mjs --walk` 合成 `nvda-walk-facts.json`。
 4. `uiaoracle record tests/XamlA11y.Tests/uia-facts.json`：把 WPF 的答案錄給跨平台的測試。**只錄真值，不錄工具的答案。**
 5. `scripts/corpus-fetch.sh` 抓語料（`docs/corpus.tsv`，commit 釘死），`scripts/corpus-run.sh <輸出資料夾>` 前後各一次，`node scripts/corpus-diff.mjs 前 後` 逐類抽樣看原始碼，`node scripts/docs-corpus.mjs <輸出> --update` 重貼 `docs/verification.md`、`驗證.md` 的表。Oracle 抓規則想錯，語料抓規則想漏 —— 兩個都要。
+   ⚠ **`corpus-fetch.sh` 抓的副檔名變了，也要重跑這一步 —— 就算一條規則都沒動。** 2026-12-16 實際漏掉：坑 98 讓語料開始抓 `.axaml` 之後，
+   v2rayN 的 XAML 檔數從 24 變 53、HandyControl 從 342 變 487（多出來的 29 與 145 個全是 `.axaml`），而表上還是舊數字。
+   **可解析率與 finding 一個都沒變**，因為那些檔被正確點名成 Avalonia、沒進稽核 —— 所以這個漂移不會讓任何測試變紅，只會讓文件說謊。
+   ⚠ **這張表沒有 CI 守門員，而且放不進去**：它要抓好的語料（8321 個檔、要網路）與三個不公開的 App。所以它只能靠這張清單被記得。
 
 ## 第二個入口的共同寫法是**旗標**
 
