@@ -311,6 +311,16 @@ internal static class WinUiNameRule
         }
     }
 
+    /// <summary>
+    /// 這支規則**吐得出來**的那幾組 check。只查名稱的檔（WinUI／UWP）上就只有它們會跑，
+    /// 而 <see cref="Report.Trust"/> 要靠它算出「其餘幾組一條都沒跑」。
+    /// ⚠ 放在這裡而不是 <see cref="Checks"/>：那個類別是一整排 const，
+    /// <c>FindingsTableTests</c> 會用反射把它當常數表讀，塞一個陣列進去會讓它丟例外。
+    /// ⚠ <see cref="CheckOf"/> 的回傳值全在這裡面，有測試守著。
+    /// </summary>
+    public static readonly string[] Reports =
+        [Checks.ControlNames, Checks.InputNames, Checks.ListNames, Checks.ItemNames];
+
     private static string? CheckOf(string control) =>
         WinUi.Items.Contains(control) ? Checks.ItemNames
         : WinUi.Inputs.Contains(control) ? Checks.InputNames
