@@ -181,6 +181,8 @@ public static partial class Zh
         ["x:Uid brings the name in from a .resw this tool cannot read"] = "x:Uid 從這支讀不到的 .resw 帶名稱進來",
         ["AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet"] = "由 AutomationProperties.LabeledBy 命名，而這支還沒去解析被指元素的字",
         ["a WinUI control no oracle probe has measured yet"] = "還沒有探針量過的 WinUI 控制項",
+        // ⚠ 跟上面那句**不是同一件事**：上面是「我還沒去量」，這句是「量了，而量到的是量不到」
+        ["a WinUI control the oracle probed but could not get onto the UIA tree"] = "探針量過、但元素根本不在 UIA 樹上的 WinUI 控制項",
         ["a template part: its name comes from the templated parent (not measured)"] = "範本零件：名稱從套用範本的元素來（沒量過）",
         ["a class that sets its own accessible name in code"] = "類別在程式碼裡設自己的名稱",
         ["a control this tool does not know (declare it in treatAs)"] = "這支不認得的控制項（用 treatAs 宣告）",

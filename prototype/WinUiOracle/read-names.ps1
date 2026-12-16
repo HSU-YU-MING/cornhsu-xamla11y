@@ -86,7 +86,9 @@ try {
         # few items each. The [none] row below keeps "no items at all" from looking like clean.
         $kinds = @([System.Windows.Automation.ControlType]::ListItem,
                    [System.Windows.Automation.ControlType]::TreeItem,
-                   [System.Windows.Automation.ControlType]::DataItem)
+                   [System.Windows.Automation.ControlType]::DataItem,
+                   [System.Windows.Automation.ControlType]::TabItem,
+                   [System.Windows.Automation.ControlType]::MenuItem)
         $items = @()
         foreach ($k in $kinds) {
             $cond = New-Object System.Windows.Automation.PropertyCondition(

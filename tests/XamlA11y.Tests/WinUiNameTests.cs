@@ -240,4 +240,94 @@ public class WinUiNameTests
         foreach (var r in reasons)
             Assert.True(XamlA11y.Core.Report.Zh.TryReason(r, out _), $"「{r}」沒有中文對應");
     }
+
+    /// <summary>
+    /// ⚠⚠ **這一條是第五輪最重要的一條：框架自己會給名稱的選取器。**
+    ///
+    /// P_DatePickerBare／P_TimePickerBare 什麼都沒設，UIA 回報的 Name 是
+    /// 「日期選擇器」「時間選擇器」—— 框架給的在地化字串，跟 ProgressRing 同一類。
+    ///
+    /// ⚠ 那張表把這兩種放在「看 Header」那一組，所以**照表判會說「沒有名稱」**。
+    /// 實測：把它們從 <c>WinUi.SelfNaming</c> 拿掉，語料上立刻多 6 筆假紅燈
+    /// （powertoys 4、autodarkmode 2，每一筆都是沒給 Header 的裸選取器）。
+    ///
+    /// ⚠ 不能比對名稱的字串內容 —— 換英文機器會是 "date picker"，所以只能知道「它有」。
+    /// </summary>
+    [Fact]
+    public void The_two_pickers_name_themselves_when_nothing_is_set()
+    {
+        Assert.Empty(WinUi("<DatePicker/>").Findings);
+        Assert.Empty(WinUi("<TimePicker/>").Findings);
+        Assert.Empty(WinUi("<DatePicker Header=\"到期日\"/>").Findings);
+        // ⚠ 對照：CalendarDatePicker **不是**自己命名的（第二輪量到它看 Header），不要一起算
+        Assert.Equal(["input-no-name"], WinUi("<CalendarDatePicker/>").Findings.Select(f => f.Kind.Slug));
+    }
+
+    /// <summary>
+    /// 第五輪量到的名稱來源。⚠ 兩個是表上原本放錯的位置：
+    /// <c>TabViewItem</c> 看 <c>Header</c>（原本在 Contents），
+    /// <c>AppBarToggleButton</c> 看 <c>Label</c>（原本哪一組都不在）。
+    /// </summary>
+    [Fact]
+    public void The_fifth_round_types_read_the_property_the_oracle_measured()
+    {
+        // 按鈕家族：真的都看 Content
+        foreach (var c in new[] { "RepeatButton", "DropDownButton", "SplitButton", "ToggleSplitButton" })
+        {
+            Assert.Empty(WinUi($"<{c} Content=\"有字\"/>").Findings);
+            Assert.Equal(["missing-name"], WinUi($"<{c}><FontIcon Glyph=\"&#xE74D;\"/></{c}>").Findings.Select(f => f.Kind.Slug));
+        }
+
+        // ⚠ TabViewItem 看 Header，不是 Content
+        Assert.Empty(WinUi("<TabViewItem Header=\"分頁\"/>").Findings);
+        Assert.NotEmpty(WinUi("<TabViewItem Content=\"分頁\"/>").Findings);
+
+        // ⚠ AppBarToggleButton 看 Label（跟 AppBarButton 一樣）
+        Assert.Empty(WinUi("<AppBarToggleButton Label=\"切換\"/>").Findings);
+        Assert.NotEmpty(WinUi("<AppBarToggleButton Content=\"切換\"/>").Findings);
+
+        // 項目容器看 Content
+        // ⚠ 容器要自己的名稱，**項目有名稱救不了它** —— 量到的就是這樣：C_GridViewItems 的
+        //   兩個項目都有 Name，而容器自己那一列是 `name|C_GridViewItems|List|-`。
+        //   （這一案原本我寫成 Assert.Empty，被測試抓出來：錯的是我的預期，不是規則。）
+        Assert.Equal(["list-no-name"],
+            WinUi("<GridView><GridViewItem Content=\"一格\"/></GridView>").Findings.Select(f => f.Kind.Slug));
+        Assert.Empty(WinUi("<GridView AutomationProperties.Name=\"顏色\"><GridViewItem Content=\"一格\"/></GridView>").Findings);
+        // NavigationView 本身不在判定名單裡（量到的只有它的項目），所以只剩項目要判
+        Assert.Empty(WinUi("<NavigationView><NavigationViewItem Content=\"導覽\"/></NavigationView>").Findings);
+        Assert.Equal(["item-type-name"],
+            WinUi("<NavigationView><NavigationViewItem/></NavigationView>").Findings.Select(f => f.Kind.Slug));
+
+        // 清單容器沒有純文字那一步：量到容器的 Name 是空的，所以要明寫
+        Assert.Equal(["list-no-name"], WinUi("<GridView/>").Findings.Select(f => f.Kind.Slug));
+        Assert.Equal(["list-no-name"], WinUi("<ListBox/>").Findings.Select(f => f.Kind.Slug));
+        Assert.Empty(WinUi("<GridView AutomationProperties.Name=\"顏色\"/>").Findings);
+    }
+
+    /// <summary>
+    /// ⚠ **「量了，而量到的是量不到」跟「我還沒去量」是兩個不同的答案，理由不能共用一句。**
+    /// 上一輪 LabeledBy 那句謊就是這樣來的：理由寫錯，下次讀的人會去補一個補不出來的探針。
+    ///
+    /// <c>Unrealizable</c> 那四種是探針寫了、元素卻不在 UIA 樹上：ComboBoxItem 與
+    /// MenuFlyoutItem／ToggleMenuFlyoutItem（容器關著就不實體化）、TreeView（整個不在樹上）。
+    /// <c>TreeViewItem</c> **不在那一組** —— 它連探針都寫不出來（不能直接當 TreeView 的子元素，
+    /// XamlCompiler 會失敗），所以走「還沒量」那條。
+    /// </summary>
+    [Fact]
+    public void The_two_kinds_of_not_measured_give_different_reasons()
+    {
+        static string Why(AuditResult r) => string.Join(" | ", r.Checks.SelectMany(c => c.BlockedReasons.Keys));
+
+        foreach (var c in new[] { "ComboBoxItem", "MenuFlyoutItem", "ToggleMenuFlyoutItem" })
+            Assert.Contains("could not get onto the UIA tree", Why(WinUi($"<{c}/>")));
+        Assert.Contains("could not get onto the UIA tree", Why(WinUi("<TreeView/>")));
+
+        // ⚠ 這一個走另一句：探針寫不出來，不是量不到
+        Assert.Contains("no oracle probe has measured yet", Why(WinUi("<TreeViewItem Content=\"樹\"/>")));
+
+        // 兩句都要有中文，不然中文模式會印英文（上一輪踩過）
+        foreach (var r in new[] { "a WinUI control the oracle probed but could not get onto the UIA tree",
+                                  "a WinUI control no oracle probe has measured yet" })
+            Assert.True(XamlA11y.Core.Report.Zh.TryReason(r, out _), $"「{r}」沒有中文對應");
+    }
 }

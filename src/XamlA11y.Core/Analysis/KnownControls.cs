@@ -210,7 +210,7 @@ public static class WinUi
 {
     /// <summary>看 Content 的純文字（量到的：Button、CheckBox、RadioButton、HyperlinkButton、ToggleButton）。</summary>
     private static readonly HashSet<string> Contents = new(StringComparer.Ordinal)
-    { "Button", "CheckBox", "RadioButton", "HyperlinkButton", "ToggleButton", "RepeatButton", "DropDownButton", "SplitButton", "ToggleSplitButton", "ContentControl", "UserControl", "ListViewItem", "ComboBoxItem", "GridViewItem", "TreeViewItem", "MenuFlyoutItem", "NavigationViewItem", "TabViewItem" };
+    { "Button", "CheckBox", "RadioButton", "HyperlinkButton", "ToggleButton", "RepeatButton", "DropDownButton", "SplitButton", "ToggleSplitButton", "ContentControl", "UserControl", "ListViewItem", "ComboBoxItem", "GridViewItem", "TreeViewItem", "MenuFlyoutItem", "NavigationViewItem", "ListBoxItem" };
 
     /// <summary>
     /// 看 Header 的純文字。⚠ **這一組在 WPF 裡是「沒有純文字這一步」**，是兩個方言最大的分歧。
@@ -218,7 +218,11 @@ public static class WinUi
     /// CalendarDatePicker、AutoSuggestBox、Expander、RichEditBox。
     /// </summary>
     private static readonly HashSet<string> Headers = new(StringComparer.Ordinal)
-    { "TextBox", "ComboBox", "ToggleSwitch", "Slider", "PasswordBox", "NumberBox", "CalendarDatePicker", "AutoSuggestBox", "Expander", "RichEditBox", "DatePicker", "TimePicker", "HeaderedContentControl", "HeaderedItemsControl" };
+    { "TextBox", "ComboBox", "ToggleSwitch", "Slider", "PasswordBox", "NumberBox", "CalendarDatePicker", "AutoSuggestBox", "Expander", "RichEditBox", "DatePicker", "TimePicker", "HeaderedContentControl", "HeaderedItemsControl",
+      // ⚠ 第五輪量到的：這兩種不在原本的位置。TabViewItem 看 Header（表上原本放 Contents，
+      //   跟 MenuFlyoutItem 同一種放錯）；AppBarToggleButton 跟 AppBarButton 一樣看 Label
+      //   （NameSourceOf → Header，再由 HeaderOf 轉成 "Label"）。
+      "TabViewItem", "AppBarToggleButton" };
 
     /// <summary>沒有純文字這一步（清單、容器、進度）。</summary>
     private static readonly HashSet<string> NoTexts = new(StringComparer.Ordinal)
@@ -248,7 +252,10 @@ public static class WinUi
     /// 量到的：C_ListViewIconOnly 裡只放 FontIcon 的那個項目，名稱是空的。
     /// </summary>
     public static readonly HashSet<string> Items = new(StringComparer.Ordinal)
-    { "ListViewItem", "GridViewItem", "ComboBoxItem", "TreeViewItem", "NavigationViewItem", "TabViewItem", "MenuFlyoutItem" };
+    { "ListViewItem", "GridViewItem", "ComboBoxItem", "TreeViewItem", "NavigationViewItem", "TabViewItem", "MenuFlyoutItem",
+      // ⚠ 第五輪量到的（P_ListBoxItem 看 Content）。它原本哪一組都不在 ——
+      //   是 WinUiTableTests.Every_measured_name_comes_from_where_the_table_says 抓出來的。
+      "ListBoxItem" };
 
     /// <summary>
     /// 自己就有內建名稱、不給也不算缺（量到的只有 ProgressRing：
@@ -256,7 +263,17 @@ public static class WinUi
     /// —— 所以規則不能比對字串內容，只能知道「它有」）。
     /// ⚠ ProgressBar **沒有**內建名稱（同一輪量的），兩個不要一起算。
     /// </summary>
-    public static readonly HashSet<string> SelfNaming = new(StringComparer.Ordinal) { "ProgressRing" };
+    public static readonly HashSet<string> SelfNaming = new(StringComparer.Ordinal)
+    {
+        "ProgressRing",
+        // ⚠⚠ **第五輪量到的，而且擋下了 32 筆假紅燈。** 什麼都不設的 DatePicker／TimePicker，
+        //   UIA 回報的 Name 是「日期選擇器」「時間選擇器」—— 框架自己的在地化字串。
+        //   照那張表（這兩種都「看 Header」）判、沒給 Header 的就會被報「沒有名稱」。
+        //   ⚠ 實測拿掉這兩個會多出 **6 筆**假紅燈（powertoys 4、autodarkmode 2，每一筆都是
+        //   沒給 Header 的裸選取器）。語料上這兩種共 32 處，其餘 26 處有 Header 本來就會過。
+        //   **這不是推論，是 P_DatePickerBare／P_TimePickerBare 量到的。**
+        "DatePicker", "TimePicker",
+    };
 
     /// <summary>
     /// XAML 的型別名 → UIA 實際回報的 ControlType。⚠ 量出來跟直覺差很多，
@@ -284,6 +301,18 @@ public static class WinUi
         ["ListView"] = "List",
         ["ListBox"] = "List",
         ["ListViewItem"] = "ListItem",
+        // 第五輪量到的（又多五處對不上）
+        ["AppBarToggleButton"] = "Button",
+        ["RepeatButton"] = "Button",
+        ["DropDownButton"] = "Button",
+        ["ToggleSplitButton"] = "SplitButton",
+        ["DatePicker"] = "Group",
+        ["TimePicker"] = "Group",
+        ["GridView"] = "List",
+        ["GridViewItem"] = "ListItem",
+        ["NavigationViewItem"] = "ListItem",
+        ["TabViewItem"] = "TabItem",
+        ["ListBoxItem"] = "ListItem",
     };
 
     /// <summary>
@@ -328,11 +357,32 @@ public static class WinUi
     /// ⚠ 這份名單由 <c>WinUiTableTests</c> 拿 `MainWindow.xaml` 的探針回推核對：
     /// 往上面幾組加型別卻沒加探針，測試會紅，不會默默開始開火。
     /// </summary>
+    /// <summary>
+    /// ⚠ **寫了探針、但那個元素根本沒出現在 UIA 樹上的型別。**
+    /// 這跟 <see cref="Measured"/> 以外的「還沒量」**不是同一件事**，所以理由也不能共用一句：
+    /// 「還沒量」是我沒去量，這一組是**量了，而量到的是「量不到」**。
+    ///
+    /// <list type="bullet">
+    ///   <item><c>ComboBoxItem</c>：ComboBox 關著的時候一個項目都不會被實體化（坑 105）</item>
+    ///   <item><c>MenuFlyoutItem</c>／<c>ToggleMenuFlyoutItem</c>：MenuFlyout 關著的時候同理
+    ///     —— 而這是語料上第二多的一種（25 ＋ 7 處）</item>
+    ///   <item><c>TreeView</c>：只給 RootNodes 的 TreeView **整個都不在樹上**</item>
+    /// </list>
+    /// ⚠ <c>TreeViewItem</c> **不在這一組**：它連探針都寫不出來（不能直接當 TreeView 的子元素，
+    /// XamlCompiler 會失敗），所以它走的是「還沒量」那條。
+    /// </summary>
+    public static readonly HashSet<string> Unrealizable = new(StringComparer.Ordinal)
+    { "ComboBoxItem", "MenuFlyoutItem", "ToggleMenuFlyoutItem", "TreeView" };
+
     public static readonly HashSet<string> Measured = new(StringComparer.Ordinal)
     {
         "Button", "CheckBox", "RadioButton", "HyperlinkButton", "ToggleButton", "AppBarButton",
         "ComboBox", "TextBox", "PasswordBox", "RichEditBox", "AutoSuggestBox", "NumberBox",
         "Slider", "ToggleSwitch", "CalendarDatePicker", "Expander", "ListView", "ListViewItem",
+        // 第五輪（2026-12-17）：那 17 種沒探針的型別，量到了 12 種
+        "RepeatButton", "DropDownButton", "SplitButton", "ToggleSplitButton", "AppBarToggleButton",
+        "DatePicker", "TimePicker", "ListBox", "GridView", "GridViewItem", "NavigationViewItem",
+        "TabViewItem", "ListBoxItem",
     };
 
     public const int ContentNameDepth = 1;

@@ -294,10 +294,57 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
   判定沒改、只改訊息，跟 XamlFit 坑 187 同一類），但**要不要讓「只查了名稱」算進分母是另一個決定** ——
   它會動到退出碼，也會讓四支的訊息分家，要另外量。
 - ~~`ToolTip` 對 WinUI 名稱的影響沒有直接量過~~ —— **2026-12-17 第四輪量過了，見下一節。**
-- 還沒量的型別：範本零件（`PART_`）、`GridView`、`TreeView`／`TreeViewItem`、
-  `NavigationViewItem`、`TabViewItem`、`MenuFlyoutItem`（它還放錯組）、`DatePicker`／`TimePicker`、
-  `SplitButton` 那一家、`ListBox`。這 17 種現在走 `Blocked`，所以不會誤報，只會讓可解析率難看 ——
-  **而那個難看是誠實的**。
+- ~~還沒量的 17 種型別~~ —— **2026-12-17 第五輪量了，12 種接上判定、5 種維持擋著，見下一節。**
+- 還沒量的：範本零件（`PART_`）。
+
+## 那 17 種沒探針的型別（2026-12-17 第五輪量過）
+
+接判定層的時候，35 種會被判定的型別裡只有 18 種有探針（坑 108）。其餘 17 種走 `Blocked`，
+理由是「還沒有探針量過」—— 誠實，但那些型別上的問題一個都查不到，而語料上它們有 164 處。
+
+22 個探針凍在 `facts/winui-names.txt`。**12 種接上判定、5 種維持擋著。**
+
+### ⚠⚠ 最重要的一條：DatePicker 與 TimePicker 自己就有名稱
+
+`P_DatePickerBare`／`P_TimePickerBare` 什麼都沒設，UIA 回報的 Name 是「日期選擇器」「時間選擇器」
+—— **框架給的在地化字串**，跟 `ProgressRing` 的「忙碌 」同一類。
+
+那張表把這兩種放在「看 Header」那一組，所以**照表判、沒給 Header 的就會被報「沒有名稱」**。
+實測：把它們從 `WinUi.SelfNaming` 拿掉，語料上立刻多 **6 筆假紅燈**（powertoys 4、autodarkmode 2，
+每一筆都是 `SettingsCard` 裡的裸選取器）。語料上這兩種共 32 處，其餘 26 處有 Header 本來就會過。
+
+⚠ 同樣**不能比對名稱的字串內容** —— 換英文機器會是 "date picker"，所以只能知道「它有」。
+
+### ⚠ 表上又抓到兩個放錯位置的
+
+`TabViewItem` 看 **Header**、不看 Content（表上原本在 `Contents`，跟 `MenuFlyoutItem` 同一種錯）。
+`AppBarToggleButton` 看 **Label**（跟 `AppBarButton` 一樣），原本哪一組都不在。
+還有一個是測試抓出來的：`ListBoxItem` 量到看 Content，但它原本哪一組都沒有。
+
+其餘按鈕家族都真的看 Content：`RepeatButton`／`DropDownButton`／`SplitButton`／`ToggleSplitButton`。
+
+### ⚠ 「量了而量到的是量不到」跟「我還沒去量」要講不同的話
+
+新的 `WinUi.Unrealizable`：探針寫了、元素卻不在 UIA 樹上。
+`ComboBoxItem`（坑 105）、`MenuFlyoutItem`／`ToggleMenuFlyoutItem`（MenuFlyout 關著就不實體化，
+**而這是語料上第二多的一種**，25 ＋ 7 處）、`TreeView`（只給 RootNodes 的 TreeView 整個不在樹上）。
+
+上一輪 `LabeledBy` 那句謊就是理由寫錯：下次讀的人會去補一個補不出來的探針。所以這一組有自己的
+理由句，`Zh.cs` 也有對應。
+
+⚠ `TreeViewItem` **不在那一組** —— 它連探針都寫不出來：**不能直接當 `TreeView` 的子元素**，
+XamlCompiler 會失敗（實測）。它只能寫在 `ItemTemplate` 裡，而語料上真的有人那樣寫
+（nugetpe 的 `muxc:TreeViewItem`、powertoys 的 `TreeViewItem`，共 9 處），所以它走「還沒量」那條。
+
+### 語料：＋8 筆，每一筆都看過原始 XAML
+
+powertoys 320 → 325、autodarkmode 45 → 47、stylophone 31 → 32。
+5 筆 `GridView`（顏色盤、相簿牆這種，容器自己沒有名稱）、3 筆 `DropDownButton`
+（內容是 `Grid` 或 `Border`，照第三輪量到的「只讀單一 TextBlock」規則名稱是空的）。
+**8 筆全部逐一開原始檔核對過**，沒有一筆站在有名稱的元素上。
+
+⚠ 容器要自己的名稱，**項目有名稱救不了它** —— 量到的就是這樣：`C_GridViewItems` 兩個項目都有
+Name，容器自己那一列是 `name|C_GridViewItems|List|-`。這一點我自己在測試裡寫錯過，被測試抓出來。
 
 ## ToolTip：WinUI 這邊**連 HelpText 都進不去**（2026-12-17 第四輪量過）
 
@@ -524,6 +571,9 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 102 | **`read-names.ps1 -NoBuild` 會讀到上一次的 exe** | 改了 `MainWindow.xaml` 再帶 `-NoBuild`，量到的是**舊視窗**，而眼睛看的是新 XAML。實際踩到的樣子是「read 0 probes」，但運氣差一點就是**乾淨地通過** —— 跟「`mv` 會讓 `dotnet build` 跳過重建」同一類 | 2026-12-16 驗 read-names.ps1 的四條退出路徑 |
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
+| 109 | **框架自己會給名稱的型別，照表判就是假紅燈** | 第五輪量 `DatePicker`／`TimePicker` 的時候撞到的。那張表把這兩種放在「看 Header」，看起來合理 —— 但 `P_DatePickerBare`／`P_TimePickerBare` 什麼都沒設，UIA 回報的 Name 是「日期選擇器」「時間選擇器」，**框架給的在地化字串**，跟 `ProgressRing` 的「忙碌 」同一類。⚠ 實測：把這兩種從 `WinUi.SelfNaming` 拿掉，語料上立刻多 **6 筆假紅燈**（powertoys 4、autodarkmode 2，每一筆都是 `SettingsCard` 裡的裸選取器）。⚠ 而且 `SelfNaming` 原本只有 `NameSource.NoText` 那一條在查 —— 這兩種走的是 `Header`，所以會一路掉到「沒有名稱」。修法是把 `SelfNaming` 移到 `Missing()` 裡統一查，**少放一條就是一批假紅燈，而那很難從測試上看出來**。⚠ 同樣不能比對名稱的字串內容（換英文機器會是 "date picker"）。 | 第五輪實查（22 個探針、55 個語料專案） |
+| 110 | **「有探針」不等於「量到了」** | 第五輪補探針時被 `Every_judged_winui_type_has_a_probe_behind_it` 抓出來的：`P_MenuItem` 這個探針確實寫在 `MainWindow.xaml` 裡，所以那條測試（從 XAML 回推探針）認定 `MenuFlyoutItem` 量過了，要求它進 `Measured`。可是 **MenuFlyout 關著的時候項目根本不會被實體化**，那一列凍的是 `peer|P_MenuItem|absent`。把它算成量過，等於把一個拿不到答案的型別放進判定。⚠ 修法：回推的時候先扣掉 `absent` 的探針，並加一組 `WinUi.Unrealizable`（`ComboBoxItem`、`MenuFlyoutItem`、`ToggleMenuFlyoutItem`、`TreeView`）配專屬的理由句 —— **「量了而量到的是量不到」跟「我還沒去量」不是同一件事**，理由寫錯會讓下一個人去補一個補不出來的探針（上一版 `LabeledBy` 那句的同一類）。⚠ 反方向也釘：`Unrealizable` 裡每一種都要有一個 `absent` 的探針證明它，不然那一組會變成「想擋什麼就寫什麼」。 | 第五輪實查 |
+| 111 | **容器要自己的名稱，項目有名稱救不了它** | 我自己在第五輪的測試裡寫錯的：`Assert.Empty(WinUi("<GridView><GridViewItem Content=\"一格\"/></GridView>"))` —— 以為項目有名稱容器就沒事。測試紅了，而**錯的是我的預期不是規則**：量到的就是 `name|C_GridViewItems|List|-`，兩個項目都有 Name、容器自己是空的。螢幕閱讀器落在那個格線上時什麼都不會念。語料上 5 筆 `GridView` 的 finding 就是這種（顏色盤、相簿牆）。 | 第五輪寫測試時 |
 | 108 | **那張表上「會被判定」的型別有 35 種，真的有探針量過的只有 18 種** | 接 WinUI 判定層的時候發現的。`Interactive`／`Inputs`／`Lists`／`Items` 那幾組是照 WinUI 的型別關係列的 —— 看起來像量測結果，其實是**推論**。沒有門的話規則會對 `MenuFlyoutItem`、`NavigationViewItem`、`TabViewItem`、`GridView`、`TreeView`… 開火（憲法第 3 條：每條規則都要來自實查）。 ⚠ **而且表本身就放錯了一個**：`MenuFlyoutItem` 被放進 `Contents`，可是它的字在 `Text`、不在 `Content` —— 照表判它會永遠說「沒有名稱」。powertoys 上實測，這道門擋掉 15 筆。 ⚠ 修法是 `WinUi.Measured`（18 種），規則第二道就問它。 ⚠ **`ComboBoxItem` 刻意不在名單裡，而它跟其他 17 種不是同一回事**：它不是「還沒量」，是**量過而且量不到** —— ComboBox 關著的時候一個項目都不會被實體化（坑 105），所以那一列凍的是 `[none]`。 ⚠ `WinUiTableTests.Every_judged_winui_type_has_a_probe_behind_it` 從 `MainWindow.xaml` 的探針回推核對，兩個方向都釘：往那幾組加型別卻沒加探針會紅。**名單偷加一個沒探針的型別，變異驗過會紅 2 條。** | 接判定層時實查（55 個語料專案） |
 | 107 | **「名稱不會從文字來」跟「所以沒有名稱就是錯」是兩個不同的主張** | WinUI 判定層第一版踩的，而且踩得很大聲：powertoys 上一口氣報了 **669 筆**。量到的 `NoTexts` 那一組講的是「這一種控制項沒有『純文字』那一步」——它回答的是**名稱會從哪裡來**，不是**誰需要名稱**。第一版把這一組直接接到「沒有名稱 → 報」，於是 `<ScrollViewer MaxHeight="200">` 被報成 `list-no-name`。 ⚠ 要名稱的是那四組策展過的集合（跟 WPF 那一支同一個範圍），不是「所有沒有文字步驟的」。修完 669 → 356。 ⚠ 這一條的形狀值得記住：**一張量出來的表，接到判定的時候可以接錯**。表是對的、判定是錯的，而且表上每一格都還驗得過。 ⚠ 另外三個也是接的時候才發現的：**範本零件**（`ControlTemplate` 裡的 `<Button x:Name="ActionButton">`，名稱從套用範本的元素流進來，而範本零件三輪都沒量過 —— powertoys 的 `Styles/TeachingTip.xaml` 實測 6 筆假紅燈）、**`PlaceholderText` 忘了接**（量到「在 TextBox 上算、在 ComboBox 上不算」，是那張表唯一的例外，漏接等於對有名字的 TextBox 報沒名字）、**`LabeledBy` 的理由寫錯**（寫成「沒量過」，可是它**量過而且真的有效** —— 不知道的是被指元素寫了什麼字，所以理由要講那一件，不要講假的）。 | 接判定層時在 powertoys 上實跑 |
 | 106 | **兩種命名空間記號都有的時候，答案不是 WPF，是「說不出來」** | `DialectOf` 的 `sawUsing && !sawClr` 判 WinUI，而**兩種都有**就掉到最後一行 `return (null, sawClr)` = **「WPF，而且有記號」**。有記號就不進 `ResolveAmbiguous`，所以鄰居全是 WinUI 也救不回來 —— **跟坑 99 同一個形狀**（說不出框架的檔被當成 WPF，還順便鎖住不讓鄰居投票）。 ⚠ **它真的在開火**：`powertoys` 的 `src/settings-ui/Settings.UI/SettingsXAML/Views/NewPlusPage.xaml` 是貨真價實的 WinUI 頁（五個 `using:`、根元素 `NavigablePage`），只因為多宣告了一個**沒在用的** `xmlns:local="clr-namespace:…ViewModels"` 就被用 WPF 的規則判，**兩筆 finding 全是誤報**：一筆拿 WPF 的「`ContentControl` 沒有 `AutomationPeer`」去講 WinUI 的自訂控制項；另一筆報 `<Button x:Uid="FileCreationButton">` 的名稱是圖示字元 —— 而 **`x:Uid` 正是 WinUI 從 `.resw` 帶名稱進來的那條路**，我們看不到那份資源。 ⚠ 語料實查（55 個專案）：兩種記號都有的檔 **13 個** —— avalonia 10（清一色 Avalonia 的目錄 → 投票判 Avalonia，對）、modernwpf 2（目錄裡一個 Avalonia 檔都沒有 → 留在 WPF，對）、powertoys 1（WinUI 占多數的目錄 → 判 WinUI，對）。三個方向都是對的，所以**修法就是「不要標記號」**，把它交回既有的鄰居投票。 ⚠ **不要改成「兩種都有就一律當 WinUI」**：modernwpf 那兩個檔會被誤判成 WinUI 而整個不稽核。測試三個方向都釘（鄰居是 WinUI／鄰居是 WPF／沒有鄰居可問），**兩種錯法都變異驗過**（改回舊行為紅 1、改成一律 WinUI 也紅 1）。 ⚠ 沒有鄰居可問的時候它仍然是 WPF —— 那是**預設**，不是判定。 ⚠ 語料基準動了一列：powertoys findings **9 → 7**、fail 4 → 3、可解析率的 judged 19 → 18、unknown **16 → 8**，其餘 54 列一筆都沒變 | 語料實跑（55 個專案）＋ 三方向最小對照 |
