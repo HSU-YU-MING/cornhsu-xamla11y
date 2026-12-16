@@ -7,6 +7,14 @@ namespace XamlA11y.Core.Report;
 /// <summary>結果能不能信（exit 3）。沒看到不能當成沒問題。</summary>
 public static class Trust
 {
+    /// <summary>
+    /// 看得懂的方言（WPF）至少要佔全部 XAML 檔這麼多（%），不然 exit 3。
+    /// 跟 --min-coverage 擋的是不同的事，理由寫在 <see cref="Why(AuditResult, double, Lang)"/> 裡。
+    /// ⚠ XamlFit 有同一個常數（CommonOptions.MinAnalysedShare），值要一樣 ——
+    ///   同一個 repo 在兩支工具上該得到同一種「這不是我能回答的專案」。
+    /// </summary>
+    public const double MinAnalysedShare = 10;
+
     public static string? Why(RecordingResult r, Lang lang)
     {
         if (r.CaptureFailed > 0)
@@ -24,7 +32,22 @@ public static class Trust
         // ⚠ 兩種副檔名都講出來。只說 .xaml 的時候，一個 Avalonia 專案（全是 .axaml）的使用者
         //   會以為工具沒去找 —— 而事實上找了、那裡真的沒有，兩種情形的下一步完全不同
         if (r.Files == 0) return Say("no .xaml or .axaml files found", "找不到 .xaml 或 .axaml 檔");
-        if (r.Foreign.Count > 0 && r.Foreign.Count + r.ParseErrors.Count == r.Files) return Say($"none of the {r.Files} XAML file(s) is WPF", $"{r.Files} 個 XAML 檔都不是 WPF");
+        // ⚠ 以前這裡要求「**全部**都不是 WPF」才擋，所以 99% 是別的框架的 repo 照樣過。
+        //   一個 591 個檔的 Avalonia repo 裡混 3 個 WPF 測試用的檔，就足以讓這道門不開火 ——
+        //   而剩下那 3 個檔答得出來，不代表這個答案講得了這個專案。
+        //   ⚠ --min-coverage 對這件事完全是瞎的：不是 WPF 的檔連掃都沒掃，
+        //   所以它們對 Resolution 的分子跟分母都是零。這是另一個問題，要另外量。
+        //   線畫在哪是實查選的（2026-12-16，XamlFit 55 個語料專案 ＋ 這裡的 55 個）：
+        //   外來檔佔 100% 的有 8 個、都已經是 exit 3；畫在「看得懂的不到 10%」在這個語料上
+        //   一個專案的答案都沒改變（XamlFit 那邊多擋到 avalonia 一個，它本來回 exit 0）。
+        //   往下拉到 20%／40% 會擋到 scottplot、netsparkle 這種真的混用、WPF 那半邊答得出來的 ——
+        //   而永遠開火的閘門會被關掉。
+        //   這個值刻意不給旗標調：真的只想看 WPF 那一塊，把路徑指到那個子目錄，分母就跟著縮小。
+        if (r.Foreign.Count > 0 && 100.0 * (r.Files - r.Foreign.Count) / r.Files < MinAnalysedShare)
+            return r.Foreign.Count + r.ParseErrors.Count == r.Files
+                ? Say($"none of the {r.Files} XAML file(s) is WPF", $"{r.Files} 個 XAML 檔都不是 WPF")
+                : Say(string.Create(inv, $"only {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% of the {r.Files} XAML file(s) is WPF"),
+                      string.Create(inv, $"{r.Files} 個 XAML 檔只有 {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% 是 WPF"));
         if (r.ParseErrors.Count == r.Files) return Say("no XAML file could be parsed", "XAML 檔都讀不懂");
         var wpf = r.Files - r.Foreign.Count;
         if (minCoverage > 0 && 100.0 * (wpf - r.ParseErrors.Count) / wpf < minCoverage)

@@ -123,6 +123,36 @@ XamlContrast 早就是這個樣子（實查：它一個一行多元素的初始�
 ⚠ 想把那種表留成一行的話，`.editorconfig` 裡**沒有**關得掉它的那一格（實測加了沒用）。
 要留就得整個不要這一關，而那就是回到風格繼續漂。
 
+## 「幾乎都不是 WPF」也是不可信，而且訊息不能說錯
+
+`Trust.Why` 以前這樣擋：
+
+```csharp
+if (r.Foreign.Count > 0 && r.Foreign.Count + r.ParseErrors.Count == r.Files)  // 舊
+```
+
+⚠ 那是個懸崖：**全部**都不是 WPF 才開火，差一個檔就不開。語料裡的 `avalonia` 正好踩在上面 ——
+591 個檔裡 588 個是 Avalonia，剩下 3 個是 `tests/BuildTests/BuildTests.WpfHybrid/` 底下真的
+WPF 測試檔。那個專案在這裡**還是** exit 3（它的 3 個 WPF 檔裡一個互動元件都沒有，
+撞到的是 `Candidates == 0` 那一條），⚠ **但訊息印的是「`none of the 592 XAML file(s) is WPF`」，
+而那句話是錯的**：有 3 個是。exit 碼對、理由說錯，而這支工具的整個賣點就是理由。
+
+⚠ **`--min-coverage` 看不到這件事**：不是 WPF 的檔連掃都沒掃，所以它們對 `Resolution` 的
+分子跟分母**都是零**。`Resolution` 問「掃到的東西裡判得出來的有多少」，這裡要問的是
+「掃到的東西佔專案的多少」—— 另一個問題，所以另外算，而且**這個門不吃 `--min-coverage`**。
+
+線畫在 **10%**（`Trust.MinAnalysedShare`）。⚠ **XamlFit 有同一個常數**
+（`CommonOptions.MinAnalysedShare`），值要一樣 —— 同一個 repo 在兩支工具上要得到同一種
+「這不是我能回答的專案」（四支支援的都要站在同一個位子，使用者定的）。
+10 是實查選的（2026-12-16，這裡 55 個語料專案 ＋ XamlFit 的 55 個）：外來檔佔 100% 的有 8 個、
+都已經是 exit 3；這條線在**這裡**一個專案的答案都沒改變（XamlFit 那邊多擋到 `avalonia`，
+它本來回 exit 0）。往下拉到 20%／40% 會擋到 `scottplot`、`netsparkle` 這種真的混用、
+WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
+
+測試在 `ResolutionTests`，**線的兩側各一個**：5% WPF → exit 3 並斷言訊息裡的比例，
+50% WPF → exit 0。只測會紅的那一側等於沒證明它不會亂紅。
+退回舊條件會讓前者紅（實際變異過）。
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。

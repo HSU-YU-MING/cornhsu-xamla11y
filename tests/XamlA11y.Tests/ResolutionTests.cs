@@ -18,6 +18,47 @@ public sealed class ResolutionTests
         Assert.Equal(3, p.Run("audit", p.Root).Exit);
     }
 
+    private const string AvaloniaFile =
+        "<UserControl xmlns=\"https://github.com/avaloniaui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><Button Content=\"ok\"/></UserControl>";
+
+    /// <summary>
+    /// 幾乎整個專案都是別的框架：剩下那幾個檔判得出來，不代表這個答案講得了這個專案。
+    ///
+    /// ⚠ 以前這裡要求「**全部**都不是 WPF」才擋，所以差一個檔就不開火。
+    ///   實際踩到的是語料裡的 avalonia：591 個檔裡 588 個是 Avalonia，
+    ///   剩下 3 個是真的 WPF 測試檔 —— 舊訊息「none of the N XAML file(s) is WPF」
+    ///   在那個專案上本身就說錯了。
+    ///
+    /// ⚠ --min-coverage 對這件事是瞎的：不是 WPF 的檔連掃都沒掃，
+    ///   所以它們對 Resolution 的分子跟分母都是零。調它救不了，所以這裡不調。
+    /// </summary>
+    [Fact]
+    public void A_project_that_is_almost_all_another_framework_is_not_trustworthy()
+    {
+        using var p = new Folder().Add("Main.xaml", Kit.Window("<Button Content=\"ok\"/>"));
+        for (var i = 0; i < 19; i++) p.Add($"Av{i}.axaml", AvaloniaFile);
+        var r = p.Run("audit", p.Root);
+        Assert.Equal(3, r.Exit);
+        // 講實際比例，不是「一個都不是」—— 這裡真的有一個是
+        Assert.Contains("5.0% of the 20 XAML file(s) is WPF", r.Out + r.Err, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ⚠ 線的另一側。只測「會紅」等於沒證明它不會亂紅 ——
+    /// 真的混用、WPF 那半邊答得出來的專案不能被擋掉，因為永遠開火的閘門會被關掉。
+    /// </summary>
+    [Fact]
+    public void Half_a_project_being_another_framework_still_answers()
+    {
+        using var p = new Folder();
+        for (var i = 0; i < 5; i++)
+        {
+            p.Add($"W{i}.xaml", Kit.Window("<Button Content=\"ok\"/>"));
+            p.Add($"Av{i}.axaml", AvaloniaFile);
+        }
+        Assert.Equal(0, p.Run("audit", p.Root).Exit);
+    }
+
     [Fact]
     public void Mostly_unparseable_projects_are_not_trustworthy()
     {
