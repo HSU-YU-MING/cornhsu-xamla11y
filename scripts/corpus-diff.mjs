@@ -17,7 +17,7 @@
 //      一筆 finding 都不發（Finding.cs:81），新判出來的又是 pass，所以 finding 也不差。
 //      2026-12-16 真的變異過：mahapps 每一項檢查的 pass 與 blocked 對調、blockedReasons 整個換掉、
 //      summary.blocked 改成 99999，只要這兩個整數不動，印的就是 no change。
-//      要接住那一種得比每一項檢查自己的 blocked／pass 與 blockedReasons —— 還沒做，見四件套工作清單。
+//      接住那一種的是下面那一段「每一項檢查」，2026-12-16 補的。
 // ⚠ 退出碼從 JSON 的 exitCode 讀，不另外存檔 —— 那個欄位本來就在報告裡（JsonReport.cs）。
 //   退出碼 2 不在那裡（那時候根本寫不出 JSON），由下面的「少了／多了專案」接住。
 import fs from 'node:fs';
@@ -52,6 +52,10 @@ for (const [title, from, other] of [['gone project', A.runs, B.runs], ['new proj
   for (const n of from.keys()) if (!other.has(n)) moved.push(`${title} ${n}`);
 
 const q = r => `${r.s.resolutionJudged}/${r.s.resolutionJudged + r.s.resolutionUnknown}`;
+const perCheck = [];
+// off 是布林，一起比：檢查被關掉的時候候選會歸零，那也要看得到。
+const COUNTERS = ['off', 'candidates', 'pass', 'findings', 'suppressed', 'blocked', 'notJudged'];
+const reasons = list => new Map((list ?? []).map(r => [r.reason, r.sites]));
 for (const [n, a] of A.runs) {
   const b = B.runs.get(n);
   if (!b) continue;
@@ -67,5 +71,32 @@ for (const [n, a] of A.runs) {
     if (Math.abs(exact - r.s.resolution) > 0.0501)
       moved.push(`${n} ${tag}: resolution ${r.s.resolution} does not match ${q(r)} (${exact.toFixed(1)})`);
   }
+
+  // 每一項檢查自己的計數器與理由。⚠ **這一段才是接住等量對調的那一道**：
+  // GateJudged／GateBlocked 是把每一項 gate 檢查加總的，所以一項檢查少判 100 筆、另一項多判 100 筆的時候
+  // 上面那兩個整數都不動；而 Verdict.Blocked 一筆 finding 都不發，新判出來的又多半是 pass，所以 finding 也不差。
+  // ⚠ 比的是整數，不是每一項檢查自己的 resolution —— 那個值由 pass／findings／suppressed／blocked 算出來，
+  //   整數不動它就不會動，所以比整數嚴格涵蓋它，不用另外比一次。
+  // ⚠ notJudged 與 notJudgedReasons 也比：它們不在可解析率的分母裡（「靜態不可能知道」），
+  //   所以那一整類移動在上面每一條都看不到 —— 這裡不比就沒有別的地方比了。
+  // ⚠ 理由字串裡有掃描來的東西（型別名），所以同一條理由在不同專案長得不一樣 —— 那是對的，
+  //   「這支工具看不到什麼」就住在那張表裡。
+  const ac = new Map(a.s.checks.map(c => [c.check, c])), bc = new Map(b.s.checks.map(c => [c.check, c]));
+  for (const k of new Set([...ac.keys(), ...bc.keys()])) {
+    const x = ac.get(k), y = bc.get(k);
+    if (!x || !y) { perCheck.push(`check ${x ? 'gone' : 'added'} ${n}/${k}`); continue; }
+    const c = COUNTERS.filter(f => x[f] !== y[f]).map(f => `${f} ${x[f]} → ${y[f]}`);
+    if (c.length) perCheck.push(`counters ${n}/${k}: ${c.join(', ')}`);
+    for (const [tag, la, lb] of [['blocked', x.blockedReasons, y.blockedReasons], ['not-judged', x.notJudgedReasons, y.notJudgedReasons]]) {
+      const ra = reasons(la), rb = reasons(lb), out = [];
+      for (const [r, s] of ra) if (!rb.has(r)) out.push(`-"${r}" ${s}`); else if (rb.get(r) !== s) out.push(`"${r}" ${s} → ${rb.get(r)}`);
+      for (const [r, s] of rb) if (!ra.has(r)) out.push(`+"${r}" ${s}`);
+      if (out.length) perCheck.push(`${tag} reasons ${n}/${k}: ${out.slice(0, Number(limit)).join(', ')}${out.length > Number(limit) ? ` (+${out.length - Number(limit)} more)` : ''}`);
+    }
+  }
 }
+for (const l of perCheck) console.log(l);
+// ⚠ 兩行分開印，而且各自說自己涵蓋什麼：只印一行 no change 的話，上面印了一堆 counters
+//   的時候那句話會被讀成「什麼都沒變」。
 console.log(`resolution and exit: ${moved.join(', ') || 'no change'}`);
+console.log(`per-check counters and reasons: ${perCheck.length ? `${perCheck.length} line(s) above` : 'no change'}`);
