@@ -243,6 +243,29 @@ public static class XamlFiles
             }
 
         if (sawUsing && !sawClr) return ("WinUI/UWP", true);
+
+        // ⚠ 坑 106：**兩種記號都有的時候，答案不是 WPF，是「說不出來」。**
+        //
+        //   舊的寫法把 `sawUsing && sawClr` 丟給最後那一行，於是回 (null, true) ——
+        //   也就是「這是 WPF，而且有記號」。有記號就不進 ResolveAmbiguous，所以鄰居全是
+        //   WinUI 也救不回來。這跟坑 99 是**同一個形狀**：一個說不出框架的檔被當成 WPF，
+        //   還順便被鎖住不讓鄰居投票。
+        //
+        //   實查（2026-12-16，55 個語料專案裡有 13 個檔兩種都有）：
+        //     powertoys src/settings-ui/…/Views/NewPlusPage.xaml
+        //       —— 貨真價實的 WinUI 頁（`using:` 五個、根元素是 NavigablePage），只因為
+        //       多宣告了一個沒在用的 `xmlns:local="clr-namespace:…ViewModels"` 就被判成 WPF。
+        //       它上面**真的開了兩筆火**，而兩筆都是誤報：一筆拿 WPF 的
+        //       「ContentControl 沒有 AutomationPeer」去講一個 WinUI 自訂控制項，
+        //       另一筆報 `<Button x:Uid="FileCreationButton">` 的名稱是圖示字元 ——
+        //       而 `x:Uid` 正是 WinUI 從 .resw 帶名稱進來的那條路，我們看不到那份資源。
+        //     avalonia 的 10 個檔都在清一色 Avalonia 的目錄裡 → 投票判成 Avalonia（對）
+        //     modernwpf 的 2 個檔所在目錄一個 Avalonia 檔都沒有 → 投票留在 WPF（對）
+        //
+        //   所以兩種都有就**不要標記號**，讓既有的鄰居投票去決定。沒有鄰居可問的時候
+        //   它仍然是 WPF —— 那是「預設」，不是「判定」。
+        if (sawUsing && sawClr) return (null, false);
+
         return (null, sawClr);
     }
 

@@ -22,7 +22,35 @@ This project follows [Semantic Versioning](https://semver.org/).
   10% 是實查選的（這裡 55 個語料專案 ＋ XamlFit 的 55 個），理由寫在 `Trust.cs`。
   XamlFit 同一天改成同一條線、同一個常數值（它那邊 `avalonia` 本來是 exit 0，現在是 3）。
 
+### Fixed
+- ⚠ **兩種命名空間記號都有的檔不再被當成 WPF 稽核**（坑 106）。`DialectOf` 原本把
+  「同時看到 `using:` 與 `clr-namespace:`」判成「WPF，而且**有記號**」，而有記號就不進
+  鄰居投票 —— 所以一個貨真價實的 WinUI 頁只要多宣告一個**沒在用的** `clr-namespace:`，
+  就會被用 WPF 的規則判，而且鄰居全是 WinUI 也救不回來。**跟坑 99 同一個形狀。**
+
+  ⚠ **它真的在開火。** `powertoys` 的 `Views/NewPlusPage.xaml` 正是這一種，兩筆 finding
+  **全是誤報**：一筆拿 WPF 的「`ContentControl` 沒有 `AutomationPeer`」去講 WinUI 的自訂
+  控制項；另一筆報 `<Button x:Uid="FileCreationButton">` 的名稱是圖示字元 ——
+  而 **`x:Uid` 正是 WinUI 從 `.resw` 帶名稱進來的那條路**，我們看不到那份資源。
+
+  修法是**不要標記號**，把它交回既有的鄰居投票。語料實查（55 個專案，13 個檔兩種都有）
+  三個方向都對：avalonia 的 10 個在清一色 Avalonia 的目錄 → 判 Avalonia；modernwpf 的 2 個
+  所在目錄一個 Avalonia 檔都沒有 → 留在 WPF；powertoys 的 1 個在 WinUI 占多數的目錄 → 判 WinUI。
+  ⚠ **不要改成「兩種都有就一律當 WinUI」**：modernwpf 那兩個檔會整個不被稽核。
+  測試三個方向都釘，兩種錯法都變異驗過。
+
+  **升級必做**：語料基準動了一列 —— `powertoys` findings 9 → 7、fail 4 → 3、
+  可解析率的 judged 19 → 18、unknown 16 → 8，其餘 54 列一筆都沒變（已重凍）。
+  你的專案如果有「宣告了沒在用的 `clr-namespace:`」的 WinUI 檔，它們會從被稽核變成被點名。
+
 ### Added
+- **`x:Uid` 在 WPF 上跟名稱無關** —— 六個案例凍在 `prototype/UiaOracle/facts/uid.txt`，
+  並加進 `Check.NameFiles`，所以 `check-names` 每次都比（`ok 5, unknown 0, WRONG 0`）。
+  ⚠ 這幾列的用途是**擋住一個看起來很合理的改動**：WinUI 那邊的答案是「有 `x:Uid` 就不判」，
+  而順手套到 WPF 上是把真的缺名稱默默放過去。 ⚠ 順手量到：**WPF 的 `x:Uid` 會取代執行期的
+  AutomationId**，所以「照 AutomationId 找不到這個元素」看起來像「它不在樹上」——
+  完全不同的一句話。細節與誰會被它騙到寫在 `CLAUDE.md`。
+
 - **WinUI oracle 第三輪：69 列**（原本 40 列）。補的是規則真正卡住的那四件事，
   而且其中一件的答案**跟 WPF 反過來**：
   - ⚠⚠ **WinUI 的內容命名只有一層深。** `<Button Content="字">` 跟
