@@ -5,6 +5,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A WinUI 3 oracle** (`prototype/WinUiOracle`, five files). It opens a real WinUI window whose controls carry
+  **content but no `AutomationProperties.Name`**, and `read-names.ps1` reads the UIA tree from a client to answer
+  the one question this repo cannot answer from WPF: *which WinUI control types get a name from their content?*
+  The 12 measured rows are frozen in `facts/winui-names.txt`; the script compares by default (exit 1 on drift,
+  exit 2 when it could not run, including when it reads 0 probes -- an empty result must never pass as a clean one)
+  and `-Update` repastes. No rule uses it yet: this adds the instrument, not the judgement.
+  Two things it measured that the documentation does not say: `PlaceholderText` becomes the name on `TextBox` but
+  **not** on `ComboBox`, and UIA reports `ToggleButton` and `ToggleSwitch` both as `Button` and
+  `HyperlinkButton` as `Hyperlink` -- so a rule keyed on the XAML type name would not match what UIA sees.
+  Not in `XamlA11y.slnx` and not in CI: it is Windows-only and its `dotnet build` ends in a *false* MSB4062
+  (the packaging output group fails after the exe is already written -- see the csproj header before touching it).
+
 ### Fixed
 - **25 of the 55 corpus projects had no frozen numbers at all, and the comparison could not be gated.**
   `docs/corpus.tsv` held only `name`, `repository` and `commit`; the numbers lived in the 33 curated rows of
