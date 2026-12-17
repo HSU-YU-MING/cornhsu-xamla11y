@@ -1,11 +1,21 @@
 using XamlA11y.Core.Analysis;
 using XamlA11y.Core.Report;
+using XamlA11y.Core.Rules;
 using Text = XamlA11y.Core.Report.Text;
 
 namespace XamlA11y.Cli;
 
 internal static class Usage
 {
+    /// <summary>
+    /// `prototype/WinUiOracle/facts/winui-names.txt` 的列數 —— 那份凍結表就是 WinUI 那幾組的真相源。
+    ///
+    /// ⚠ **這個數字寫在這裡，但不是「手寫的」**：`CliTests.The_winui_probe_count_is_not_typed_by_hand`
+    /// 逐次拿那個檔的實際列數來對，對不上就紅。凍結表多幾列而這裡沒跟著改，CI 會擋。
+    /// （0.3.0 發出去的時候這裡還寫著 143，而實際是 174 —— 那一版的 `rules` 對使用者說了一句假話。）
+    /// </summary>
+    private const int WinUiProbes = 174;
+
     public static void Print(TextWriter o) => o.WriteLine("""
         xamla11y — static accessibility audit for WPF XAML
 
@@ -74,11 +84,20 @@ internal static class Usage
         }
 
         o.WriteLine();
+        // ⚠⚠ 這兩個清單一律**算出來**，不要改回手打的。
+        //   2026-12-17 實際發生過：target-size 接上 WinUI 之後，這一段還寫著
+        //   「名稱那四組」、「七輪、143 支探針」，而且把**點擊目標大小列進「一條都不跑」**
+        //   那一串 —— 而它正是剛開始跑的那一組。使用者讀到的是一句假話，
+        //   而那一版已經發出去了（0.3.0）。`CliTests` 釘的是**標籤**（「只查名稱」），
+        //   釘不到數字與清單，所以漂了也不會紅（坑 68／115 的同一個形狀）。
+        //   `Trust` 那句「N 組跑了、M 組沒跑」早就是算的，這裡跟它同一個真相源。
+        var ran = Kinds.StaticChecks.Where(c => WinUiRules.Ran.Contains(c.Id)).ToArray();
+        var skipped = Kinds.StaticChecks.Where(c => !WinUiRules.Ran.Contains(c.Id)).ToArray();
         o.WriteLine($"── {lang.T("frameworks", "框架")} ──");
         if (lang.IsZh)
         {
             o.WriteLine("  讀                    WPF");
-            o.WriteLine("  讀，但只查名稱        WinUI／UWP（名稱那四組；其餘幾組不跑，見下面）");
+            o.WriteLine($"  讀，但只查 {ran.Length} 組       WinUI／UWP（量過的那幾組；其餘 {skipped.Length} 組不跑，見下面）");
             o.WriteLine("  找到、點名、不稽核    Avalonia、.NET MAUI、Xamarin.Forms");
             o.WriteLine("  .xaml 與 .axaml 都會掃。.axaml 是 Avalonia 的慣用副檔名 —— 從來不看它的工具會對一個");
             o.WriteLine("  Avalonia 專案說「找不到 XAML 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。");
@@ -87,14 +106,15 @@ internal static class Usage
             o.WriteLine("  宣稱支援而沒有實查過，比不支援糟 —— 所以沒查過的框架是被點名，不是被猜；查過的才判。");
             o.WriteLine("  WinUI 的名稱是真的對 WinUI 量過的：「哪些控制項型別會從內容自動得到名稱」的預設");
             o.WriteLine("  AutomationPeer 跟 WPF 不一樣（WinUI 不會把巢狀內容攤平成一串字，WPF 會），所以開了一個");
-            o.WriteLine("  真的 WinUI 視窗、從外面讀 UI Automation 樹，七輪、143 支探針。其餘那幾組（焦點看得見、");
-            o.WriteLine("  Tab 順序、點擊目標大小…）還是只對 WPF 查過、一條都不跑 —— 所以整包都是 WinUI 的專案");
-            o.WriteLine("  照樣回 exit 3：名稱那幾筆是真的，其餘那幾組的沉默不是通過。");
+            o.WriteLine($"  真的 WinUI 視窗、從外面讀 UI Automation 樹，八輪、{WinUiProbes} 支探針。");
+            o.WriteLine($"  量過、會跑的那 {ran.Length} 組：{string.Join("、", ran.Select(c => c.Zh))}。");
+            o.WriteLine($"  其餘那 {skipped.Length} 組（{string.Join("、", skipped.Select(c => c.Zh))}）還是只對 WPF 查過、一條都不跑");
+            o.WriteLine("  —— 所以整包都是 WinUI 的專案照樣回 exit 3：量過那幾組的 finding 是真的，其餘那幾組的沉默不是通過。");
         }
         else
         {
             o.WriteLine("  reads                        WPF");
-            o.WriteLine("  reads, names only            WinUI/UWP (the four name groups; the rest do not run, see below)");
+            o.WriteLine($"  reads, {ran.Length} groups only         WinUI/UWP (the groups measured on WinUI; the other {skipped.Length} do not run, see below)");
             o.WriteLine("  found, named, not audited    Avalonia, .NET MAUI, Xamarin.Forms");
             o.WriteLine("  Both .xaml and .axaml are scanned. .axaml is Avalonia's own extension, and a tool that");
             o.WriteLine("  never looks at it tells an Avalonia project 'no XAML files found' — which reads exactly");
@@ -107,9 +127,11 @@ internal static class Usage
             o.WriteLine("  WinUI naming really was measured against WinUI: which control types get a name from their");
             o.WriteLine("  content differs by default AutomationPeer (WinUI does not flatten nested content into one");
             o.WriteLine("  string, WPF does), so a real WinUI window was opened and its UI Automation tree read from");
-            o.WriteLine("  outside — seven rounds, 143 probes. The other groups (focus visible, tab order, target size…)");
-            o.WriteLine("  are still WPF-only measurements and do not run at all, so a project that is entirely WinUI");
-            o.WriteLine("  still gives exit 3: the name findings are real, silence from the other groups is not a pass.");
+            o.WriteLine($"  outside — eight rounds, {WinUiProbes} probes.");
+            o.WriteLine($"  The {ran.Length} group(s) measured on WinUI, which do run: {string.Join(", ", ran.Select(c => c.En))}.");
+            o.WriteLine($"  The other {skipped.Length} ({string.Join(", ", skipped.Select(c => c.En))}) are still WPF-only");
+            o.WriteLine("  measurements and do not run at all, so a project that is entirely WinUI still gives exit 3:");
+            o.WriteLine("  the findings from the measured groups are real, silence from the others is not a pass.");
         }
 
         void One(Kind k)
