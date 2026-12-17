@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-18
 
 ### Upgrading
 - **ModernWpf（ModernWpfUI 0.9.x）的控制項認得了。** 以前 `xmlns="http://schemas.modernwpf.com/2019"` 的控制項全部列在「不認得的控制項」、名稱不判；
