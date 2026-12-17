@@ -87,6 +87,21 @@ public sealed class WinUiTableTests
         probe.StartsWith("P_Kb", StringComparison.Ordinal);
 
     /// <summary>
+    /// 第十輪：焦點框看不看得見（focus| 列）。名稱是附帶的，跟第八、九輪一樣不拿來對名稱表：
+    /// 探針為了拍得到，很多刻意沒給字（TextBox、Slider…），而且那幾支自己的 Control 本來就不在樹上。
+    /// 這一輪的事實由 <see cref="Every_focus_row_is_what_the_focus_tables_say"/> 管。
+    /// </summary>
+    private static bool IsRoundTen(string probe) =>
+        probe.StartsWith("P_Fc", StringComparison.Ordinal);
+
+    /// <summary>
+    /// 第十一輪：<c>x:Uid</c> 從 <c>.resw</c> 帶進來的名稱。**名稱表一定對不上**：UIA 回報的字在資源裡、不在 XAML 上，
+    /// 那正是這一輪要量的事。由 WinUiNameTests 的 x:Uid 那幾條管。
+    /// </summary>
+    private static bool IsRoundEleven(string probe) =>
+        probe.StartsWith("P_Uid", StringComparison.Ordinal);
+
+    /// <summary>
     /// 第四輪：ToolTip 會不會變成名稱。七個探針，答案是**不會，而且連 HelpText 都不會**。
     /// ⚠ 排除不是「跳過」：這七個由
     /// <see cref="WinUiNameTests.A_tooltip_never_becomes_the_name"/> 與
@@ -259,6 +274,89 @@ public sealed class WinUiTableTests
         Assert.Equal("act|P_KbAccel|ctrl-j|click=1", act["P_KbAccel|ctrl-j"]);
     }
 
+    /// <summary>
+    /// 第十輪：每一列 <c>focus|</c> 都要是那三張表說的樣子，而三張表上的每一種都要有探針站在後面。
+    /// <c>none</c> 跟 <c>trace</c>（一萬多個像素裡變不到 50 個）都算看不見。
+    /// ⚠ 自己的 Control／UserControl／ContentControl 不在表上（規則不判那一類，理由在 WinUiFocusRule 的檔頭），
+    ///   這裡只確認它們真的量到看不見 —— 哪天它們看得見了，那段理由就要重寫。
+    /// </summary>
+    [Fact]
+    public void Every_focus_row_is_what_the_focus_tables_say()
+    {
+        var rows = File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
+            .Where(l => l.StartsWith("focus|P_", StringComparison.Ordinal))
+            .Select(l => l.Split('|'))
+            .ToDictionary(p => p[1], p => p[2] is "none" or "trace" ? false : p[2] == "visible" ? true : (bool?)null, StringComparer.Ordinal);
+        Assert.Equal(44, rows.Count);   // 空的結果長得跟乾淨的結果一樣
+        Assert.Contains("focus|[count]|44 probes", File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt")));
+        Assert.True(rows["P_FcButton"] == true, "正向對照：預設 Button 要看得見");
+
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var doc = XDocument.Load(Path.Combine(OracleDir(), "MainWindow.xaml"));
+        string? FromStyle(XElement e, string property)
+        {
+            if ((string?)e.Attribute("Style") is not { } s) return null;
+            var key = s.Replace("{StaticResource", "").Trim(' ', '}');
+            var style = doc.Descendants().FirstOrDefault(d => d.Name.LocalName == "Style" && (string?)d.Attribute(x + "Key") == key);
+            return (string?)style?.Elements().FirstOrDefault(d => d.Name.LocalName == "Setter" && (string?)d.Attribute("Property") == property)?.Attribute("Value");
+        }
+        string? Value(XElement e, string property) => ((string?)e.Attribute(property) ?? FromStyle(e, property)) switch
+        {
+            // 系統主題的資源：量到的值（WinUi.FocusSystemResources 由下面的反查守著）
+            "{StaticResource UseSystemFocusVisuals}" => "True",
+            "{ThemeResource IsApplicationFocusVisualKindReveal}" => "False",
+            var v => v,
+        };
+
+        var probes = Probes();
+        foreach (var (probe, visible) in rows)
+        {
+            Assert.True(visible is not null, $"{probe} 的分類是 faint：介於看得見與看不見之間，表說不出它是哪一邊");
+            var e = probes[probe];
+            var type = e.Name.LocalName;
+            if (e.Name.NamespaceName.StartsWith("using:", StringComparison.Ordinal) || type == "ContentControl")
+            {
+                // 自己的控制項：沒明寫 UseSystemFocusVisuals="True" 就看不見（P_FcControlStates 有 Focused 狀態也一樣）
+                Assert.Equal((string?)e.Attribute("UseSystemFocusVisuals") == "True", visible);
+                continue;
+            }
+            bool expected;
+            if (Value(e, "UseSystemFocusVisuals") == "False")
+            {
+                Assert.True(WinUi.FocusOwnLook.Contains(type) || WinUi.FocusOffHides.Contains(type), $"{probe}：<{type}> 量過關掉系統焦點框，表卻沒列");
+                expected = WinUi.FocusOwnLook.Contains(type);
+            }
+            else if (Value(e, "FocusVisualPrimaryBrush") == "Transparent" || Value(e, "FocusVisualPrimaryThickness") == "0")
+            {
+                Assert.True(WinUi.FocusRingMeasured.Contains(type), $"{probe}：<{type}> 量過外圈，FocusRingMeasured 卻沒列");
+                expected = false;
+            }
+            else expected = true;   // 沒關、換了範本、只動內圈：都看得見
+            Assert.True(expected == visible, $"{probe}（<{type}>）：表說 {(expected ? "看得見" : "看不見")}，量到的是 {(visible == true ? "看得見" : "看不見")}");
+        }
+
+        // 反方向：表上每一種都要有一支探針證明它
+        foreach (var t in WinUi.FocusOffHides)
+            Assert.True(rows.Any(r => probes[r.Key].Name.LocalName == t && Value(probes[r.Key], "UseSystemFocusVisuals") == "False" && r.Value == false), $"FocusOffHides 的 {t} 沒有探針");
+        foreach (var t in WinUi.FocusOwnLook)
+            Assert.True(rows.Any(r => probes[r.Key].Name.LocalName == t && Value(probes[r.Key], "UseSystemFocusVisuals") == "False" && r.Value == true), $"FocusOwnLook 的 {t} 沒有探針");
+        foreach (var t in WinUi.FocusRingMeasured)
+            Assert.True(rows.Any(r => probes[r.Key].Name.LocalName == t && Value(probes[r.Key], "UseSystemFocusVisuals") is null && r.Value == false), $"FocusRingMeasured 的 {t} 沒有探針");
+        Assert.Empty(WinUi.FocusOffHides.Intersect(WinUi.FocusOwnLook));
+        // 系統資源那張表：每一個鍵都要有探針直接拿它當值，而且量到的跟表上寫的一樣
+        foreach (var (key, value) in WinUi.FocusSystemResources)
+        {
+            var used = rows.Where(r => ((string?)probes[r.Key].Attribute("UseSystemFocusVisuals"))?.Contains(" " + key + "}", StringComparison.Ordinal) == true).ToList();
+            Assert.True(used.Count > 0, $"FocusSystemResources 的 {key} 沒有探針");
+            foreach (var u in used) Assert.True(u.Value == (value == "True"), $"{u.Key}：{key} 表上是 {value}，量到的不是");
+        }
+
+        // ⚠ 跟 WPF 直覺相反的那兩條，各釘一支
+        Assert.True(rows["P_FcButtonTemplate"] == true, "換掉範本不會讓系統焦點框消失");
+        Assert.True(rows["P_FcLightSecondaryClear"] == true && rows["P_FcDarkSecondaryClear"] == true, "只動內圈，深淺兩種主題都還看得見");
+    }
+
+
     private static Dictionary<string, XElement> Probes()
     {
         var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -273,7 +371,7 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(131, measured.Count);                  // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15 ＋ 九 38
+        Assert.Equal(185, measured.Count);                  // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15 ＋ 九 38 ＋ 十 39 ＋ 十一 15
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
         // 第七輪加的 P_NestedGridOnly 也算第三輪那條事實（Button 只看一層），所以是 10 不是 9
@@ -288,7 +386,13 @@ public sealed class WinUiTableTests
         Assert.Equal(15, measured.Count(m => IsRoundEight(m.Probe)));
         // ⚠ 第七輪多九個，全部是 TreeView 宿主：TreeView 本來就不在 UIA 樹上（第五輪量過），
         //   而它長出來的 TreeViewItem **在**樹上 —— 這兩件事一起才是完整的答案。
-        Assert.Equal(22, Absent().Count(a => !IsRoundNine(a)));   // 7 ＋ 五 3 ＋ 六 3 ＋ 七 9
+        Assert.Equal(22, Absent().Count(a => !IsRoundNine(a) && !IsRoundTen(a)));   // 7 ＋ 五 3 ＋ 六 3 ＋ 七 9
+        // 第十輪：44 支裡 39 支在樹上；不在的 5 支全是 ContentControl／UserControl／自己的 Control（第九輪就量到它們不在樹上）
+        Assert.Equal(39, measured.Count(m => IsRoundTen(m.Probe)));
+        Assert.Equal(5, Absent().Count(IsRoundTen));
+        // 第十一輪：15 支全在樹上
+        Assert.Equal(15, measured.Count(m => IsRoundEleven(m.Probe)));
+        Assert.Equal(0, Absent().Count(IsRoundEleven));
         // 第九輪：38 支在樹上、24 支不在（不是 Control 的那一批，加上沒寫 Name 的 ContentControl／UserControl／Control，以及第三批照語料形狀寫的四個 ContentControl）
         Assert.Equal(38, measured.Count(m => IsRoundNine(m.Probe)));
         Assert.Equal(24, Absent().Count(IsRoundNine));
@@ -314,6 +418,7 @@ public sealed class WinUiTableTests
             if (IsRoundSixScaffold(probe)) continue;         // 見 IsRoundSixScaffold 的說明
             if (IsRoundSeven(probe)) continue;               // 見 IsRoundSeven 的說明
             if (IsRoundNine(probe)) continue;                // 見 IsRoundNine 的說明
+            if (IsRoundTen(probe) || IsRoundEleven(probe)) continue;  // 見兩者的說明
             var e = probes[probe];
             var control = e.Name.LocalName;
             if (WinUi.SelfNaming.Contains(control)) continue; // ProgressRing 的名字是框架給的，不在 XAML 裡
@@ -351,7 +456,7 @@ public sealed class WinUiTableTests
     public void Nothing_named_in_the_tree_is_nothing_the_table_promises()
     {
         var probes = Probes();
-        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe) && !IsRoundEight(m.Probe) && !IsRoundNine(m.Probe)).Select(m => m.Probe).ToList();
+        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe) && !IsRoundEight(m.Probe) && !IsRoundNine(m.Probe) && !IsRoundTen(m.Probe) && !IsRoundEleven(m.Probe)).Select(m => m.Probe).ToList();
         // 第五輪多一個：P_SplitButtonIconOnly（只有圖示的分割按鈕，量到的就是空的）
         // ＋第六輪四個：裸零件、宿主有名稱的零件、光禿呈現器的零件，以及沒設 Raw 的對照組
         // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox、
@@ -458,7 +563,7 @@ public sealed class WinUiTableTests
         // ＋第七輪九個 TreeView 宿主
         // ⚠ 第九輪的 P_Kb* 也有一批不在樹上（Border、Grid、ContentControl…），但那一輪量的是鍵盤，
         //   而且 ContentControl「沒名稱時不在樹上、寫了 Name 就在」—— 那是 SilentStops 的事，不是 NoPeer 的
-        Assert.Equal(15, Absent().Count(a => !IsRoundNine(a)) - absent.Count);
+        Assert.Equal(15, Absent().Count(a => !IsRoundNine(a) && !IsRoundTen(a)) - absent.Count);
         // 探針名字是 P_Peer<型別>，把型別切出來對表
         var types = absent.Select(a => a["P_Peer".Length..]).ToList();
         foreach (var type in types)

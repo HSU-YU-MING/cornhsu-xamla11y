@@ -10,6 +10,7 @@
 #   size|<id>|<W>x<H>                     rendered size in DIPs (P_Sz* probes only)
 #   tab|<NN>|<id>                         the NN-th REAL Tab press from KbStart lands here
 #   act|<id>|enter or space|tapped=|pointer=|click=   handler hits after that key on a focused probe
+#   focus|<id>|visible or none            does keyboard focus change ANY pixel of the probe's cell
 #   peer|[count]|N declared|M absent      so that "found nothing" cannot read as "nothing absent"
 #
 # Keep this file ASCII: Windows PowerShell 5.1 reads BOM-less files as the ANSI code page, so a
@@ -23,7 +24,11 @@
 # WARNING about -NoBuild: it reads whatever exe is already there. Change MainWindow.xaml, pass
 # -NoBuild, and you are measuring the PREVIOUS window while looking at the new XAML -- the run comes
 # back "read 0 probes" or, worse, clean. Only use -NoBuild when nothing under this folder changed.
-param([switch]$Update, [switch]$NoBuild)
+# -NamesOnly: read the UIA tree and stop -- no keys, no screen. The keyboard and focus rounds need an
+# UNLOCKED desktop (the window must be in front, and the screen is photographed); a locked one
+# fails them with exit 2. This compares every other row kind and never repastes the file.
+param([switch]$Update, [switch]$NoBuild, [switch]$NamesOnly)
+if ($Update -and $NamesOnly) { [Console]::Error.WriteLine("-Update needs the keyboard and focus rows too; drop -NamesOnly"); exit 2 }
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
@@ -44,6 +49,24 @@ if (-not $NoBuild) {
     & dotnet build $here -c Release *> $null
 }
 if (-not (Test-Path $exe)) { Fail "no exe at $exe -- the build failed for a real reason this time" }
+
+# Round eleven: x:Uid. The names come out of Strings/*.resw at run time, through resources.pri next
+# to the exe. MrtCore's own PRI step needs the Visual Studio UWP component (see the csproj), so this
+# script makes the PRI itself with the Windows SDK's makepri.exe -- same tool, no VS needed.
+# WARNING: without resources.pri every x:Uid probe silently reads as "no resource" and the window
+# still opens, so a missing makepri must stop the run, not be skipped.
+$makepri = @(Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makepri.exe" -ErrorAction SilentlyContinue) +
+           @(Get-ChildItem "$env:USERPROFILE\.nuget\packages\microsoft.windows.sdk.buildtools\*\bin\*\x64\makepri.exe" -ErrorAction SilentlyContinue) |
+           Sort-Object FullName -Descending | Select-Object -First 1
+if (-not $makepri) { Fail 'no makepri.exe (Windows SDK or the microsoft.windows.sdk.buildtools package) -- the x:Uid probes need it' }
+$stage = Join-Path ([System.IO.Path]::GetTempPath()) 'winuioracle-pri'
+Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory $stage | Out-Null
+Copy-Item (Join-Path $here 'Strings') $stage -Recurse
+$priOut = Join-Path (Split-Path -Parent $exe) 'resources.pri'
+& $makepri.FullName createconfig /cf "$stage\priconfig.xml" /dq en-US /pv 10.0.0 /o *> $null
+& $makepri.FullName new /pr $stage /cf "$stage\priconfig.xml" /of $priOut /in Application /o *> $null
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $priOut)) { Fail "makepri did not write $priOut" }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
@@ -142,7 +165,7 @@ try {
         $pid2 = $b.Current.AutomationId
         $pnm = $b.Current.Name
         # KbStart/KbEnd are the keyboard walk's own start and end buttons, not framework parts.
-        if ($pid2 -like 'P_*' -or $pid2 -like 'C_*' -or $pid2 -like 'Kb*') { continue }
+        if ($pid2 -like 'P_*' -or $pid2 -like 'C_*' -or $pid2 -like 'Kb*' -or $pid2 -like 'Fc*') { continue }
         if ([string]::IsNullOrEmpty($pid2) -or [string]::IsNullOrEmpty($pnm)) { continue }
         # The pickers' FlyoutButton name trails the header, which differs per probe -- keep the
         # part name only, so the row does not move when an unrelated probe changes.
@@ -188,6 +211,7 @@ try {
     # WARNING: the keys go to the FOREGROUND window. The app checks that it is the foreground window
     # before every single key; if it is not, it stops and says so, and this script exits 2 --
     # a keyboard walk that silently went to somebody else's window would read as "nothing focusable".
+    if (-not $NamesOnly) {
     Set-Content -Path $keysGoPath -Value 'go' -Encoding ASCII
     $waited = 0
     while (-not (Test-Path $keysPath) -and $waited -lt 120) { Start-Sleep -Milliseconds 500; $waited++ }
@@ -198,18 +222,41 @@ try {
     if ($keyLines -contains 'keys|notForeground') { Fail 'the oracle window was not the foreground window, so no key was sent -- leave the machine alone while this runs and try again' }
     $tabCount = 0
     $actCount = 0
+    $focusCount = 0
     foreach ($line in $keyLines) {
         $p = $line -split '\|'
         if ($p[0] -eq 'walk' -and $p[1] -eq 'tab') { $rows += "tab|$($p[2])|$($p[3])"; $tabCount++ }
         elseif ($p[0] -eq 'act') { $rows += $line; $actCount++ }
+        elseif ($p[0] -eq 'focus') {
+            # Round ten: the app counts changed pixels in the probe's own cell, unfocused vs focused.
+            # Measured (2026-12-17): every probe is either exactly 0 or 293+, nothing in between, so the
+            # frozen row is the class, not the count -- the count moves with DPI and font rendering,
+            # the class does not. Anything in between is written out with its number so it shows up
+            # as drift instead of being rounded into one side. "trace" (1-49 of 10800 pixels) is a few
+            # stray pixels nobody would call a focus ring: a ToggleSwitch with FocusVisualPrimaryThickness=0
+            # measured 8 -- the inner ring is a 1 px line hugging the track, almost all of it under the track.
+            if ($p[2] -like 'changed=*') {
+                $n = [int]($p[2] -replace 'changed=', '')
+                $cls = if ($n -eq 0) { 'none' } elseif ($n -lt 50) { 'trace' } elseif ($n -ge 100) { 'visible' } else { "faint=$n" }
+                $rows += "focus|$($p[1])|$cls"
+            } else { $rows += "focus|$($p[1])|$($p[2])" }
+            $focusCount++
+        }
     }
     # The positive control: Enter on a plain Button must click it. If it did not, the injected keys
     # never arrived and every zero below is a lie (pit 2: a measurement with no positive control).
     if (-not ($keyLines | Where-Object { $_ -like 'act|P_KbActButton|enter|*click=1*' })) {
         Fail 'positive control failed: Enter did not click P_KbActButton, so the injected keys never arrived'
     }
+    # Round ten's positive control: a plain Button must show a focus ring. If it does not, the capture
+    # is broken and every "none" below is a lie (pit 2 again).
+    if (-not ($rows -contains 'focus|P_FcButton|visible')) {
+        Fail 'positive control failed: the default Button showed no focus visual, so the capture itself is broken'
+    }
+    $rows += "focus|[count]|$focusCount probes"
     $rows += "tab|[count]|$tabCount presses"
     $rows += "act|[count]|$actCount"
+    }
     $rows += "help|[count]|$helpCount with help text"
     # Same reason as the help and peer counts: with no row of its own, "the walk never reached
     # the size probes" would look exactly like "there are no size probes".
@@ -241,7 +288,7 @@ if ($Update) {
 # stop being loaded, so all 14 measured ones show up as "measured only" on every run.
 # That is the shape the constitution forbids for the opposite reason (a gate that always
 # fires gets switched off), so a new row kind still has to be added here, not left out.
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' -or $_ -like 'tab|*' -or $_ -like 'act|*' })
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { -not ($NamesOnly -and ($_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*')) } | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' -or $_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*' })
 # WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
 # from content and not from the author, and it is localized. Frozen here on a zh-TW display
 # language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "

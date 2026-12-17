@@ -501,6 +501,41 @@ public static class WinUi
     /// 存取鍵（先按 Alt 再按字母）與 KeyboardAccelerator。not-in-tab-order 遇到這兩種算通過。</summary>
     public const string OtherKeyboardEntries = "AccessKey | KeyboardAccelerators";
 
+    // ── 第十輪：焦點看得見嗎（focus 那一組）── facts/winui-names.txt 的 focus| 列 ──
+    //   拍探針自己那一格，焦點在旁邊／焦點在它身上兩張，數變了幾個像素。量到的全是 0 或 293 以上。
+
+    /// <summary>
+    /// 關掉系統焦點框（<c>UseSystemFocusVisuals="False"</c>）就**一個像素都不變**的型別：它們的範本自己不畫焦點。
+    /// ⚠ 換掉範本**不會**讓系統焦點框消失（P_FcButtonTemplate／KeyedStyle／ToggleImplicit 都看得見）——
+    ///   那是 WPF 的直覺（FocusVisualStyle 跟著範本走），WinUI 的焦點框是框架在控制項外面另外畫的。
+    /// </summary>
+    public static readonly HashSet<string> FocusOffHides = new(StringComparer.Ordinal)
+    { "Button", "CheckBox", "Slider", "ToggleSwitch", "AppBarButton", "HyperlinkButton", "RadioButton", "RepeatButton" };
+
+    /// <summary>關掉系統焦點框**照樣看得見**的型別：範本自己有焦點的樣子（框線變色、下拉框反白）。</summary>
+    public static readonly HashSet<string> FocusOwnLook = new(StringComparer.Ordinal) { "ComboBox", "TextBox", "PasswordBox" };
+
+    /// <summary>
+    /// 外圈（<c>FocusVisualPrimaryBrush</c> 透明、或 <c>FocusVisualPrimaryThickness</c> 是 0）沒了就看不見的型別。
+    /// ⚠ 只動內圈（Secondary）**照樣看得見**，深淺兩種主題都量過（P_FcLight／Dark*SecondaryClear）——
+    ///   內圈是跟外圈搭配的那一圈，單獨留下來時跟背景同色。
+    /// </summary>
+    public static readonly HashSet<string> FocusRingMeasured = new(StringComparer.Ordinal)
+    { "Button", "CheckBox", "Slider", "ToggleSwitch", "RadioButton" };
+
+    /// <summary>
+    /// 拿系統主題的資源當 <c>UseSystemFocusVisuals</c> 的值：語料上幾乎全是這兩種寫法（抄系統樣式抄來的），
+    /// 不認得的話每一個都變成「讀不出來」—— 第一版語料上 powertoys 因此多了 244 筆、焦點那一組的可解析率掉一截。
+    /// ⚠ 兩個都**量過**，不是只讀 generic.xaml（坑 124）：P_FcButtonSysResource 看得見，
+    ///   P_FcButtonRevealResource、P_FcCheckBoxRevealResource 看不見 —— **Reveal 那一個是 False，等於把焦點框關掉**。
+    /// 專案自己定義了同名的鍵就不是系統的值，照舊讀不出來。
+    /// </summary>
+    public static readonly Dictionary<string, string> FocusSystemResources = new(StringComparer.Ordinal)
+    {
+        ["UseSystemFocusVisuals"] = "True",
+        ["IsApplicationFocusVisualKindReveal"] = "False",
+    };
+
     public const int ContentNameDepth = 1;
 
     /// <summary>

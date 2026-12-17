@@ -14,7 +14,7 @@ internal static class Usage
     /// 逐次拿那個檔的實際列數來對，對不上就紅。凍結表多幾列而這裡沒跟著改，CI 會擋。
     /// （0.3.0 發出去的時候這裡還寫著 143，而實際是 174 —— 那一版的 `rules` 對使用者說了一句假話。）
     /// </summary>
-    private const int WinUiProbes = 287;
+    private const int WinUiProbes = 391;
 
     public static void Print(TextWriter o) => o.WriteLine("""
         xamla11y — static accessibility audit for WPF XAML

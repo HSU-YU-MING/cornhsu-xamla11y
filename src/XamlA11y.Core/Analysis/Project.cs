@@ -481,7 +481,9 @@ public sealed partial class Project
     public string CodeBehind(string rel)
     {
         if (_codeBehind.TryGetValue(rel, out var cached)) return cached;
-        var doc = Docs.FirstOrDefault(d => d.File == rel);
+        // ⚠ WinUI 的檔在 NamesOnlyDocs，不在 Docs。第一版只找 Docs，所以 WinUI 的元素**永遠**讀不到自己的
+        //   .xaml.cs —— 第九輪鍵盤規則那兩道「code-behind 處理了」的門在 WinUI 上從來沒開過（第十輪寫焦點規則的測試才發現）
+        var doc = Docs.FirstOrDefault(d => d.File == rel) ?? NamesOnlyDocs.FirstOrDefault(d => d.File == rel);
         var text = "";
         if (doc is not null)
             foreach (var ext in (ReadOnlySpan<string>)[".cs", ".vb"])

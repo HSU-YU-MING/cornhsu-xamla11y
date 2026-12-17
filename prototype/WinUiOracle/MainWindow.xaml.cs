@@ -149,7 +149,7 @@ public sealed partial class MainWindow : Window
             default: return o.GetType().Name;
         }
 
-        static bool IsProbe(string n) => n.StartsWith("P_Kb", StringComparison.Ordinal) || n is "KbStart" or "KbEnd";
+        static bool IsProbe(string n) => n.StartsWith("P_Kb", StringComparison.Ordinal) || n.StartsWith("P_Fc", StringComparison.Ordinal) || n is "KbStart" or "KbEnd" or "FcNeutral";
     }
 
     private async Task RunKeysAsync()
@@ -231,6 +231,80 @@ public sealed partial class MainWindow : Window
             await Task.Delay(300);
         }
         lines.Add($"act|P_KbAccel|ctrl-j|click={_hits.GetValueOrDefault("P_KbAccel|click")}");
+        lines.AddRange(await RunFocusAsync(Foreground));
         File.WriteAllLines(KeysPath, lines);
+    }
+
+    // ══ 第十輪：焦點看得見嗎 ════════════════════════════════════════════════════════
+    // ⚠ 拍的是**探針外面那一格 Border**（RenderTargetBitmap），不是螢幕：
+    //   1. RenderTargetBitmap 拍得到系統焦點框（預設 Button 拍到的「之後」那張就是那圈框，存圖看過）。
+    //   2. 第一版另外從螢幕拍（GetDC＋BitBlt），拍到的是別的地方，預設 Button 量到 0 —— 正向對照當場就不成立。
+    //      原因沒追到底（座標換算），既然 1 成立就拿掉了，不留一個會說謊的第二份數字。
+    //   3. 第一版拍的是整塊 FcHost 再裁：誰的框畫到區域外面，整張圖就變大、原點就移，前後對不齊。
+    //      所以每一支各包一格、只拍那一格，而且兩張大小不一樣就直接說出來（size-changed），不硬比。
+
+    /// <summary>兩張圖有幾個像素不一樣（任一個色版差超過 24，抗鋸齒的雜訊不算）。</summary>
+    private static int Changed(byte[] a, byte[] b)
+    {
+        var n = 0;
+        for (var i = 0; i + 3 < a.Length && i + 3 < b.Length; i += 4)
+            if (Math.Abs(a[i] - b[i]) > 24 || Math.Abs(a[i + 1] - b[i + 1]) > 24 || Math.Abs(a[i + 2] - b[i + 2]) > 24) n++;
+        return n;
+    }
+
+    /// <summary>除錯用：WINUIORACLE_DUMP 指到一個資料夾時，把每一張拍到的圖存成 BMP（32 位元、由上往下）。</summary>
+    private static void Bmp(string path, byte[] bgra, int w, int h)
+    {
+        using var f = new BinaryWriter(File.Create(path));
+        f.Write((ushort)0x4D42); f.Write(54 + bgra.Length); f.Write(0); f.Write(54);
+        f.Write(40); f.Write(w); f.Write(-h); f.Write((ushort)1); f.Write((ushort)32); f.Write(0); f.Write(bgra.Length);
+        f.Write(2835); f.Write(2835); f.Write(0); f.Write(0);
+        f.Write(bgra);
+    }
+
+    private static async Task<(byte[] Pixels, int Width, int Height)> PixelsAsync(UIElement cell)
+    {
+        var rtb = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await rtb.RenderAsync(cell);
+        var buf = await rtb.GetPixelsAsync();
+        var bytes = new byte[buf.Length];
+        using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(buf)) reader.ReadBytes(bytes);
+        return (bytes, rtb.PixelWidth, rtb.PixelHeight);
+    }
+
+    private async Task<List<string>> RunFocusAsync(Func<bool> foreground)
+    {
+        var lines = new List<string>();
+        FcHost.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+        await Task.Delay(500);
+        var dump = Environment.GetEnvironmentVariable("WINUIORACLE_DUMP");
+        foreach (var child in Descendants(FcHost))
+        {
+            if (child is not Border { Child: Control c } cell || !c.Name.StartsWith("P_Fc", StringComparison.Ordinal)) continue;
+            var id = c.Name;
+            FcNeutral.Focus(FocusState.Keyboard);
+            await Task.Delay(400);
+            if (!foreground()) { lines.Add("keys|notForeground"); break; }
+            var before = await PixelsAsync(cell);
+
+            c.Focus(FocusState.Keyboard);
+            await Task.Delay(400);
+            if (Focused() != id) { lines.Add($"focus|{id}|not-focused|{Focused()}"); continue; }
+            if (!foreground()) { lines.Add("keys|notForeground"); break; }
+            var after = await PixelsAsync(cell);
+
+            if (dump is { Length: > 0 })
+            {
+                Directory.CreateDirectory(dump);
+                Bmp(Path.Combine(dump, id + "-before.bmp"), before.Pixels, before.Width, before.Height);
+                Bmp(Path.Combine(dump, id + "-after.bmp"), after.Pixels, after.Width, after.Height);
+            }
+            lines.Add(before.Width != after.Width || before.Height != after.Height
+                ? $"focus|{id}|size-changed|{before.Width}x{before.Height}->{after.Width}x{after.Height}"
+                : $"focus|{id}|changed={Changed(before.Pixels, after.Pixels)}|of={before.Width * before.Height}|state={c.FocusState}");
+        }
+        return lines;
+
+        string Focused() => IdOf(FocusManager.GetFocusedElement(Content.XamlRoot));
     }
 }

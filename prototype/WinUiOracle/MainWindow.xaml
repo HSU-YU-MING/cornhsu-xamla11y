@@ -629,6 +629,129 @@
             </TreeView.ItemTemplate>
         </TreeView>
 
+        <!-- ══ 第十一輪：x:Uid（WinUI 做在地化的那條路）════════════════════════════════
+             名稱、內容、標題可以不寫在 XAML，寫在 Strings/*.resw 裡，執行時由 x:Uid 帶進來。
+             要量的是：哪些鍵真的變成 UIA 的名稱、XAML 上寫的跟資源給的誰贏、附加屬性一定要寫完整的
+             [using:…] 前綴嗎。字串每一個都不一樣，所以讀回什麼就看得出它從哪一格來。 -->
+        <StackPanel x:Name="UidHost" Spacing="4" HorizontalAlignment="Left">
+            <Button x:Name="P_UidContent" x:Uid="UidContent" />
+            <Button x:Name="P_UidOverride" x:Uid="UidOverride" Content="XAML寫的內容" />
+            <Button x:Name="P_UidNameFull" x:Uid="UidNameFull"><FontIcon Glyph="&#xE710;" /></Button>
+            <Button x:Name="P_UidNameShort" x:Uid="UidNameShort"><FontIcon Glyph="&#xE711;" /></Button>
+            <Button x:Name="P_UidMissing" x:Uid="UidMissing" Content="資源裡沒有這個鍵" />
+            <TextBox x:Name="P_UidHeader" x:Uid="UidHeader" />
+            <TextBox x:Name="P_UidPlaceholder" x:Uid="UidPlaceholder" />
+            <Button x:Name="P_UidToolTip" x:Uid="UidToolTip"><FontIcon Glyph="&#xE712;" /></Button>
+            <Button x:Name="P_UidEmptyName" x:Uid="UidEmptyName" Content="資源寫了空名稱" />
+            <Button x:Name="P_UidInner"><TextBlock x:Uid="UidInnerText" /></Button>
+            <AppBarButton x:Name="P_UidAppBar" x:Uid="UidAppBar" />
+            <Button x:Name="P_UidOther" x:Uid="/Other/UidOther" />
+            <Button x:Name="P_UidEmptyContent" x:Uid="UidEmptyContent" Content="XAML有字但資源給空的" />
+            <Button x:Name="P_UidSpaceName" x:Uid="UidSpaceName" Content="資源給一個空白" />
+            <Button x:Name="P_UidCase" x:Uid="UidCase" />
+        </StackPanel>
+
+        <!-- ══ 第十輪：焦點看得見嗎（focus 那一組）══════════════════════════════════
+             WPF 那支規則的前提是 FocusVisualStyle，**WinUI 根本沒有那個屬性**：焦點框是框架在控制項外面
+             畫的「系統焦點框」，開關是 UseSystemFocusVisuals，顏色與粗細是 FocusVisualPrimary／Secondary 那四個。
+             所以要問的是：哪些寫法會讓鍵盤焦點落在控制項上時，畫面上一個像素都沒變。
+             MainWindow.xaml.cs 在鍵盤那一輪之後，對每一支探針拍兩張螢幕（焦點在 FcNeutral／焦點在它身上），
+             數變了幾個像素。⚠ 正向對照是 P_FcButton（預設按鈕）：它沒變就是量法壞了，腳本 exit 2。
+             ⚠ 每一支包在自己的 Border（四周 10 DIP）裡，**只拍那一格**（RenderTargetBitmap）：焦點框畫在控制項外緣，
+               拍整塊的話，誰的框畫到區域外面整張圖就跟著變大、原點也跟著移，前後兩張對不齊（第一版就是這樣，
+               連 UseSystemFocusVisuals=False 的都算出一千多個像素在變）。 -->
+        <Grid x:Name="FcHost" HorizontalAlignment="Left" Padding="8">
+            <Grid.Resources>
+                <ControlTemplate x:Key="FcPlainTemplate" TargetType="Button">
+                    <Border Background="#DDDDDD" BorderBrush="#888888" BorderThickness="1">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+                <Style x:Key="FcKeyedStyle" TargetType="Button">
+                    <Setter Property="Template" Value="{StaticResource FcPlainTemplate}" />
+                </Style>
+                <Style x:Key="FcKeyedStyleNoSys" TargetType="Button">
+                    <Setter Property="UseSystemFocusVisuals" Value="False" />
+                </Style>
+                <Style TargetType="ToggleButton">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border Background="#DDDDDD" BorderBrush="#888888" BorderThickness="1">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <ControlTemplate x:Key="FcControlTemplate" TargetType="local:ProbeControl">
+                    <Border Background="#DDDDDD" BorderBrush="#888888" BorderThickness="1" />
+                </ControlTemplate>
+                <ControlTemplate x:Key="FcControlStatesTemplate" TargetType="local:ProbeControl">
+                    <Border x:Name="Box" Background="#DDDDDD" BorderBrush="#888888" BorderThickness="1">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="Box.BorderBrush" Value="Red" />
+                                        <Setter Target="Box.BorderThickness" Value="3" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Unfocused" />
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Border>
+                </ControlTemplate>
+            </Grid.Resources>
+            <VariableSizedWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="5" ItemWidth="180" ItemHeight="60">
+                <Button x:Name="FcNeutral" Content="焦點中立" Width="140" Height="32" />
+                <Border Padding="10"><Button x:Name="P_FcButton" Content="預設按鈕" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonNoSys" UseSystemFocusVisuals="False" Content="關掉系統焦點框" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonClear" FocusVisualPrimaryBrush="Transparent" FocusVisualSecondaryBrush="Transparent" Content="兩色透明" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonPrimaryClear" FocusVisualPrimaryBrush="Transparent" Content="外圈透明" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonThin" FocusVisualPrimaryThickness="0" FocusVisualSecondaryThickness="0" Content="粗細是零" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonTemplate" Template="{StaticResource FcPlainTemplate}" Content="換了範本" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonKeyedStyle" Style="{StaticResource FcKeyedStyle}" Content="樣式換範本" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonStyleNoSys" Style="{StaticResource FcKeyedStyleNoSys}" Content="樣式關掉" Width="140" Height="32" /></Border>
+                <Border Padding="10"><ToggleButton x:Name="P_FcToggleImplicit" Content="隱含樣式換範本" Width="140" Height="32" /></Border>
+                <Border Padding="10"><local:ProbeControl x:Name="P_FcControl" Template="{StaticResource FcControlTemplate}" Width="140" Height="32" /></Border>
+                <Border Padding="10"><local:ProbeControl x:Name="P_FcControlSys" Template="{StaticResource FcControlTemplate}" UseSystemFocusVisuals="True" Width="140" Height="32" /></Border>
+                <Border Padding="10"><local:ProbeControl x:Name="P_FcControlStates" Template="{StaticResource FcControlStatesTemplate}" Width="140" Height="32" /></Border>
+                <Border Padding="10"><ContentControl x:Name="P_FcContentControl" Content="內容控制項" Width="140" Height="32" /></Border>
+                <Border Padding="10"><local:ProbeUserControl x:Name="P_FcUserControl" IsTabStop="True" Label="使用者控制項" Width="140" Height="32" /></Border>
+                <Border Padding="10"><CheckBox x:Name="P_FcCheckBox" Content="核取" Width="140" Height="32" /></Border>
+                <Border Padding="10"><CheckBox x:Name="P_FcCheckBoxNoSys" UseSystemFocusVisuals="False" Content="核取關掉" Width="140" Height="32" /></Border>
+                <Border Padding="10"><ToggleSwitch x:Name="P_FcToggleSwitch" Width="140" Height="32" /></Border>
+                <Border Padding="10"><TextBox x:Name="P_FcTextBox" Width="140" Height="32" /></Border>
+                <Border Padding="10"><TextBox x:Name="P_FcTextBoxNoSys" UseSystemFocusVisuals="False" Width="140" Height="32" /></Border>
+                <Border Padding="10"><ComboBox x:Name="P_FcComboBox" Width="140" Height="32" /></Border>
+                <Border Padding="10"><ComboBox x:Name="P_FcComboBoxNoSys" UseSystemFocusVisuals="False" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Slider x:Name="P_FcSlider" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Slider x:Name="P_FcSliderNoSys" UseSystemFocusVisuals="False" Width="140" Height="32" /></Border>
+                <Border Padding="10"><HyperlinkButton x:Name="P_FcHyperlinkButton" Content="連結按鈕" Width="140" Height="32" /></Border>
+                <Border Padding="10"><RadioButton x:Name="P_FcRadioButton" Content="單選" Width="140" Height="32" /></Border>
+                <Border Padding="10"><ToggleSwitch x:Name="P_FcToggleSwitchNoSys" UseSystemFocusVisuals="False" Width="140" Height="32" /></Border>
+                <Border Padding="10"><RadioButton x:Name="P_FcRadioButtonNoSys" UseSystemFocusVisuals="False" Content="單選關掉" Width="140" Height="32" /></Border>
+                <Border Padding="10"><HyperlinkButton x:Name="P_FcHyperlinkButtonNoSys" UseSystemFocusVisuals="False" Content="連結關掉" Width="140" Height="32" /></Border>
+                <Border Padding="10"><RepeatButton x:Name="P_FcRepeatButtonNoSys" UseSystemFocusVisuals="False" Content="重複關掉" Width="140" Height="32" /></Border>
+                <Border Padding="10"><AppBarButton x:Name="P_FcAppBarButtonNoSys" UseSystemFocusVisuals="False" Label="工具列關掉" Width="140" Height="32" /></Border>
+                <Border Padding="10"><PasswordBox x:Name="P_FcPasswordBoxNoSys" UseSystemFocusVisuals="False" Width="140" Height="32" /></Border>
+                <Border Padding="10" RequestedTheme="Light" Background="White"><Button x:Name="P_FcLightButton" Content="淺色預設" Width="140" Height="32" /></Border>
+                <Border Padding="10" RequestedTheme="Light" Background="White"><Button x:Name="P_FcLightPrimaryClear" FocusVisualPrimaryBrush="Transparent" Content="淺色外圈透明" Width="140" Height="32" /></Border>
+                <Border Padding="10" RequestedTheme="Light" Background="White"><Button x:Name="P_FcLightSecondaryClear" FocusVisualSecondaryBrush="Transparent" Content="淺色內圈透明" Width="140" Height="32" /></Border>
+                <Border Padding="10" RequestedTheme="Dark" Background="Black"><Button x:Name="P_FcDarkSecondaryClear" FocusVisualSecondaryBrush="Transparent" Content="深色內圈透明" Width="140" Height="32" /></Border>
+                <Border Padding="10" RequestedTheme="Light" Background="White"><Button x:Name="P_FcLightPrimaryThin" FocusVisualPrimaryThickness="0" Content="淺色外圈零" Width="140" Height="32" /></Border>
+                <Border Padding="10" RequestedTheme="Dark" Background="Black"><Button x:Name="P_FcDarkPrimaryThin" FocusVisualPrimaryThickness="0" Content="深色外圈零" Width="140" Height="32" /></Border>
+                <Border Padding="10"><CheckBox x:Name="P_FcCheckBoxPrimaryClear" FocusVisualPrimaryBrush="Transparent" Content="核取外圈透明" Width="140" Height="32" /></Border>
+                <Border Padding="10"><ToggleSwitch x:Name="P_FcToggleSwitchPrimaryThin" FocusVisualPrimaryThickness="0" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Slider x:Name="P_FcSliderPrimaryClear" FocusVisualPrimaryBrush="Transparent" Width="140" Height="32" /></Border>
+                <Border Padding="10"><RadioButton x:Name="P_FcRadioButtonPrimaryThin" FocusVisualPrimaryThickness="0" Content="單選外圈零" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonSysResource" UseSystemFocusVisuals="{StaticResource UseSystemFocusVisuals}" Content="系統資源" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcButtonRevealResource" UseSystemFocusVisuals="{ThemeResource IsApplicationFocusVisualKindReveal}" Content="Reveal 資源" Width="140" Height="32" /></Border>
+                <Border Padding="10"><CheckBox x:Name="P_FcCheckBoxRevealResource" UseSystemFocusVisuals="{ThemeResource IsApplicationFocusVisualKindReveal}" Content="核取 Reveal" Width="140" Height="32" /></Border>
+            </VariableSizedWrapGrid>
+        </Grid>
+
     </StackPanel>
     </ScrollViewer>
 </Window>

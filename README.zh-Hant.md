@@ -136,7 +136,7 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 這是開一個真的 WinUI 視窗、從外面讀 UI Automation 樹量出來的，凍在
 `prototype/WinUiOracle/facts/winui-names.txt`（幾支探針、哪幾組會跑，`xamla11y --rules` 會印，兩個都是算出來的，不是手寫的）。
 
-**WinUI 的檔跑的是：名稱那幾組、點擊目標大小，以及鍵盤那三組。** 每一組都得自己量，因為答案跟 WPF 不一樣：
+**WinUI 的檔跑的是：名稱那幾組、點擊目標大小、鍵盤那三組，以及焦點看得見。** 每一組都得自己量，因為答案跟 WPF 不一樣：
 
 - **點擊目標大小**：**WinUI 的默認樣式會把幾種控制項撐到最小尺寸，而 WPF 沒有這種東西** ——
   `<CheckBox Width="20"/>` 在 WPF 上真的是 20 寬，在 WinUI 上排出來是 **120** 寬。
@@ -144,8 +144,12 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
   WinUI 的 `UserControl` 預設**停不到** Tab，而 `AutomationProperties.Name` **會**讓 `ContentControl`
   進 UI Automation 樹 —— 兩條都跟 WPF 相反。只是用來裝別的控制項的 `ContentControl`
   自己**還是**會多一個停留點，排在它們前面，而螢幕閱讀器停在那裡什麼都不念。
+- **焦點看得見**：在那個視窗裡，焦點移進每一個控制項前後各拍一張那一格，比有沒有變。
+  WinUI 的焦點框畫在控制項**外面**，所以**換掉範本不會讓它消失**（WPF 的焦點框跟著樣式走）。
+  讓它消失的是 `UseSystemFocusVisuals="False"`，或把外圈（`FocusVisualPrimaryBrush`）弄成透明、0 粗 ——
+  `TextBox`、`PasswordBox`、`ComboBox` 例外，它們自己就看得出焦點。
 
-焦點看得見、名稱一樣、名稱含畫面的字，還是只對 WPF 查過、一條都不跑，
+名稱一樣、名稱含畫面的字，還是只對 WPF 查過、一條都不跑，
 所以整包都是 WinUI 的專案照樣回 exit 3 —— 報出來的是真的，其餘那幾組的沉默不是通過。
 
 Avalonia 有自己的 automation 層（Windows 上映射到 UIA、Linux 到 AT-SPI、macOS 到

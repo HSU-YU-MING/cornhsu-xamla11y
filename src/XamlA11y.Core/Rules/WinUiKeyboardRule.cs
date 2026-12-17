@@ -167,84 +167,8 @@ internal static class WinUiKeyboardRule
         bool Same(XElement d, string attr) => (string?)d.Attribute(attr) is { } v && string.Concat(v.Where(c => !char.IsWhiteSpace(c))) == a;
     }
 
-    // ───────────────────────── 樣式 ─────────────────────────
-    //
-    // ⚠ WinUI 的檔**不進** Project.Styles（那張索引是 WPF 的，Project.Load 的註解寫著）。
-    //   第一版因此完全沒看樣式，語料上立刻有假紅燈：powertoys 的 TransientSurface 自己的預設樣式
-    //   寫著 <Setter Property="IsTabStop" Value="False"/>，被報成「停得到卻沒聲音」。
-    //   這裡只回答一個問題 —— **樣式有沒有設 IsTabStop、設成什麼** —— 而且讀不準的時候一律說讀不準，
-    //   不猜：那個方向的錯是假紅燈。
-
-    private sealed record StyleInfo(string? Key, string? Target, string? BasedOn, string? TabStop);
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Project, List<StyleInfo>> Index = [];
-
-    private static List<StyleInfo> StylesOf(Project p) => Index.GetValue(p, project =>
-    [
-        .. project.NamesOnlyDocs.SelectMany(d => d.Root.Descendants()).Where(s => s.Name.LocalName == "Style").Select(s => new StyleInfo(
-            (string?)s.Attribute(Markup.XKey),
-            Local((string?)s.Attribute("TargetType")),
-            KeyOf((string?)s.Attribute("BasedOn")),
-            // ⚠ 只認樣式**自己的** Setter：Descendants 會撈到範本裡 VisualState 的 Setter 與巢狀樣式
-            s.Elements().SelectMany(x => x.Name.LocalName == "Style.Setters" ? x.Elements() : [x])
-                .FirstOrDefault(x => x.Name.LocalName == "Setter" && Local((string?)x.Attribute("Property")) == "IsTabStop") is { } setter
-                ? (string?)setter.Attribute("Value") ?? "{}" : null)),
-    ]);
-
-    private static string? Local(string? type) => type is null ? null : type[(type.LastIndexOf(':') + 1)..].Trim();
-
-    /// <summary><c>{StaticResource K}</c>／<c>{ThemeResource K}</c> → K；其餘寫法 null。</summary>
-    private static string? KeyOf(string? markup)
-    {
-        if (markup is null) return null;
-        var t = markup.Trim();
-        foreach (var head in (ReadOnlySpan<string>)["{StaticResource ", "{ThemeResource "])
-            if (t.StartsWith(head, StringComparison.Ordinal) && t.EndsWith('}'))
-                return t[head.Length..^1].Trim() is { Length: > 0 } k && !k.Contains('=') ? k : null;
-        return null;
-    }
-
-    /// <summary>
-    /// 這個元素的 IsTabStop 是什麼：本地值優先，再看它的具名樣式（跟著 BasedOn），再看隱含樣式。
-    /// 回 <c>(null, false)</c> = 沒有人設；<c>(_, true)</c> = 讀不準（樣式在專案外、好幾份說法不一）。
-    /// </summary>
-    private static (string? Value, bool Unreadable) TabStopOf(Context ctx, XElement e)
-    {
-        if ((string?)e.Attribute("IsTabStop") is { } local) return (local, false);
-        var styles = StylesOf(ctx.Project);
-        if ((string?)e.Attribute("Style") is { } style)
-        {
-            var key = KeyOf(style);
-            if (key is null) return (null, true);
-            var found = styles.Where(s => s.Key == key).ToList();
-            if (found.Count == 0) return (null, true);                     // 樣式在專案外（函式庫、系統主題）
-            return Chain(styles, found);
-        }
-        // 隱含樣式：哪一份套得到它，這裡不算範圍 —— 只要有任何一份同型別的隱含樣式設了就照它，說法不一就讀不準。
-        // ⚠ 隱含樣式常常只寫 BasedOn，Setter 在具名的那一份（powertoys 的 TransientSurface 就是）—— 一定要跟著走
-        var implicits = styles.Where(s => s.Key is null && s.Target == e.Name.LocalName).ToList();
-        return implicits.Count == 0 ? (null, false) : Chain(styles, implicits);
-    }
-
-    /// <summary>沿著 BasedOn 往上找第一個設了 IsTabStop 的。BasedOn 指到專案外的鍵 = 鏈到此為止（那是系統的樣式，量的就是它）。</summary>
-    private static (string? Value, bool Unreadable) Chain(List<StyleInfo> styles, List<StyleInfo> start)
-    {
-        var values = new HashSet<string?>();
-        foreach (var first in start)
-        {
-            var cur = first;
-            for (var depth = 0; depth < 16; depth++)
-            {
-                if (cur.TabStop is { } v) { values.Add(v); break; }
-                if (cur.BasedOn is not { } b) break;
-                var next = styles.Where(s => s.Key == b).ToList();
-                if (next.Count == 0) break;
-                if (next.Select(s => s.TabStop).Distinct().Count() > 1) return (null, true);
-                cur = next[0];
-            }
-        }
-        return values.Count switch { 0 => (null, false), 1 => (values.First(), false), _ => (null, true) };
-    }
+    // 樣式那一段在 WinUiStyles（焦點規則也要問樣式，共用一份）。
+    private static (string? Value, bool Unreadable) TabStopOf(Context ctx, XElement e) => WinUiStyles.ValueOf(ctx, e, "IsTabStop");
 
     private static bool IsFalse(string? v) => string.Equals(v?.Trim(), "False", StringComparison.OrdinalIgnoreCase);
 

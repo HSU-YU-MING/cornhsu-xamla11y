@@ -80,9 +80,10 @@
 #   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
 
 act|[count]|13
+focus|[count]|44 probes
 help|[count]|1 with help text
 part|[count]|4 framework-named
-peer|[count]|189 declared|46 absent
+peer|[count]|248 declared|51 absent
 size|[count]|15 measured
 tab|[count]|35 presses
 tab|00|P_KbButton
@@ -174,6 +175,94 @@ name|P_DropDownButton|Button|下拉按鈕的字
 name|P_EmptyName|Button|空字串旁的內容
 name|P_EmptyNameTextBlock|Text|空字串旁的文字
 name|P_Expander|Group|展開器的標頭
+focus|P_FcAppBarButtonNoSys|none
+name|P_FcAppBarButtonNoSys|Button|工具列關掉
+focus|P_FcButton|visible
+name|P_FcButton|Button|預設按鈕
+focus|P_FcButtonClear|none
+name|P_FcButtonClear|Button|兩色透明
+focus|P_FcButtonKeyedStyle|visible
+name|P_FcButtonKeyedStyle|Button|樣式換範本
+focus|P_FcButtonNoSys|none
+name|P_FcButtonNoSys|Button|關掉系統焦點框
+focus|P_FcButtonPrimaryClear|none
+name|P_FcButtonPrimaryClear|Button|外圈透明
+focus|P_FcButtonRevealResource|none
+name|P_FcButtonRevealResource|Button|Reveal 資源
+focus|P_FcButtonStyleNoSys|none
+name|P_FcButtonStyleNoSys|Button|樣式關掉
+focus|P_FcButtonSysResource|visible
+name|P_FcButtonSysResource|Button|系統資源
+focus|P_FcButtonTemplate|visible
+name|P_FcButtonTemplate|Button|換了範本
+focus|P_FcButtonThin|none
+name|P_FcButtonThin|Button|粗細是零
+focus|P_FcCheckBox|visible
+name|P_FcCheckBox|CheckBox|核取
+focus|P_FcCheckBoxNoSys|none
+name|P_FcCheckBoxNoSys|CheckBox|核取關掉
+focus|P_FcCheckBoxPrimaryClear|none
+name|P_FcCheckBoxPrimaryClear|CheckBox|核取外圈透明
+focus|P_FcCheckBoxRevealResource|none
+name|P_FcCheckBoxRevealResource|CheckBox|核取 Reveal
+focus|P_FcComboBox|visible
+name|P_FcComboBox|ComboBox|-
+focus|P_FcComboBoxNoSys|visible
+name|P_FcComboBoxNoSys|ComboBox|-
+focus|P_FcContentControl|none
+peer|P_FcContentControl|absent|-
+focus|P_FcControl|none
+peer|P_FcControl|absent|-
+focus|P_FcControlStates|none
+peer|P_FcControlStates|absent|-
+focus|P_FcControlSys|visible
+peer|P_FcControlSys|absent|-
+focus|P_FcDarkPrimaryThin|none
+name|P_FcDarkPrimaryThin|Button|深色外圈零
+focus|P_FcDarkSecondaryClear|visible
+name|P_FcDarkSecondaryClear|Button|深色內圈透明
+focus|P_FcHyperlinkButton|visible
+name|P_FcHyperlinkButton|Hyperlink|連結按鈕
+focus|P_FcHyperlinkButtonNoSys|none
+name|P_FcHyperlinkButtonNoSys|Hyperlink|連結關掉
+focus|P_FcLightButton|visible
+name|P_FcLightButton|Button|淺色預設
+focus|P_FcLightPrimaryClear|none
+name|P_FcLightPrimaryClear|Button|淺色外圈透明
+focus|P_FcLightPrimaryThin|none
+name|P_FcLightPrimaryThin|Button|淺色外圈零
+focus|P_FcLightSecondaryClear|visible
+name|P_FcLightSecondaryClear|Button|淺色內圈透明
+focus|P_FcPasswordBoxNoSys|visible
+name|P_FcPasswordBoxNoSys|Edit|-
+focus|P_FcRadioButton|visible
+name|P_FcRadioButton|RadioButton|單選
+focus|P_FcRadioButtonNoSys|none
+name|P_FcRadioButtonNoSys|RadioButton|單選關掉
+focus|P_FcRadioButtonPrimaryThin|none
+name|P_FcRadioButtonPrimaryThin|RadioButton|單選外圈零
+focus|P_FcRepeatButtonNoSys|none
+name|P_FcRepeatButtonNoSys|Button|重複關掉
+focus|P_FcSlider|visible
+name|P_FcSlider|Slider|-
+focus|P_FcSliderNoSys|none
+name|P_FcSliderNoSys|Slider|-
+focus|P_FcSliderPrimaryClear|none
+name|P_FcSliderPrimaryClear|Slider|-
+focus|P_FcTextBox|visible
+name|P_FcTextBox|Edit|-
+focus|P_FcTextBoxNoSys|visible
+name|P_FcTextBoxNoSys|Edit|-
+focus|P_FcToggleImplicit|visible
+name|P_FcToggleImplicit|Button|隱含樣式換範本
+focus|P_FcToggleSwitch|visible
+name|P_FcToggleSwitch|Button|-
+focus|P_FcToggleSwitchNoSys|none
+name|P_FcToggleSwitchNoSys|Button|-
+focus|P_FcToggleSwitchPrimaryThin|trace
+name|P_FcToggleSwitchPrimaryThin|Button|-
+focus|P_FcUserControl|none
+peer|P_FcUserControl|absent|-
 name|P_GridViewItem|ListItem|格線項目的字
 name|P_HyperlinkButton|Hyperlink|超連結的字
 name|P_IconButtonWithTooltip|Button|-
@@ -364,4 +453,19 @@ peer|P_TviHostTwo|absent|-
 name|P_TviIconOnly|TreeItem|WinUiOracle.NoToString
 name|P_TviNamed|TreeItem|項目明寫的名稱
 name|P_TviTwoBlocks|TreeItem|WinUiOracle.NoToString
+name|P_UidAppBar|Button|資源給的標籤
+name|P_UidCase|Button|大小寫不同的鍵
+name|P_UidContent|Button|資源給的內容
+name|P_UidEmptyContent|Button|-
+name|P_UidEmptyName|Button|資源寫了空名稱
+name|P_UidHeader|Edit|資源給的標題
+name|P_UidInner|Button|裡面那段字從資源來
+name|P_UidMissing|Button|資源裡沒有這個鍵
+name|P_UidNameFull|Button|完整寫法的名稱
+name|P_UidNameShort|Button|短寫法的名稱
+name|P_UidOther|Button|另一個檔給的內容
+name|P_UidOverride|Button|資源蓋過去的內容
+name|P_UidPlaceholder|Edit|資源給的預留字
+name|P_UidSpaceName|Button| 
+name|P_UidToolTip|Button|-
 part|TogglePaneButton|關閉導覽

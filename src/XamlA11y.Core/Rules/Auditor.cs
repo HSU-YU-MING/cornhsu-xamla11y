@@ -113,6 +113,7 @@ public static class Auditor
         //   名稱那四組是第二至第七輪量的；target-size 是第八輪（主題的最小尺寸，
         //   facts/winui-names.txt 的 size| 那 12 列）。
         ctx.RanOn(WinUiRules.Ran, project.NamesOnlyDocs.Count);
+        var focusReported = new HashSet<System.Xml.Linq.XElement>(ReferenceEqualityComparer.Instance);
         foreach (var doc in project.NamesOnlyDocs)
             foreach (var e in doc.Root.DescendantsAndSelf())
             {
@@ -120,6 +121,7 @@ public static class Auditor
                 WinUiNameRule.Check(ctx, e);
                 SizeRule.Check(ctx, doc, e, winUi: true);
                 WinUiKeyboardRule.Check(ctx, e);
+                WinUiFocusRule.Check(ctx, e, focusReported);
             }
 
         FocusRule.Check(ctx);

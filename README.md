@@ -178,7 +178,7 @@ everywhere in real WinUI apps genuinely has no accessible name. That took a real
 its UI Automation tree read from outside, frozen in `prototype/WinUiOracle/facts/winui-names.txt`
 (`xamla11y --rules` prints how many probes, and which groups run — both counted, not typed).
 
-**On WinUI files the name groups, target size and the three keyboard groups run.** Each needed its
+**On WinUI files the name groups, target size, the three keyboard groups and visible focus run.** Each needed its
 own measurement, because the answers differ from WPF:
 
 - **Target size**: WinUI's default styles raise some controls to a minimum size and WPF's do not —
@@ -188,8 +188,14 @@ own measurement, because the answers differ from WPF:
   `AutomationProperties.Name` **does** put a `ContentControl` into the UI Automation tree — both
   the opposite of WPF. A `ContentControl` that only hosts other controls still takes a tab stop of
   its own, before them, and a screen reader says nothing there.
+- **Visible focus**: the window took a picture of each control's cell before and after keyboard
+  focus moved in. WinUI draws its focus ring *outside* the control, so replacing a control's
+  template does **not** remove it (in WPF the focus visual goes with the style). What does remove
+  it is `UseSystemFocusVisuals="False"` or an outer ring (`FocusVisualPrimaryBrush`) that is
+  transparent or 0 thick — except on `TextBox`, `PasswordBox` and `ComboBox`, which still show
+  focus by themselves.
 
-Visible focus, same names and visible text in the name are still WPF-only measurements and do not
+Same names and visible text in the name are still WPF-only measurements and do not
 run at all, so a project that is entirely WinUI still gives exit 3 — what is reported is real,
 silence from the other groups is not a pass.
 
