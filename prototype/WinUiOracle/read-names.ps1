@@ -6,6 +6,7 @@
 #   item|<id>[i]|<ControlType>|<Name>     an item inside a container (the container carries the id)
 #   peer|<id>|absent|-                    declared in MainWindow.xaml, NO node in the view
 #   help|<id>|<HelpText>                  only when it is not empty; see the count row
+#   inner|<id>|<type>|<name>              a Group probe's first text box (focus lands there, not on the Group)
 #   part|<AutomationId>|<Name>            a template part the FRAMEWORK named in its own code
 #   size|<id>|<W>x<H>                     rendered size in DIPs (P_Sz* probes only)
 #   tab|<NN>|<id>                         the NN-th REAL Tab press from KbStart lands here
@@ -126,6 +127,16 @@ try {
         # from looking exactly like "no tooltips anywhere".
         $help = $e.Current.HelpText
         if (-not [string]::IsNullOrEmpty($help)) { $rows += "help|$id|$help"; $helpCount++ }
+        # WARNING: an AutoSuggestBox is a Group with a text box inside, and keyboard focus lands on
+        # the text box -- that is what a screen reader reads. Measuring the Group alone would let a
+        # nameless Group hide a named text box (or the other way round), so read the inner one too.
+        if ($r[0] -eq 'Group') {
+            $ec = New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Edit)
+            $inner = $e.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $ec)
+            if ($null -ne $inner) { $ri = Row $inner; $rows += "inner|$id|$($ri[0])|$($ri[1])" } else { $rows += "inner|$id|[none]|-" }
+        }
         if ($id -notlike 'C_*') { continue }
         # WARNING: ListView/GridView virtualize. An item that is not visible is never realized and
         # does not appear in the tree at all, so a MISSING item row means "not realized", never
@@ -288,7 +299,7 @@ if ($Update) {
 # stop being loaded, so all 14 measured ones show up as "measured only" on every run.
 # That is the shape the constitution forbids for the opposite reason (a gate that always
 # fires gets switched off), so a new row kind still has to be added here, not left out.
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { -not ($NamesOnly -and ($_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*')) } | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' -or $_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*' })
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { -not ($NamesOnly -and ($_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*')) } | Where-Object { $_ -like 'name|*' -or $_ -like 'inner|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' -or $_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*' })
 # WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
 # from content and not from the author, and it is localized. Frozen here on a zh-TW display
 # language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "

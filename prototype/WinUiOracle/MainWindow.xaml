@@ -649,6 +649,22 @@
             <Button x:Name="P_UidEmptyContent" x:Uid="UidEmptyContent" Content="XAML有字但資源給空的" />
             <Button x:Name="P_UidSpaceName" x:Uid="UidSpaceName" Content="資源給一個空白" />
             <Button x:Name="P_UidCase" x:Uid="UidCase" />
+            <!-- 開關的「開／關」文字會不會變成名稱（powertoys 有 80 個 ToggleSwitch 只從 x:Uid 拿到這兩個） -->
+            <ToggleSwitch x:Name="P_UidToggleOnOff" x:Uid="UidToggleOnOff" />
+            <ToggleSwitch x:Name="P_TsOnOff" OnContent="XAML寫的開" OffContent="XAML寫的關" />
+            <ToggleSwitch x:Name="P_TsOnOffIsOn" IsOn="True" OnContent="開著的字" OffContent="關著的字" />
+            <ToggleSwitch x:Name="P_TsOffOnlyIsOn" IsOn="True" OffContent="只寫了關" />
+            <ToggleSwitch x:Name="P_TsEmptyOnOff" OnContent="" OffContent="" />
+            <!-- IsOn 不寫＝關著：只寫 OnContent 的話，顯示的是（沒寫的）OffContent。分得開「讀關的那邊」與「讀開的那邊」 -->
+            <ToggleSwitch x:Name="P_TsOnOnly" OnContent="只寫了開" />
+            <!-- PlaceholderText 在 TextBox 上是名稱、在 ComboBox 上不是：其他輸入框各量一支（powertoys 有 AutoSuggestBox 只從 x:Uid 拿到它） -->
+            <AutoSuggestBox x:Name="P_TsPhAutoSuggest" PlaceholderText="建議框的預留字" />
+            <AutoSuggestBox x:Name="P_UidPhAutoSuggest" x:Uid="UidPhAutoSuggest" />
+            <PasswordBox x:Name="P_TsPhPassword" PlaceholderText="密碼框的預留字" />
+            <NumberBox x:Name="P_TsPhNumber" PlaceholderText="數字框的預留字" />
+            <RichEditBox x:Name="P_TsPhRichEdit" PlaceholderText="多行框的預留字" />
+            <CalendarDatePicker x:Name="P_TsPhCalendar" PlaceholderText="日曆的預留字" />
+            <TextBox x:Name="P_TsDescTextBox" Description="輸入框的說明" />
         </StackPanel>
 
         <!-- ══ 第十輪：焦點看得見嗎（focus 那一組）══════════════════════════════════

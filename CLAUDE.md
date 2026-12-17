@@ -21,7 +21,7 @@
 | 每一筆訊息的中文 | `Report/Zh.cs`（照英文句型翻） |
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
-| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小，`tab|`／`act|` 是第九輪真的按鍵，`focus|` 是第十輪焦點移進來前後比像素；列數 `xamla11y --rules` 會印，有測試對帳），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
+| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小，`tab|`／`act|` 是第九輪真的按鍵，`focus|` 是第十輪焦點移進來前後比像素，`inner|` 是第十一輪 Group 型探針裡面那個文字框；列數 `xamla11y --rules` 會印，有測試對帳），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
 | WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，鍵盤三組走 `WinUiKeyboardRule` 與 `WinUi.TabStops` 那幾張表，焦點走 `WinUiFocusRule` 與 `WinUi.FocusOffHides` 那幾張表；名稱一樣、名稱含畫面的字一條都不跑，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
@@ -62,6 +62,7 @@
 ⚠ **這一段寫於第二輪之後，第三輪（2026-12-16）已經把其中三件量掉了** ——
 巢狀內容、哪些型別在 UIA 樹上沒有節點、空的 `Name` 跟完全不寫，下一節有答案。
 **還沒量的剩一件**：`x:Uid`／資源帶進來的名稱（量不了，原因在下一節）。
+⚠ **第十一輪（2026-12-17）已經量掉了**：繞過 MrtCore、自己用 makepri 產 PRI，見「`x:Uid`／`.resw` 接上 WinUI」那一節。
 
 ### 第三輪量完了（2026-12-16）—— 四項有答案、一項量不了
 
@@ -97,6 +98,9 @@ WPF 會把巢狀的內容攤平成一串字，**WinUI 不會**。所以「圖示
 **會漏掉空白那一種** —— 寫了，而且螢幕閱讀器念出來什麼都沒有。這是靜態分析抓得到、也該抓的。
 
 #### ⛔ 第三項量不了，而這是整件事往下走的真正卡點
+
+⚠ **這一段是第三輪的紀錄。第十一輪繞過去了**（自己用 Windows SDK 的 makepri 產 PRI，不靠 MrtCore 那一步），
+下面那句「設計決定，還沒做」也不再適用：現在是讀 `.resw` 照判，讀不到的才擋。
 
 開 `AppxGeneratePriEnabled` 再放一份 `.resw` 進去，建置會以這個收場：
 
@@ -1087,6 +1091,95 @@ TextBox 那一類不放過、只寫 True 也算候選、系統資源不認、Foc
 `mc:Ignorable` 不跳過、ContentControl 也判、內圈也當成開關、`FocusOffHides` 少一種、Reveal 寫成 True、
 code-behind 只在 WPF 的檔裡找、範本零件也判 —— 每一個都至少紅 1 條。
 
+## `x:Uid`／`.resw` 接上 WinUI（2026-12-17 第十一輪）
+
+上面那句「⛔ 第三項量不了」的卡點是 MrtCore 自己的 PRI 步驟要 VS 的 UWP 元件。**繞法是不靠它**：
+`read-names.ps1` 建置完自己用 Windows SDK 的 `makepri.exe` 產 `resources.pri` 放在 exe 旁邊（同一支工具，不用裝 VS）。
+⚠ 沒有 `resources.pri` 的話每一支 `x:Uid` 探針都會**安靜地**讀成「資源裡沒有」、視窗照樣開 ——
+所以找不到 makepri 是 `Fail`，不是跳過（坑 98 的形狀）。
+
+規則：`Analysis/Resw.cs`（找哪一份、哪一個值）＋ `Rules/WinUiUid.cs`（找不到的時候該擋還是照判）。
+名稱、鍵盤（停到了卻沒聲音）兩支都走它。
+
+### 量到的（`facts/winui-names.txt` 的 `P_Uid*`、`P_Ts*`）
+
+| 寫法 | 量到的名稱 |
+|---|---|
+| `.resw` 給 `Content`，XAML 也寫了 | **`.resw` 的贏** |
+| 鍵不在 `.resw` 裡 | 退回 XAML 寫的 |
+| `AutomationProperties.Name` 完整寫法（`[using:Microsoft.UI.Xaml.Automation]`）與短寫法 | 兩種都算 |
+| `/Other/Key` | 讀 `Other.resw` |
+| 鍵的大小寫跟 `x:Uid` 不同 | 照樣找得到 |
+| `.resw` 給空的 `AutomationProperties.Name` | 退回內容（跟 XAML 寫 `Name=""` 一樣） |
+| `.resw` 給一個空白 | 名稱就是那個空白（跟 XAML 一樣） |
+| `.resw` 給空的 `Content`，XAML 有字 | **空的**（`.resw` 的空字串也贏） |
+| `.resw` 給 `ToolTipService.ToolTip` | 不是名稱（第四輪的結論照舊） |
+| 按鈕裡面 `<TextBlock x:Uid=…/>`，字在 `.resw` | 那段字是名稱 |
+
+### 找哪一份 `.resw`
+
+- `.resw` 歸**往上最近的專案檔**（`.csproj`／`.vbproj`／`.vcxproj`），XAML 也一樣；不同專案的 `.resw` 互不相干。
+- 語言從上一層資料夾名認（`en-US`、`zh-Hant`、`lang-en`…），而且要在專案資料夾**底下**；其餘當中性。
+  取 en-US → en → 中性 → 其餘照字母。
+- ⚠ **各語言對「有沒有名稱」意見不一就擋著**（某一份有 `AutomationProperties.Name`、另一份沒有）。
+  只差 `ToolTip` 這種跟名稱無關的不擋。
+
+### 判不出來的，各有各的理由（憲法第 2 條）
+
+| 情形 | 理由 |
+|---|---|
+| 往上找不到專案檔 | 不知道是哪一份 `.resw` |
+| 專案裡沒有 `.resw` | 名稱在這支讀不到的地方 |
+| `/File/Key` 指的檔不在專案裡 | — |
+| **鍵在自己專案找不到，卻在別的專案的 `.resw` 裡** | 多半是共用的資源，照「找不到就退回 XAML」判會是假紅燈 |
+| 鍵的寫法讀不懂（`/a/b/c`、`a/b`、`/Resources/`） | — |
+
+### ToggleSwitch：開關兩邊的字就是名稱（第一輪語料抓到的）
+
+第一次跑語料 ToggleSwitch 一口氣 **+80 筆**。量到的是：沒有 Header 的 ToggleSwitch，
+名稱是**目前顯示的那一邊**（關著 `OffContent`、開著 `OnContent`）；**框架預設的「開啟／關閉」不是名稱**
+（`P_FcToggleSwitch`）。所以 `WinUi.StateContentNames` 只有 ToggleSwitch，規則照 `IsOn` 讀那一邊；
+`IsOn` 是繫結而兩邊只寫一邊 → 擋著（執行時才知道顯示哪一邊）；兩邊都寫 → 讀關的那邊（兩邊都有字）。
+⚠ `P_TsOnOnly`（只寫 `OnContent`、`IsOn` 沒寫）存在的理由是**變異**：沒有它，「關著改讀 OnContent」那個錯一條測試都不紅。
+
+### PlaceholderText：表上原本只有 TextBox，量完是三種加一種
+
+| 型別 | 預留字是名稱嗎 |
+|---|---|
+| TextBox、PasswordBox、RichEditBox | 是 |
+| **AutoSuggestBox** | **是，但在裡面那一層** |
+| ComboBox、NumberBox、CalendarDatePicker | 不是 |
+
+⚠⚠ AutoSuggestBox 自己是一個 Group，Group 那一列的名稱是**空的**；鍵盤焦點落在它裡面的文字框，
+那個文字框的名稱就是預留字。螢幕閱讀器念的是焦點那一個，所以它算有名稱。
+腳本因此多了 `inner|<id>|<type>|<name>` 一種列（Group 型探針的第一個 Edit）。
+**只看 Group 那一列的話，powertoys 7 個搜尋框全是假紅燈。**
+⚠ `TextBox` 的 `Description` 不是名稱（`P_TsDescTextBox`）—— 那一筆 finding 是真的。
+
+### 語料
+
+| 專案 | 可解析率 | findings | 退出碼 |
+|---|---|---|---|
+| powertoys | 32.6% → **87.7%**（339 → 912／1040） | 341 → 335 | 1（不變） |
+| autodarkmode | 54.7% → 53.8% | 49 → 48 | 3（不變） |
+| stylophone | 51.9% → 50.0% | 33 → 32 | 3（不變） |
+
+43 筆消失、36 筆新增，**每一筆都開過原始檔與 `.resw`**：
+- 消失的：按鈕／勾選框裡面那段字從 `.resw` 來（imageresizer、OOBE 的「Learn more」…）、
+  stylophone 的 `PasswordBox` 預留字、autodarkmode 那個 `IsOn` 綁定而只寫了 `OffContent` 的開關（現在擋著）。
+- 新增的：ToggleSwitch ×17、只有 ToolTip 的按鈕 ×12、ComboBox ×3、TextBox ×1（只有 `Description`）、
+  按鈕 ×1、圖示字元當名稱 ×1、HyperlinkButton ×1 —— 鍵在 `.resw` 裡**真的沒有**名稱那幾個屬性。
+  ⚠ ToggleSwitch 那 17 個多半在 `SettingsCard` 裡，畫面上的字在卡片的 Header；但卡片的字不會變成開關的名稱，
+  那是另一個元素（跟第五輪 DatePicker 那幾筆同一個形狀）。
+- 可解析率下降的那兩個是**往誠實那邊**：原本判得出來的元素，現在知道它的名稱在 `.resw`、而 `IsOn` 是綁定的。
+
+### 變異驗過（十六個）
+
+`.resw` 與 XAML 優先序反過來、鍵分大小寫、前綴不拿掉、en-US 不優先、拿掉語言不一的門、拿掉「只在別的專案」、
+沒有專案檔的 `.resw` 不收（坑 139）、外層專案贏、裡面那段字的 `x:Uid` 不看、關著改讀 OnContent、
+不看開關兩邊、預留字只給 TextBox、AutoSuggestBox 不算、鍵盤不認 `.resw` 的名稱、`.resw` 的 ToolTip 不提、
+沒有專案檔照樣猜 —— 每一個都至少紅 1 條。
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
@@ -1223,6 +1316,13 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
+| 141 | **探針名字的前綴撞到既有的那一組** | 第十一輪的開關探針一開始叫 `P_Toggle*`，測試用前綴挑「這一輪的探針」，於是把既有的 `P_ToggleButton`／`P_ToggleSwitch` 也算進來，數字對不上。改名 `P_Ts*` 重量。**挑一組探針用的前綴要先 grep 一次凍結表** | 第十一輪 |
+| 140 | **makepri 在 Git Bash 裡收到的是被改寫過的路徑** | `/cf` 被 MSYS 當成路徑轉成 `C:/Program Files/Git/cf`，makepri 回 `Unknown option`。從 Bash 叫它要 `export MSYS2_ARG_CONV_EXCL='*'`（`read-names.ps1` 是 PowerShell，沒有這個問題） | 第十一輪 |
+| 139 | **找不到主人的 `.resw` 被整份丟掉，於是「鍵在別的專案」看不到** | powertoys 的 PowerRenameUILib 是 C++ 專案（`.vcxproj`），第一版只認 `.csproj`／`.vbproj`，那 21 份 `.resw` 沒進索引；而 Settings.UI 的 `FileCreationButton` 在自己的 `.resw` 找不到、在 PowerRename 那份有 —— 照「哪裡都沒有」判成圖示字元當名稱，**假紅燈**。修法兩半：認 `.vcxproj`（`corpus-fetch.sh` 也要抓它），**以及**還是找不到主人的 `.resw` 也收進索引（只用來回答「別的地方有沒有」）。⚠ 語料抓的副檔名又一次決定了語料能證明什麼（坑 98） | 第十一輪語料 |
+| 138 | **一個 Group 的名稱是空的，不代表螢幕閱讀器念不出東西** | AutoSuggestBox 那一列是 `Group|-`，看起來就是沒有名稱；焦點落在它裡面的文字框，而那一個的名稱就是預留字。**只讀探針自己那個節點，會把「念得出來」量成「念不出來」**。腳本現在對 Group 型探針多讀一列 `inner|` | 第十一輪 |
+| 137 | **框架預設給的字不是名稱，專案寫的同一個屬性卻是** | ToggleSwitch 的「開啟／關閉」量到不是名稱（`P_FcToggleSwitch`），所以直覺會說「`OnContent`／`OffContent` 不算」——量到的是專案寫了就算。第一次跑語料因此多了 80 筆假紅燈。**同一個屬性，預設值與明寫的值可以是兩個答案**，跟第八輪「主題的 MinWidth 是 Setter、本地值贏」同一家族 | 第十一輪語料 |
+| 136 | **測試頁面沒有 `using:` 就被當成 WPF 稽核** | 第十一輪的測試第一次全紅：頁面只宣告了 WinUI 的預設命名空間（跟 WPF 同一個 URI），沒有 `using:` 也沒有 WinUI 鄰居，所以 `DialectOf` 照預設當 WPF，`.resw` 那條路一次都沒走。WinUI 的測試頁要帶一個 `xmlns:l="using:A"` | 第十一輪 |
+| 135 | **UWP 的 `.resw` 前綴讓 WinUI 3 啟動就崩潰** | 想量 `[using:Windows.UI.Xaml.Automation]AutomationProperties.Name`（UWP 的寫法）有沒有效，結果視窗一開就以 0xC000027B（XAML 例外）結束 —— WinUI 3 沒有那個命名空間。所以**那個寫法在 WinUI 3 上沒量過，量到的是它會讓 App 當掉**。工具照樣把任何 `[using:…]` 前綴拿掉再比，因為 UWP 專案用那個寫法是對的；**UWP 本身沒量過**，跟 Uno 那個但書同一類 | 第十一輪 |
 | 134 | **抄系統樣式抄來的「設成預設值」被算成通過** | powertoys 有 28 行 `<Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}"/>`（從 WinUI 的 generic.xaml 抄來的，套到 **244 個元素**），第一版先是全部 Blocked（244 筆，可解析率 32.2% → 26.1%），把資源認成 True 之後又全部變 Pass（32.2% → **44.9%**）—— 兩個方向都錯，後一個是坑 26 那種灌水。寫的值等於預設 = 沒人改，**不是候選**。nugetpe 的 Uno 樣式寫的是字面 `Value="True"`，同一件事 | 第十輪語料 |
 | 133 | **WinUI 的檔讀不到自己的 code-behind** | `Project.CodeBehind` 只在 `Docs` 裡找檔，WinUI 的檔在 `NamesOnlyDocs` —— 所以第九輪鍵盤規則那兩道「code-behind 處理了」的門**從來沒開過**，而測試是用「別的 .cs」寫的，沒有一條會紅。是第十輪寫焦點規則的測試、照慣例把程式碼放進 `Page.xaml.cs` 才發現。⚠ **一道門從來沒開過，看起來跟「語料上剛好沒有那種寫法」一模一樣** | 第十輪 |
 | 132 | **焦點量測第一版拍錯了地方，兩次** | (1) 從螢幕拍（GetDC＋BitBlt）：預設 Button 量到 **0**，正向對照當場不成立 —— 那一張拍到的根本不是探針（座標換算的事，沒追到底，改用 RenderTargetBitmap 就不需要了）。(2) RenderTargetBitmap 拍整塊再裁：誰的焦點框畫到區域外面，整張圖就變大、原點就移，前後兩張對不齊，**連 `UseSystemFocusVisuals="False"` 的都量到一千多個像素在變**。改成每一支各包一格、只拍那一格，兩張大小不一樣就直接說 `size-changed`。⚠ 兩次都是 `WINUIORACLE_DUMP` 把圖存出來、**用眼睛看**才知道的；數字本身看起來都很合理 | 第十輪 |

@@ -16,8 +16,6 @@ namespace XamlA11y.Core.Rules;
 /// </summary>
 internal static class WinUiNameRule
 {
-    private static readonly XName Uid = XName.Get("Uid", Markup.XamlNamespace);
-
     /// <summary>
     /// ⚠ **量過了：WinUI 的 ToolTip 不會變成名稱，而且連 HelpText 都進不去。**
     ///
@@ -32,8 +30,9 @@ internal static class WinUiNameRule
     /// 判定因此沒有改（本來就不把它當名稱）。改的是**訊息**：寫了 ToolTip 的人顯然以為自己
     /// 已經標上去了，所以要把這件事講出來，不然那句「沒有無障礙名稱」看起來像工具沒看到它。
     /// </summary>
-    private static bool HasToolTip(XElement e) =>
-        e.Attribute("ToolTipService.ToolTip") is not null
+    private static bool HasToolTip(XElement e, IReadOnlyDictionary<string, string>? res) =>
+        res?.ContainsKey("ToolTipService.ToolTip") == true             // x:Uid 給的提示也一樣進不了名稱（P_UidToolTip 量到 -）
+        || e.Attribute("ToolTipService.ToolTip") is not null
         || e.Elements().Any(c => c.Name.LocalName == "ToolTipService.ToolTip");
 
     /// <summary>⚠ 這兩句都要在 <c>Zh.Reasons</c> 裡有對應，不然中文模式會印英文。</summary>
@@ -84,7 +83,7 @@ internal static class WinUiNameRule
         //   放這裡而不是放各分支，是因為少放一條就是一批假紅燈，而那很難從測試上看出來。
         if (WinUi.SelfNaming.Contains(control)) { ctx.Pass(check, e); return; }
 
-        var why = HasToolTip(e) ? TipHint : hint;
+        var why = HasToolTip(e, WinUiUid.Of(ctx, e)?.Values) ? TipHint : hint;
         var msg = why is null ? $"<{control}> has no accessible name" : $"<{control}> has no accessible name; {why}";
         ctx.Report(KindOf(check), e, msg, check: check, control: control);
     }
@@ -193,18 +192,22 @@ internal static class WinUiNameRule
             return;
         }
 
-        // ⚠ 第一道：x:Uid。量過 —— WinUI 會從 .resw 把 AutomationProperties.Name 帶進來，
-        //   而靜態分析看不到那份資源。所以答案是「不判」，不是「沒名稱」。
+        // ⚠ 第一道：x:Uid。第十一輪量過 —— WinUI 會從 .resw 把 Content、AutomationProperties.Name、
+        //   Header、PlaceholderText、Label 帶進來，**而且資源贏過 XAML 寫的**。所以讀得到那份資源就把它疊在
+        //   XAML 上照判（WinUiUid、Resw），讀不到才停在「不判」—— 不是「沒名稱」。
         //   ⚠ 這一道**只對 WinUI 開**：WPF 的 x:Uid 跟名稱完全無關（facts/uid.txt 六個案例、
         //   check-names ok 5 WRONG 0），在 WPF 上不判等於把真的缺名稱默默放過去。
-        if (e.Attribute(Uid) is not null)
+        var uid = WinUiUid.Of(ctx, e);
+        if (uid is { Blocked: { } unreadable })
         {
-            ctx.Blocked(check, e, "x:Uid brings the name in from a .resw this tool cannot read");
+            ctx.Blocked(check, e, unreadable);
             return;
         }
+        var res = uid?.Values;
 
         // 明寫的名稱。量到的規則是「有字就算」：空字串會退回內容，只有一個空白算有名字（UIA 真的回 U+0020）
-        var named = (string?)e.Attribute("AutomationProperties.Name");
+        // ⚠ 資源給了空的 Name 也一樣退回內容（P_UidEmptyName 量到的是內容）
+        var named = res?.GetValueOrDefault("AutomationProperties.Name") ?? (string?)e.Attribute("AutomationProperties.Name");
         if (WinUi.NameAttributeCounts(named))
         {
             if (Markup.IsMarkup(named)) { ctx.Blocked(check, e, "the name comes from data at run time"); return; }
@@ -241,18 +244,23 @@ internal static class WinUiNameRule
                 //        五支全部量到「WinUiOracle.NoToString」）。所以講「沒有名稱」是假話。
                 if (control == "TreeViewItem")
                 {
-                    TreeItem(ctx, e, control, check);
+                    TreeItem(ctx, e, control, check, res);
                     return;
                 }
-                Judge(ctx, e, control, check, TextAt(e, "Content"));
+                Judge(ctx, e, control, check, TextAt(ctx, e, "Content", res));
                 return;
 
             case NameSource.Header:
-                var header = TextAt(e, HeaderOf(control));
+                var header = TextAt(ctx, e, HeaderOf(control), res);
                 // ⚠ 量到的例外：**PlaceholderText 在 TextBox 上算，在 ComboBox 上不算**
                 //   （`name|P_TextBox|Edit|預留文字` vs `name|P_ComboBox|ComboBox|-`）。
                 //   規則不能照屬性名寫 —— 兩個控制項都有這個屬性，只有一個會變成名稱。
-                if (header is null && WinUi.PlaceholderNames(control)) header = (string?)e.Attribute("PlaceholderText");
+                if (header is null && WinUi.PlaceholderNames(control)) header = res?.GetValueOrDefault("PlaceholderText") ?? (string?)e.Attribute("PlaceholderText");
+                if (header is null && WinUi.StateContentNames(control))
+                {
+                    StateContent(ctx, e, control, check, res);
+                    return;
+                }
                 Judge(ctx, e, control, check, header);
                 return;
 
@@ -286,24 +294,76 @@ internal static class WinUiNameRule
     /// ⚠ 第一版寫成「子元素不能再有子元素」，於是 `&lt;TextBlock Text="…"/&gt;` 這個**量到有名字**的
     /// 形狀被報成缺名稱 —— 它的字在屬性裡，`XElement.Value` 是空的。
     /// </summary>
-    private static string? TextAt(XElement e, string property)
+    private static string? TextAt(Context ctx, XElement e, string property, IReadOnlyDictionary<string, string>? res)
     {
+        // 資源給的那一格贏過 XAML 的屬性與內容（P_UidOverride）；給了空的就是空的（P_UidEmptyContent 量到 -）
+        if (res?.TryGetValue(property, out var fromResw) == true) return fromResw;
         if ((string?)e.Attribute(property) is { } attr) return attr;
         var slot = e.Element(e.Name.Namespace + $"{e.Name.LocalName}.{property}");
         var content = (slot?.Elements() ?? e.Elements().Where(c => !c.Name.LocalName.Contains('.'))).ToList();
         if (content.Count == 0) return slot is null && !e.HasElements && e.Value.Length > 0 ? e.Value : null;
         if (content.Count != 1) return null;                            // 兩個以上 → 量到的是空的
         if (content[0].Name.LocalName != "TextBlock") return null;      // 不是 TextBlock → 量到的是空的
-        return TextOf(content[0]);
+        return TextOf(ctx, content[0]);
     }
 
-    /// <summary>TextBlock 自己的字：`Text` 屬性，或內文／<c>Run</c> 串起來（量到 Run 之間沒有分隔）。</summary>
-    private static string? TextOf(XElement block)
+    /// <summary>
+    /// 裡面那個 TextBlock 自己的 x:Uid 讀不到的時候回這個（拿參考比，不拿字串比）：
+    /// 那段字從資源來、我們看不到，所以外面的控制項有沒有名稱也不知道。
+    /// </summary>
+    private static readonly string InnerUidUnreadable = new('\0', 1);
+
+    /// <summary>TextBlock 自己的字：`Text` 屬性，或內文／<c>Run</c> 串起來（量到 Run 之間沒有分隔）。
+    /// ⚠ 它自己的 x:Uid 給的 Text 先算（P_UidInner 量到名稱就是資源裡那段字）。</summary>
+    private static string? TextOf(Context ctx, XElement block)
     {
+        if (WinUiUid.Of(ctx, block) is { } uid)
+        {
+            if (uid.Blocked is not null) return InnerUidUnreadable;
+            if (uid.Values.TryGetValue("Text", out var fromResw)) return fromResw.Length > 0 ? fromResw : null;
+        }
         if ((string?)block.Attribute("Text") is { Length: > 0 } text) return text;
         var runs = string.Concat(block.Descendants().Where(d => d.Name.LocalName == "Run").Select(r => (string?)r.Attribute("Text") ?? r.Value));
         if (runs.Length > 0) return runs;
         return block.Value.Length > 0 ? block.Value : null;
+    }
+
+    /// <summary>
+    /// ToggleSwitch 沒有 Header 的時候：名稱是**現在這個狀態顯示的那段字**（第十一輪量的，`P_Ts*`）。
+    /// <code>
+    /// 關著、兩段都寫                   → OffContent      （P_TsOnOff：「XAML寫的關」）
+    /// IsOn="True"、兩段都寫            → OnContent       （P_TsOnOffIsOn：「開著的字」）
+    /// IsOn="True"、只寫了 OffContent   → 空的            （P_TsOffOnlyIsOn）
+    /// 兩段都是空字串                    → 空的            （P_TsEmptyOnOff）
+    /// 什麼都沒寫（預設的「開啟／關閉」）  → 空的            （P_FcToggleSwitch）
+    /// </code>
+    /// ⚠ 最後那一列是陷阱：畫面上明明顯示著「關閉」，名稱卻是空的 —— 預設那段字不是這個屬性給的。
+    /// ⚠ x:Uid 給的一樣算（P_UidToggleOnOff：「資源給的關」）。powertoys 有 80 個開關只從 .resw 拿到這兩段，
+    ///   不接這一條的話它們全部會被報成「沒有名稱」，而量到的是有。
+    /// ⚠ 寫成屬性元素（`&lt;ToggleSwitch.OnContent&gt;…`）的沒量過，擋著。
+    /// </summary>
+    private static void StateContent(Context ctx, XElement e, string control, string check, IReadOnlyDictionary<string, string>? res)
+    {
+        string? Side(string property)
+        {
+            if (res?.TryGetValue(property, out var fromResw) == true) return fromResw.Length > 0 ? fromResw : null;
+            if ((string?)e.Attribute(property) is { } attr) return attr.Length > 0 ? attr : null;
+            return e.Element(e.Name.Namespace + $"{control}.{property}") is not null ? InnerUidUnreadable : null;
+        }
+        var on = Side("OnContent");
+        var off = Side("OffContent");
+        if (ReferenceEquals(on, InnerUidUnreadable) || ReferenceEquals(off, InnerUidUnreadable))
+        {
+            ctx.Blocked(check, e, "its On or Off content is an element, and only text there has been measured");
+            return;
+        }
+        var isOn = res?.GetValueOrDefault("IsOn") ?? (string?)e.Attribute("IsOn");
+        if (isOn is null || isOn.Trim().Equals("False", StringComparison.OrdinalIgnoreCase)) { Judge(ctx, e, control, check, off); return; }
+        if (isOn.Trim().Equals("True", StringComparison.OrdinalIgnoreCase)) { Judge(ctx, e, control, check, on); return; }
+        // 狀態是執行時才知道的（繫結）：兩段都有字 → 哪一段都有名稱；兩段都沒有 → 哪一段都沒有
+        if (on is null && off is null) { Judge(ctx, e, control, check, null); return; }
+        if (on is null || off is null) { ctx.Blocked(check, e, "its name is the On or Off text, and only one of them is set; which shows depends on IsOn at run time"); return; }
+        Judge(ctx, e, control, check, off);
     }
 
     /// <summary>⚠ AppBarButton 的字在 Label，不在 Header（量到的）。</summary>
@@ -322,9 +382,9 @@ internal static class WinUiNameRule
     /// 第三條跟 WPF 的 <c>item-type-name</c> 是同一件事，所以共用同一套判斷
     /// （<c>Code.ReadingOf</c>）與同一個 finding 種類，不要另寫一份會漂開的。
     /// </summary>
-    private static void TreeItem(Context ctx, XElement e, string control, string check)
+    private static void TreeItem(Context ctx, XElement e, string control, string check, IReadOnlyDictionary<string, string>? res)
     {
-        if (TextAt(e, "Content") is { } text)
+        if (TextAt(ctx, e, "Content", res) is { } text)
         {
             Judge(ctx, e, control, check, text);
             return;
@@ -336,7 +396,7 @@ internal static class WinUiNameRule
         var content = Markup.ContentElements(e).ToList();
         if (content is [var only] && only.Name.LocalName != "TextBlock"
             && Markup.ContentElements(only).ToList() is [var block]
-            && block.Name.LocalName == "TextBlock" && TextOf(block) is { } nested)
+            && block.Name.LocalName == "TextBlock" && TextOf(ctx, block) is { } nested)
         {
             Judge(ctx, e, control, check, nested);
             return;
@@ -370,6 +430,7 @@ internal static class WinUiNameRule
 
     private static void Judge(Context ctx, XElement e, string control, string check, string? text)
     {
+        if (ReferenceEquals(text, InnerUidUnreadable)) { ctx.Blocked(check, e, "the text inside comes from a .resw through x:Uid, and that .resw cannot be read"); return; }
         if (text is null) { Missing(ctx, e, control, check); return; }
         if (Markup.IsMarkup(text)) { ctx.Blocked(check, e, "the name comes from data at run time"); return; }
         Say(ctx, e, control, check, text);

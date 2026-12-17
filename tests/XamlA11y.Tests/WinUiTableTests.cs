@@ -96,10 +96,11 @@ public sealed class WinUiTableTests
 
     /// <summary>
     /// 第十一輪：<c>x:Uid</c> 從 <c>.resw</c> 帶進來的名稱。**名稱表一定對不上**：UIA 回報的字在資源裡、不在 XAML 上，
-    /// 那正是這一輪要量的事。由 WinUiNameTests 的 x:Uid 那幾條管。
+    /// 那正是這一輪要量的事。<c>P_Ts</c> 是同一輪順手量的 ToggleSwitch 開／關那兩段字（powertoys 有 80 個開關只從 .resw 拿到這兩段），
+    /// 名稱是**現在這個狀態**的那一段 —— 也對不上「Header」那一格。兩種都由 <c>WinUiUidTests</c> 逐支拿規則對。
     /// </summary>
     private static bool IsRoundEleven(string probe) =>
-        probe.StartsWith("P_Uid", StringComparison.Ordinal);
+        probe.StartsWith("P_Uid", StringComparison.Ordinal) || probe.StartsWith("P_Ts", StringComparison.Ordinal);
 
     /// <summary>
     /// 第四輪：ToolTip 會不會變成名稱。七個探針，答案是**不會，而且連 HelpText 都不會**。
@@ -371,7 +372,7 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(185, measured.Count);                  // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15 ＋ 九 38 ＋ 十 39 ＋ 十一 15
+        Assert.Equal(198, measured.Count);                  // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15 ＋ 九 38 ＋ 十 39 ＋ 十一 28
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
         // 第七輪加的 P_NestedGridOnly 也算第三輪那條事實（Button 只看一層），所以是 10 不是 9
@@ -390,8 +391,8 @@ public sealed class WinUiTableTests
         // 第十輪：44 支裡 39 支在樹上；不在的 5 支全是 ContentControl／UserControl／自己的 Control（第九輪就量到它們不在樹上）
         Assert.Equal(39, measured.Count(m => IsRoundTen(m.Probe)));
         Assert.Equal(5, Absent().Count(IsRoundTen));
-        // 第十一輪：15 支全在樹上
-        Assert.Equal(15, measured.Count(m => IsRoundEleven(m.Probe)));
+        // 第十一輪：28 支全在樹上（x:Uid 17 支 ＋ ToggleSwitch 開／關 5 支 ＋ 輸入框的預留字 5 支 ＋ Description 1 支）
+        Assert.Equal(28, measured.Count(m => IsRoundEleven(m.Probe)));
         Assert.Equal(0, Absent().Count(IsRoundEleven));
         // 第九輪：38 支在樹上、24 支不在（不是 Control 的那一批，加上沒寫 Name 的 ContentControl／UserControl／Control，以及第三批照語料形狀寫的四個 ContentControl）
         Assert.Equal(38, measured.Count(m => IsRoundNine(m.Probe)));

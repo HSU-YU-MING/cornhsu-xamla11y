@@ -330,8 +330,21 @@ public static class WinUi
     /// <c>ComboBox</c> 的（同一輪量的，兩個都只給 PlaceholderText：TextBox 拿到名字、
     /// ComboBox 的名稱是空的）。文件沒寫這件事。所以這是一個**只對一個型別成立**的來源，
     /// 不要擴大套用。
+    ///
+    /// ⚠ 第十一輪把其他輸入框各量了一支（`P_TsPh*`），**答案又是一半一半**：
+    ///   PasswordBox、RichEditBox 的 PlaceholderText 是名稱；AutoSuggestBox、NumberBox、CalendarDatePicker 不是。
+    ///   這張表原本只有 TextBox，所以只寫了預留字的 PasswordBox／RichEditBox 會被報「沒有名稱」—— 量到的是有。
+    /// ⚠⚠ AutoSuggestBox 的答案在**裡面那一層**：它是一個 Group，Group 自己的名稱是空的（`name|P_TsPhAutoSuggest|Group|-`），
+    ///   但鍵盤焦點落在它裡面的文字框，而那個文字框的名稱**就是預留字**（`inner|P_TsPhAutoSuggest|Edit|建議框的預留字`）。
+    ///   螢幕閱讀器念的是焦點那一個，所以它算有名稱。只看 Group 那一列的話，powertoys 7 個搜尋框全是假紅燈。
     /// </summary>
-    public static bool PlaceholderNames(string control) => control == "TextBox";
+    public static bool PlaceholderNames(string control) => control is "TextBox" or "PasswordBox" or "RichEditBox" or "AutoSuggestBox";
+
+    /// <summary>
+    /// 沒有 Header 的時候，名稱是**現在這個狀態顯示的那段字**（OnContent／OffContent）的型別。
+    /// 第十一輪量的（`P_Ts*`、`P_UidToggleOnOff`）；預設的「開啟／關閉」**不算**（`P_FcToggleSwitch` 量到空的）。
+    /// </summary>
+    public static bool StateContentNames(string control) => control == "ToggleSwitch";
 
     /// <summary>
     /// ⚠⚠ **WinUI 的內容命名只有一層深** —— 這是第三輪量出來、而且跟 WPF 反過來的那一條。

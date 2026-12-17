@@ -16,7 +16,11 @@ mkdir -p "$CORPUS"
 # ⚠ 一定要用陣列，不能用字串。字串展開（$PATTERNS 不加引號）在 bash 裡只做斷詞、**不做去引號**，
 #   所以 git 會收到字面帶單引號的 '/**/*.xaml' —— 一個檔都配不到，然後整個語料靜靜地變空。
 #   而那正好是這整段要防的毛病。（2026-12-16 第一版真的寫成字串，實測印出帶引號的 token 才發現。）
-PATTERNS=('/**/*.xaml' '/**/*.axaml' '/**/*.cs' '/**/*.vb' '/**/*.csproj' '/**/*.vbproj' '/**/*.props' '/**/*.targets' '/**/packages.config')
+# ⚠ *.resw：WinUI 的 x:Uid 從這裡帶名稱進來（第十一輪）。少了它，WinUiNameRule 會照實說「沒有 .resw」，
+#   而語料上的 691 處就停在 Blocked —— 不會紅，只會讓那條路看起來沒人走過。
+# ⚠ *.vcxproj：.resw 歸哪個專案是看往上最近的專案檔（Resw.cs）。C++ 的 WinUI 專案（powertoys 的 PowerRenameUILib）
+#   少了它就找不到主人。
+PATTERNS=('/**/*.xaml' '/**/*.axaml' '/**/*.resw' '/**/*.cs' '/**/*.vb' '/**/*.csproj' '/**/*.vbproj' '/**/*.vcxproj' '/**/*.props' '/**/*.targets' '/**/packages.config')
 tail -n +2 "$HERE/docs/corpus.tsv" | tr -d '\r' | while IFS=$'\t' read -r name repo commit _; do
   if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name"; then continue; fi
   dir="$CORPUS/$name"

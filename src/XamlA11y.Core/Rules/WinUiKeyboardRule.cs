@@ -233,7 +233,10 @@ internal static class WinUiKeyboardRule
         // UserControl 預設停不到（P_KbUserControl 不在 tab| 列裡），明寫 True 才停
         if (control == "UserControl" && !IsTrue(tabStop) && !unreadable) return;
         // ⚠ 跟 WPF 相反：WinUI 上寫了 Name 就進樹（P_KbNamedContentControl 量到 Group）
-        if ((string?)e.Attribute("AutomationProperties.Name") is { Length: > 0 }) { ctx.Pass(Checks.SilentStops, e, "AutomationProperties.Name puts it in the UI Automation tree"); return; }
+        //   x:Uid 給的 Name 也算（第十一輪量到資源設的就是同一個屬性，P_UidNameShort）；讀不到那份資源就不知道它在不在樹上
+        var uid = WinUiUid.Of(ctx, e);
+        if (uid is { Blocked: { } unreadableUid }) { ctx.Blocked(Checks.SilentStops, e, unreadableUid); return; }
+        if ((uid?.Values.GetValueOrDefault("AutomationProperties.Name") ?? (string?)e.Attribute("AutomationProperties.Name")) is { Length: > 0 }) { ctx.Pass(Checks.SilentStops, e, "AutomationProperties.Name puts it in the UI Automation tree"); return; }
         if (e.AncestorsAndSelf().Any(a => (string?)a.Attribute("Visibility") == "Collapsed" || string.Equals((string?)a.Attribute("IsEnabled"), "False", StringComparison.OrdinalIgnoreCase))) return;
 
         if (NeverReached(e)) return;

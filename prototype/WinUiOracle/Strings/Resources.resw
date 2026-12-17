@@ -18,5 +18,8 @@
   <data name="UidAppBar.Label" xml:space="preserve"><value>資源給的標籤</value></data>
   <data name="UidEmptyContent.Content" xml:space="preserve"><value></value></data>
   <data name="UidSpaceName.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value> </value></data>
+  <data name="UidToggleOnOff.OnContent" xml:space="preserve"><value>資源給的開</value></data>
+  <data name="UidToggleOnOff.OffContent" xml:space="preserve"><value>資源給的關</value></data>
+  <data name="UidPhAutoSuggest.PlaceholderText" xml:space="preserve"><value>資源給的建議框預留字</value></data>
   <data name="uidcase.Content" xml:space="preserve"><value>大小寫不同的鍵</value></data>
 </root>

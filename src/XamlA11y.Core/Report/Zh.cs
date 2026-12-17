@@ -190,6 +190,14 @@ public static partial class Zh
         ["it has a ToolTip, which in WinUI becomes neither the name nor the help text"] = "它有 ToolTip，而 WinUI 的 ToolTip 不會變成名稱，連 HelpText 都不會（量過）",
         ["this kind has no plain-text step, so set AutomationProperties.Name"] = "這一種沒有純文字那一步，要明寫 AutomationProperties.Name",
         ["x:Uid brings the name in from a .resw this tool cannot read"] = "x:Uid 從這支讀不到的 .resw 帶名稱進來",
+        ["x:Uid brings the name in from a .resw, and no project file above it says which one"] = "x:Uid 從 .resw 帶名稱進來，但往上找不到專案檔，不知道是哪一份",
+        ["x:Uid names a .resw file that is not in this project"] = "x:Uid 指名的 .resw 不在這個專案裡",
+        ["its x:Uid key is only in another project's .resw"] = "它的 x:Uid 鍵只在別的專案的 .resw 裡",
+        ["an x:Uid this tool cannot read"] = "這支讀不懂的 x:Uid",
+        ["its On or Off content is an element, and only text there has been measured"] = "它的 OnContent／OffContent 是元素，只有純文字量過",
+        ["its name is the On or Off text, and only one of them is set; which shows depends on IsOn at run time"] = "它的名稱是開或關那段字，只寫了其中一段；顯示哪一段要看執行時的 IsOn",
+        ["the .resw languages disagree on whether x:Uid gives it a name"] = "各語言的 .resw 對 x:Uid 有沒有給它名稱說法不一",
+        ["the text inside comes from a .resw through x:Uid, and that .resw cannot be read"] = "裡面那段字經由 x:Uid 從 .resw 來，而那份 .resw 讀不到",
         ["AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet"] = "由 AutomationProperties.LabeledBy 命名，而這支還沒去解析被指元素的字",
         // ⚠ 這一句是 WinUiNameRule 那個 switch 的 default 分支吐的，**跟下面那句不一樣**。
         // 第六輪把這份清單改成從原始碼抽，立刻就抓到它一直沒有中文（跟 PR #59 同一種漏）。

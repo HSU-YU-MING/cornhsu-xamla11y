@@ -19,6 +19,14 @@ public sealed record ThemeUse(string Name, string DeclaredIn, string Scope, stri
 public sealed partial class Project
 {
     public required string Root { get; init; }
+
+    /// <summary>`--exclude` 的那幾個樣式（讀 .resw 也照它排除）。</summary>
+    public IReadOnlyList<string> Exclude { get; init; } = [];
+
+    private Resw? _resw;
+
+    /// <summary>WinUI 的 x:Uid 從哪裡拿值。用到才讀（只有 WinUI 的檔會問）。</summary>
+    internal Resw Resw => _resw ??= Resw.Load(Root, Exclude);
     public required IReadOnlyList<XamlDoc> Docs { get; init; }
     public required StyleIndex Styles { get; init; }
     public IReadOnlyList<string> ParseErrors { get; init; } = [];
@@ -98,6 +106,7 @@ public sealed partial class Project
         var project = new Project
         {
             Root = root,
+            Exclude = exclude,
             Docs = list,
             Styles = styles,
             ParseErrors = errors,
