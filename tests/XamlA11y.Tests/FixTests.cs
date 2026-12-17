@@ -409,6 +409,8 @@ public sealed class FixTests
         using var f = Kit.Files(string.Concat(Enumerable.Range(0, 4000).Select(i => $"<Label Content=\"L\" Target=\"{{Binding ElementName=t{i}}}\"/><TextBox x:Name=\"t{i}\"/>")));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Assert.Contains("4000 change(s)", f.Run("fix", f.Root).Out, StringComparison.Ordinal);
+        // ⚠ 牆鐘預算，機器忙的時候會自己紅（坑 121）：安靜時 7.32s，開 120 個吃 CPU 的
+        //   行程量到 30.97s。紅了先看機器在忙什麼，不要調大這個 30。
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), clock.Elapsed.ToString());
     }
 }
