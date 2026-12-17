@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **ModernWpf（ModernWpfUI 0.9.x）的控制項認得了。** 以前 `xmlns="http://schemas.modernwpf.com/2019"` 的控制項全部列在「不認得的控制項」、名稱不判；
+  現在照真的 WPF 視窗量到的判：`HyperlinkButton`、`DropDownButton`、`SplitButton` 看 Content；`AppBarButton`、`AppBarToggleButton`
+  **的 `Label` 不是名稱**（0.9.x 量到的，跟 WinUI 相反）；`ToggleSwitch` 看 Header，沒有的話看目前顯示的那一邊（`OffContent`／`OnContent`）；
+  `GridView`、`ListView` 容器要自己的名稱。**只對 0.9.x 這樣判**：1.0 的 AppBarButton 改成拿 Label 當名稱，專案用別的版本
+  （或找不到版本）時名稱擋著、理由講量的是哪一版。`NumberBox` 沒接（Header 是名稱、PlaceholderText 不是，WPF 沒有這樣的控制項）。
+  語料：bililive 可解析率 74.3% → 92.1%、modernflyouts 65.6% → 88.5%，powertoys 多 1 筆（沒有名稱的 GridView），退出碼都沒變。
 - **WinUI／UWP 的檔最後兩組也跑了：名稱含畫面的字（`name-differs`，warn 級）與名稱一樣（`same-name`，info 級）。**
   十一組現在都在 WinUI 上跑。兩組都**不改預設的退出碼**（`--fail-on` 預設只擋 fail）。
   語料多 5 筆 `name-differs`（全在 powertoys）、退出碼一個都沒變。

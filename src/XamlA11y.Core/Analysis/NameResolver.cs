@@ -53,6 +53,7 @@ public sealed partial class NameResolver(Project project)
         // 一個元素最多看這麼多步：深度有上限、分支沒有（觸發器互相引用資源，600 位元組的 XAML 就能跑不完）
         if (depth == 0) _steps = 0;
         if (++_steps > MaxSteps) return NameResult.Unknown("its content is too complex to follow");
+        if (depth == 0 && UnmeasuredVersion(e) is { } unmeasured) return NameResult.Unknown(unmeasured);
 
         // 1. AutomationProperties.Name
         if (ExplicitName(e, depth) is { } named) return named;
@@ -74,6 +75,7 @@ public sealed partial class NameResolver(Project project)
             NameSource.Inlines => InlineText(e, depth),
             NameSource.Content => ContentName(e, "Content", control, depth),
             NameSource.Header => ContentName(e, "Header", control, depth),
+            NameSource.StateContent => StateName(e, control, depth),
             NameSource.NoText or NameSource.Nothing => NameResult.Missing("it has no AutomationProperties.Name and nothing labels it"),
             _ => NameResult.Unknown($"<{e.Name.LocalName}> is not a control this tool knows"),
         };
@@ -138,6 +140,23 @@ public sealed partial class NameResolver(Project project)
         var literal = Markup.Literal(r.Value);
         if (literal.Length == 0) return null;
         return Judge(literal, null);
+    }
+
+    /// <summary>
+    /// 名稱規則會隨版本變的函式庫（known-controls.json 的 namesNeedVersion）：專案用的版本跟量的不是同一個 major.minor，就不照表判。
+    /// ModernWpf 是這樣的：0.9.6 的 AppBarButton 沒有自己的 AutomationPeer（量到名稱是空的），
+    /// 1.0 的原始碼加了一個、拿 Label 當名稱 —— 照 0.9 的表判 1.0 的專案就是假紅燈（語料上 123 筆）。
+    /// 跟 <see cref="FromTheme"/> 同一條版本規則。
+    /// </summary>
+    private string? UnmeasuredVersion(XElement e)
+    {
+        if (KnownControls.LibraryOf(e) is not { NamesNeedVersion: true } lib) return null;
+        // 版本寫成 MSBuild 屬性（ModernWpf 自己的範例專案寫 $(ModernWpfPackageVersion)）：這支不展開屬性，等於沒找到版本
+        var versions = project.PackageVersions(lib.Package).Where(v => !v.Contains("$(", StringComparison.Ordinal)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (versions.Count > 0 && versions.All(v => KnownLibrary.MajorMinorOf(v) == lib.MajorMinor)) return null;
+        return versions.Count == 0
+            ? $"{lib.Package} {lib.Version} was measured; the project's {lib.Package} version was not found"
+            : $"{lib.Package} {lib.Version} was measured; the project uses {string.Join(", ", versions.Order(StringComparer.Ordinal))}, which was not";
     }
 
     internal bool TriggerSets(XElement e, string property)
@@ -351,12 +370,40 @@ public sealed partial class NameResolver(Project project)
             : NameResult.Missing($"it has no {property} and no AutomationProperties.Name");
     }
 
+    /// <summary>
+    /// ModernWpf 的 ToggleSwitch（UiaOracle themes，ModernWpfUI 0.9.6）：有 Header 的時候名稱是「Header 目前那一邊」，
+    /// 沒有的話就是目前那一邊 —— 關著是 OffContent、<c>IsOn="True"</c> 是 OnContent。兩邊都沒寫的時候是它自己的「Off」，
+    /// 那個字只講狀態、不講它開關什麼，而且是在地化的字串：靜態不下判斷。
+    /// </summary>
+    private NameResult StateName(XElement e, string control, int depth)
+    {
+        var header = ContentName(e, "Header", control, depth);
+        if (header.Kind != NameKind.Missing) return header;
+
+        var isOn = (string?)e.Attribute("IsOn");
+        NameResult Side(string property)
+        {
+            var r = ContentName(e, property, control, depth);
+            return r.Kind == NameKind.Missing
+                ? NameResult.Unknown($"with no Header and no {property}, ModernWpf names it with its own word for the state, which does not say what it switches")
+                : r;
+        }
+        if (isOn is null || string.Equals(isOn.Trim(), "False", StringComparison.OrdinalIgnoreCase)) return Side("OffContent");
+        if (string.Equals(isOn.Trim(), "True", StringComparison.OrdinalIgnoreCase)) return Side("OnContent");
+        var off = Side("OffContent");
+        var on = Side("OnContent");
+        return off.Kind == NameKind.Named && on.Kind == NameKind.Named && off.Text == on.Text
+            ? off
+            : NameResult.Unknown("IsOn is not written as True or False, so whether OnContent or OffContent is showing is only known at run time");
+    }
+
     private NameResult PlainText(XElement e, string control, int depth) => depth > 16 ? NameResult.Unknown("its content is nested too deeply") : Wpf.NameSourceOf(control) switch
     {
         NameSource.Text => TextOf(e, depth),
         NameSource.Inlines => InlineText(e, depth),
         NameSource.Content => ContentName(e, "Content", control, depth),
         NameSource.Header => ContentName(e, "Header", control, depth),
+        NameSource.StateContent => StateName(e, control, depth),
         NameSource.NoText or NameSource.Nothing => NameResult.Missing($"<{e.Name.LocalName}> gives no text"),
         _ => NameResult.Unknown($"<{e.Name.LocalName}> is not a control this tool knows"),
     };

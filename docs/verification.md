@@ -81,7 +81,7 @@ Out of the box, no configuration:
 | HandyControl (library) | 487 | **91.5%** | 390 | 205 | 0 | 0 | 0 | 48 | 5 |
 | MahApps.Metro (library) | 312 | **87.6%** | 161 | 379 | 1 | 0 | 0 | 104 | 27 |
 | MaterialDesignInXaml (library) | 368 | **95.3%** | 444 | 239 | 0 | 0 | 0 | 163 | 165 |
-| ModernWpf (library) | 298 | **81.2%** | 47 | 111 | 0 | 1 | 11 | 14 | 3 |
+| ModernWpf (library) | 298 | **76.8%** | 47 | 111 | 0 | 1 | 11 | 12 | 3 |
 | WPF-UI (library) | 229 | **99.0%** | 70 | 34 | 0 | 0 | 0 | 12 | 3 |
 
 Of the 55 public projects, 46 have WPF XAML (seven are Avalonia, exit 3; two are WinUI, exit 3 at the default `--min-coverage` because only half could be judged). The columns are findings, in pinned commits ([docs/corpus.tsv](corpus.tsv)), read with their C#: without it

@@ -76,6 +76,31 @@
       }
     },
     {
+      "id": "modernwpf",
+      "package": "ModernWpfUI",
+      "version": "0.9.6",
+      "namesNeedVersion": true,
+      "namespaces": ["http://schemas.modernwpf.com/2019"],
+      "assemblies": ["ModernWpf", "ModernWpf.Controls"],
+      "controls": {
+        "HyperlinkButton": { "as": "Button" },
+        "DropDownButton": { "as": "Button" },
+        "SplitButton": { "as": "Button" },
+        "AppBarButton": { "as": "Button" },
+        "AppBarToggleButton": { "as": "ToggleButton" },
+        "ToggleSwitch": { "as": "(state toggle)" },
+        "ListView": { "as": "ListView" },
+        "ListViewItem": { "as": "ListViewItem" },
+        "GridView": { "as": "ListView" },
+        "GridViewItem": { "as": "ListViewItem" },
+        "SimpleStackPanel": { "as": "StackPanel" },
+        "FontIcon": { "as": "Image" },
+        "SymbolIcon": { "as": "Image" },
+        "PathIcon": { "as": "Image" }
+      },
+      "iconExtensions": []
+    },
+    {
       "id": "iconpacks",
       "package": "MahApps.Metro.IconPacks",
       "version": "",

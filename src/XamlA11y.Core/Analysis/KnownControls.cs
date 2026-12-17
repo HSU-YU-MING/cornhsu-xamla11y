@@ -9,7 +9,7 @@ public sealed record KnownLibrary(
     string Id, string Package, string Version,
     IReadOnlyList<string> Namespaces, IReadOnlyList<string> Assemblies,
     IReadOnlyDictionary<string, string> Controls, string? IconPrefix, IReadOnlyList<string> IconExtensions,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> NameFrom)
+    IReadOnlyDictionary<string, IReadOnlyList<string>> NameFrom, bool NamesNeedVersion = false)
 {
     public string MajorMinor => MajorMinorOf(Version);
 
@@ -58,7 +58,8 @@ public static class KnownControls
                 ? nf.EnumerateObject().ToDictionary(p => p.Name, p => (IReadOnlyList<string>)[.. p.Value.EnumerateArray().Select(x => x.GetString()!)], StringComparer.Ordinal)
                 : [];
             libraries.Add(new KnownLibrary(Str("id"), Str("package"), Str("version"), Strings("namespaces"), Strings("assemblies"),
-                controls, Str("iconPrefix") is { Length: > 0 } ip ? ip : null, Strings("iconExtensions"), nameFrom));
+                controls, Str("iconPrefix") is { Length: > 0 } ip ? ip : null, Strings("iconExtensions"), nameFrom,
+                l.TryGetProperty("namesNeedVersion", out var nv) && nv.GetBoolean()));
         }
         var focus = doc.RootElement.GetProperty("themeFocus").EnumerateObject().ToDictionary(
             t => t.Name,
@@ -81,6 +82,8 @@ public enum NameSource
     Header,
     /// <summary>行內文字（Hyperlink）。</summary>
     Inlines,
+    /// <summary>Header，沒有的話是目前顯示的那一邊（<see cref="Wpf.StateToggle"/>）。</summary>
+    StateContent,
     /// <summary>沒有純文字這一步（TextBox、ComboBox、Slider…）。</summary>
     NoText,
     /// <summary>TextBlock：自己的文字。</summary>
@@ -96,11 +99,17 @@ public static class Wpf
     public static readonly HashSet<string> Interactive = new(StringComparer.Ordinal)
     {
         "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "MenuItem", "Hyperlink",
-        "TabItem", "Expander", "TreeViewItem", "ListBoxItem", "ListViewItem", "ComboBoxItem", HeaderedToggle,
+        "TabItem", "Expander", "TreeViewItem", "ListBoxItem", "ListViewItem", "ComboBoxItem", HeaderedToggle, StateToggle,
     };
 
     /// <summary>名稱看 Header 的開關（MahApps 的 ToggleSwitch；實測）。只在 known-controls.json 裡用。</summary>
     public const string HeaderedToggle = "(headered toggle)";
+
+    /// <summary>
+    /// 名稱是 Header 加上目前顯示的那一邊（OffContent／OnContent）的開關（ModernWpf 的 ToggleSwitch；UiaOracle themes 實測）。
+    /// 只在 known-controls.json 裡用。跟 <see cref="HeaderedToggle"/> 不一樣的地方：沒有 Header 的時候，顯示的那一邊就是名稱。
+    /// </summary>
+    public const string StateToggle = "(state toggle)";
 
     /// <summary>項目容器：沒有文字時 UIA 的名稱是 ToString()（型別名）。</summary>
     public static readonly HashSet<string> Items = new(StringComparer.Ordinal)
@@ -149,6 +158,7 @@ public static class Wpf
         : control == "Hyperlink" ? NameSource.Inlines
         : Contents.Contains(control) ? NameSource.Content
         : Headers.Contains(control) ? NameSource.Header
+        : control == StateToggle ? NameSource.StateContent
         : NoTexts.Contains(control) ? NameSource.NoText
         : Nothings.Contains(control) ? NameSource.Nothing
         : NameSource.Unknown;

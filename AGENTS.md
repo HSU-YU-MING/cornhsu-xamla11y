@@ -523,7 +523,7 @@ powertoys 那 2 處有 `AutomationProperties.Name="{x:Bind Name}"`，所以走�
 ⚠ 那個 `ToggleSwitch.cs` 是 `src/common/UITestAutomation` 的 UI 測試輔助類別，跟這 7 處無關。
 ⚠ ModernWpf 在語料上不只這 3 處：bililive（ToggleSwitch ×21、NumberBox ×7、HyperlinkButton ×6…）、modernflyouts（ToggleSwitch ×12…）、
 modernwpf 自己（AppBarButton ×160…）。要接上它得在 `prototype/UiaOracle` 加 `ModernWpfUI` 套件、照 `themes` 模式量（跟 WPF-UI、MahApps 同一套）
-—— **那是另一件事，要先下載套件，還沒做**。
+—— ⚠ **2026-12-17 做了**，見「ModernWpf 接上」那一節。
 ### 語料：＋8 筆，每一筆都看過原始 XAML
 
 powertoys 320 → 325、autodarkmode 45 → 47、stylophone 31 → 32。
@@ -1343,6 +1343,69 @@ focus|P_FcAccent|visible
 拿掉「系統範本照比」、拿掉型別比對、沒量過的屬性當成沒設、找不到就不查表、`BasedOn` 那一格讀不準不回、
 表上的 Content 改掉、表上少一份 —— 每一個都至少紅 1 條。
 
+## ModernWpf 接上（2026-12-17）
+
+powertoys 那 7 處「不認得的控制項」查完之後，3 處是 ModernWpf（見上面那段更正）。語料上 ModernWpf 不只那 3 處，
+bililive、modernflyouts、modernwpf 自己都用，`data/known-controls.json` 原本沒有它。
+
+### 怎麼量的
+
+跟 WPF-UI、MahApps 同一套：`prototype/UiaOracle` 加 `ModernWpfUI` 0.9.6（MIT）、`Host.Ns` 加 `xmlns:mw`、`Parts.Themes` 加
+`modernwpf`（`ThemeResources` ＋ `XamlControlsResources`），案例在 `facts/themes.txt` 的 `modernwpf` 那一組。
+新增 `uiaoracle check-themes`：只跑佈景那一組並把每一案的判定印出來（`check-names` 只印總數）。**0 WRONG。**
+
+| 量到的 | 怎麼接 |
+|---|---|
+| `HyperlinkButton`、`DropDownButton`、`SplitButton` 看 Content | 照 Button |
+| ⚠ `AppBarButton`、`AppBarToggleButton` **的 `Label` 不是名稱**，在 `CommandBar` 裡也不是（量到空的）—— 跟 WinUI 相反 | 照 Button／ToggleButton |
+| `ToggleSwitch`：有 Header 是「Header 目前那一邊」（"Dark Off"），沒有是目前那一邊（關著 OffContent、`IsOn="True"` 是 OnContent），兩邊都沒寫是它自己的 "Off" | 新的 `Wpf.StateToggle`／`NameSource.StateContent`（`NameResolver.StateName`） |
+| `GridView`、`ListView` 容器要自己的名稱；`GridViewItem`、`ListViewItem` 看 Content | 照 ListView／ListViewItem |
+| `SimpleStackPanel`、圖示（`FontIcon`、`SymbolIcon`、`PathIcon`）不給名稱 | 照 StackPanel／Image |
+| `NumberBox`：Header 是名稱、PlaceholderText 不是 | **沒接** —— WPF 沒有一種控制項是這樣，照舊請人用 treatAs |
+
+⚠ 圖示那三列**不承重**：名字以 `Icon` 結尾的元素本來就被當成圖示（`NameResolver` 那一條），拿掉對應一條測試都不紅（變異驗過）。
+留著是因為量過、而且寫明它是什麼。`SimpleStackPanel` 那一列是承重的。
+⚠ `ToggleSwitch` 兩邊都沒寫的那種擋著，不報：那個 "Off" 只講狀態、不講它開關什麼，但它是在地化字串、而且確實有名稱 ——
+報 `missing-name` 是假話，報「名稱沒意義」又沒有量過螢幕閱讀器怎麼念。
+
+### ⚠⚠ 版本：1.0 的 AppBarButton 拿 Label 當名稱
+
+第一次跑語料，modernwpf（函式庫自己的原始碼）一口氣多了 **123 筆** `missing-name`，全是有 `Label` 的 `AppBarButton`。
+**照量到的 0.9.6 那是對的，照那份原始碼那是錯的**：語料釘的 commit 是 1.0.0-rc.1（2026-09），原始碼有一個
+`AppBarButtonAutomationPeer`，`GetNameCore` 讀的就是 `Label`；0.9.6 的 `ModernWpf.Controls.dll` 裡沒有這個型別（直接 grep 過）。
+
+所以 ModernWpf 的名稱規則**要看版本**：`known-controls.json` 的 `"namesNeedVersion": true` → `NameResolver.UnmeasuredVersion`，
+專案的 `ModernWpfUI` 跟量的不是同一個 major.minor（或找不到、或寫成 MSBuild 屬性）就擋著，理由講量的是哪一版、專案用哪一版。
+跟 MaterialDesign 的 `HintAssist.Hint` 同一條版本規則（0.9.4 算 0.9.6）。
+⚠ **其他四個函式庫沒有開這個旗標**：它們的對應從來不看版本，那是既有的行為，順手開會搬它們的語料基準。
+這次是**看到兩版的原始碼真的不一樣**才開的。
+
+### ⚠ 函式庫的命名空間認得之後，就不再跟函式庫自己的 C# 類別
+
+`Project.ControlOf` 遇到量過的函式庫就只查那張表，表上沒有的回 null —— **不會**再去專案的 C# 找 `class RadioMenuItem : MenuItem`。
+這在別人的專案上沒差（函式庫的原始碼不在那裡），但在 modernwpf 自己的 repo 上，原本靠跟 C# 類別得到的 12 筆 finding 消失了
+（`RadioMenuItem` ×10 的 name-differs、ModernWpf 自己的 `TreeView` ×2）。那是**推論**：`RadioMenuItem` 沒量到（選單關著不實體化），
+1.0 又加了一批自己的 AutomationPeer。消失是往誠實那邊，跟 WPF-UI、MahApps 的處理一樣。
+
+### 語料
+
+| 專案 | 可解析率 | finding | 退出碼 |
+|---|---|---|---|
+| bililive | 74.3% → **92.1%** | 不變 | 不變 |
+| modernflyouts | 65.6% → **88.5%** | 不變 | 不變 |
+| powertoys | 87.7% → 87.9% | **+1**：FancyZonesEditor `MainWindow.xaml:337` 選螢幕的 `GridView`，真的沒有名稱 | 不變 |
+| modernwpf | 81.2% → 76.8% | −12（上面那一節） | 不變 |
+
+powertoys 另外兩個 `GridView` 用 `LabeledBy` 指到專案自己的 `HeadingTextBlock`，擋著（這支不解析那個類別）。
+其餘 51 個專案一個數字都沒變。
+
+### ⚠ 這一輪自己踩的：語料跑到的是變異過的那一版
+
+變異測試最後一個是「拿掉 json 裡的 `namesNeedVersion`」，還原之後**沒有重建 CLI**，而 `corpus-run.sh` 直接執行 `bin/Release` 裡的
+`xamla11y`、不會先建置 —— json 是內嵌資源，所以那次語料跑的是沒有版本門的版本，結果跟還沒加門的時候**一模一樣**。
+是「加了門、語料卻一個數字都沒動」這件事不合理才去查（`grep -c namesNeedVersion` 那個 dll 是 0）。
+**變異測試之後、跑語料之前，`dotnet build src/XamlA11y.Cli -c Release` 一次，並確認輸出有 `xamla11y.dll` 那一行。**
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
@@ -1479,6 +1542,7 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
+| 143 | **變異測試之後直接跑語料，跑到的是最後一個變異** | 最後一個變異改的是內嵌的 `known-controls.json`，還原之後沒重建，`corpus-run.sh` 又不建置 —— 那次語料跟「還沒加這個功能」一模一樣。是「加了一道門、語料一個數字都沒動」這件事不合理才查到。**跑語料前 `dotnet build src/XamlA11y.Cli -c Release`，看到 `xamla11y.dll` 那一行**（跟 mv 讓 build 跳過重建同一家族） | ModernWpf 那一輪 |
 | 142 | **WinUI 視窗一開就崩潰（0xC000027B），看不出是哪一支探針** | 第十三輪加了八支系統樣式探針，視窗開就死，`Loaded` 裡包的 try/catch 也沒寫出任何東西 —— 死在解析 XAML 的時候，還沒到 Loaded。**一支一支拿掉重跑**才找到是 `TabViewCloseButtonStyle`（它的資源只在 TabView 裡）。**generic.xaml 裡找得到那個鍵 ≠ 在別的地方套得上** | 第十三輪 |
 | 141 | **探針名字的前綴撞到既有的那一組** | 第十一輪的開關探針一開始叫 `P_Toggle*`，測試用前綴挑「這一輪的探針」，於是把既有的 `P_ToggleButton`／`P_ToggleSwitch` 也算進來，數字對不上。改名 `P_Ts*` 重量。**挑一組探針用的前綴要先 grep 一次凍結表** | 第十一輪 |
 | 140 | **makepri 在 Git Bash 裡收到的是被改寫過的路徑** | `/cf` 被 MSYS 當成路徑轉成 `C:/Program Files/Git/cf`，makepri 回 `Unknown option`。從 Bash 叫它要 `export MSYS2_ARG_CONV_EXCL='*'`（`read-names.ps1` 是 PowerShell，沒有這個問題） | 第十一輪 |
