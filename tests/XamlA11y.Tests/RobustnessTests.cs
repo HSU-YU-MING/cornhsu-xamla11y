@@ -65,6 +65,10 @@ public sealed class RobustnessTests
         var xaml = string.Concat(Enumerable.Range(0, 20_000).Select(i => each.Replace("{0}", i.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)));
         var clock = Stopwatch.StartNew();
         Kit.Audit(xaml);
+        // ⚠ 這一行是牆鐘預算，**機器忙的時候會自己紅**（坑 121）：安靜時 2.57s、
+        //   開 40 個吃 CPU 的行程變 5.58s（只剩 1.8 倍餘裕）、開 120 個量到 33.31s 直接紅。
+        //   紅了先看機器在忙什麼，不要當成效能回歸，**也不要把 10 調大** —— 調大只是把
+        //   隨機紅燈推到下一台更慢的機器。十二處同形狀的斷言裡，這一處餘裕最小。
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed}");
     }
 
