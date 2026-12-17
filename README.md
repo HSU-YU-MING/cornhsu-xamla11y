@@ -159,7 +159,8 @@ xamla11y --rules      # the frameworks section is in here, next to what it looks
 | | |
 |---|---|
 | **reads** | WPF |
-| **found, named, not audited** | WinUI/UWP, Avalonia, .NET MAUI, Xamarin.Forms |
+| **reads, names only** | WinUI/UWP |
+| **found, named, not audited** | Avalonia, .NET MAUI, Xamarin.Forms |
 
 Both `.xaml` and `.axaml` are scanned. `.axaml` is Avalonia's own extension, and this tool reads
 WPF — so scanning it is not about auditing it, it is about being able to see it. A tool that never
@@ -167,14 +168,23 @@ looks at `.axaml` tells an Avalonia project `no .xaml files found`, which reads 
 gave me the wrong path*. Pointing it at a single `.axaml` file works too, and gets the same answer.
 
 The naming rules here were checked against real WPF windows, UI Automation, Axe-Windows and NVDA.
-**Claiming a framework without checking it is worse than not supporting it**, so files from another
-framework are named rather than guessed at.
+**Claiming a framework without checking it is worse than not supporting it**, so a framework that
+has not been checked is named rather than guessed at; only what was measured gets judged.
 
-WinUI is the one that would port most easily — it is the same UI Automation — but *which control
-types get a name from their content* differs by default `AutomationPeer`, and that has to be
-checked against WinUI first. Avalonia has its own automation layer (UIA on Windows, AT-SPI on
-Linux, NSAccessibility on macOS), so it would also need a decision about which mapping is judged.
-MAUI means TalkBack and VoiceOver: two more sets of rules, not a port.
+WinUI naming really was measured against WinUI, not ported from WPF. *Which control types get a
+name from their content* differs by default `AutomationPeer` — WinUI does not flatten nested
+content into one string and WPF does, so the icon-plus-label button inside a `StackPanel` that is
+everywhere in real WinUI apps genuinely has no accessible name. That took a real WinUI window with
+its UI Automation tree read from outside: seven rounds, 143 probes, frozen in
+`prototype/WinUiOracle/facts/winui-names.txt`.
+
+**Only the four name groups run on WinUI files.** The other groups (focus visible, tab order,
+target size…) are still WPF-only measurements and do not run at all, so a project that is entirely
+WinUI still gives exit 3 — the name findings are real, silence from the other groups is not a pass.
+
+Avalonia has its own automation layer (UIA on Windows, AT-SPI on Linux, NSAccessibility on macOS),
+so it would also need a decision about which mapping is judged. MAUI means TalkBack and VoiceOver:
+two more sets of rules, not a port.
 
 ## How far to trust it
 

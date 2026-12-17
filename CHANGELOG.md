@@ -6,6 +6,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **這支工具不再說它不稽核 WinUI —— 它稽核。** 名稱那四組（`control-names`／`input-names`／
+  `list-names`／`item-names`）在 WinUI 的檔上真的會跑，而且是對真的 WinUI 視窗量了七輪、
+  143 支探針得來的。但 `--rules` 的框架那一節、兩份 README 都還把 WinUI 放在
+  「找到、點名、不稽核」那一列 —— 照那句話讀的人會以為 WinUI 專案只會被點名跳過，
+  結果拿到一疊 finding。現在分成三列，WinUI 自己一列「讀，但只查名稱」，
+  並寫明其餘那幾組（焦點看得見、Tab 順序、點擊目標大小…）還是只對 WPF 查過、一條都不跑，
+  所以整包都是 WinUI 的專案**照樣回 exit 3**：名稱那幾筆是真的，其餘那幾組的沉默不是通過。
+  ⚠ **判定與輸出一個字都沒改**，改的只有它怎麼描述自己。憲法第 3 條擋的是「宣稱沒查過的
+  支援」，這一筆是反過來的那一邊 —— **查了卻說沒查**，而那同樣會讓人誤判工具的結果。
 - **「不認得的控制項」清單不再塞進這個工具其實認得的控制項。** 以前一個名稱綁在資料上的
   `<Button>` 會拿到 `"treatAs": { "Button": "Button" }` 這種建議 —— 叫人家把 Button 宣告成
   Button。原因是 `ctx.Blocked` 的第四個引數就是「列為不認得」，而 WinUI 那支規則 11 個位置

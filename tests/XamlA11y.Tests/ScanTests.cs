@@ -135,7 +135,7 @@ public sealed class ScanTests
         const string winui = "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:l=\"using:A\"><Button/></Page>";
         const string wpf = "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:l=\"clr-namespace:A\"><Button/></Page>";
 
-        // 鄰居是 WinUI → 跟著 WinUI（所以不稽核，那個沒有名稱的 Button 不開火）
+        // 鄰居是 WinUI → 跟著 WinUI（⚠ 不是「整個不稽核」：名稱那四組會跑，見下面那兩行）
         using (var p = new Folder().Add("U/Page.xaml", both).Add("U/Other.xaml", winui))
         {
             var r = p.Audit();

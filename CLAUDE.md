@@ -21,8 +21,8 @@
 | 每一筆訊息的中文 | `Report/Zh.cs`（照英文句型翻） |
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
-| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（40 列：`P_` 是單一控制項，`C_` 是項目容器＋它的項目），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
-| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的 40 列實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **還沒有規則用它、WinUI 的檔還是 foreign**（原因見下面那一節） |
+| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（143 列：`P_` 是單一控制項，`C_` 是項目容器＋它的項目），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
+| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的 143 列實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（其餘幾組一條都不跑，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
 | 能不能信（exit 3） | `Report/Trust.cs` |
@@ -39,9 +39,9 @@
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
 統計與可解析率另外分「檢查」（`control-names`…，見 `findings.json` 的 `checks`，`gate` 的四項才算可解析率）。**沒有 R1、R2 這種編號**，不要加回來。
 
-## WinUI：表有了，判斷還沒有 —— 為什麼停在這裡
+## WinUI：名稱那四組接上了 —— 下面是當初為什麼停、以及怎麼解開的
 
-量到的 40 列回答的是**一個**問題：「哪個屬性會變成 UIA 的名稱」。那個問題答完了，
+⚠ **這一節以下是第二輪當時的紀錄，留著是為了看當初怎麼想的。** 第二輪量到的 40 列回答的是**一個**問題：「哪個屬性會變成 UIA 的名稱」。那個問題答完了，
 而且答案跟 WPF 差很多（`Header` 是名稱、`AppBarButton` 看 `Label`、
 `PlaceholderText` 只對 `TextBox` 成立、UIA 回報的 ControlType 跟型別名對不太上）。
 這些現在都在 `WinUi` 那張表裡，而且有 `WinUiTableTests` 拿真值逐列守著。
@@ -173,7 +173,7 @@ WinUI 的使用者拿到的每一筆 finding 都在宣稱一件沒人量過的�
    名稱的規則大改之後，用真的 NVDA 再走一次：`node prototype/UiaOracle/nvda.mjs … zh_TW` 與 `… en`（各約 4 分鐘，會出聲、搶焦點，先講；只在自己的視窗是前景時按鍵），`nvda-merge.mjs` 合成 `nvda-facts.json`。走訪的另外跑：最後加 `nvda-walk.txt`（各約 3 分鐘），`nvda-merge.mjs --walk` 合成 `nvda-walk-facts.json`。
 4. `uiaoracle record tests/XamlA11y.Tests/uia-facts.json`：把 WPF 的答案錄給跨平台的測試。**只錄真值，不錄工具的答案。**
 5. `scripts/corpus-fetch.sh` 抓語料（`docs/corpus.tsv`，commit 釘死），`scripts/corpus-run.sh <輸出資料夾>` 前後各一次，`node scripts/corpus-diff.mjs 前 後` 逐類抽樣看原始碼（它比 finding、`resolutionJudged`／`resolutionUnknown` 這兩個整數、報告裡的 `exitCode`、**每一項檢查自己的計數器與卡住／判不了的理由**，以及一邊有另一邊沒有的專案，**沒有容差** —— 見坑 100；⚠ 退出碼：0 = 一樣、1 = 有差異、2 = 跑不起來），然後 `node scripts/corpus-freeze.mjs <輸出>` 與 `node scripts/docs-corpus.mjs <輸出>` **先比對**，看過差異再各跑一次 `--update` 重貼 `docs/corpus.tsv` 的 55 列與 `docs/verification.md`、`驗證.md` 的 33 列。Oracle 抓規則想錯，語料抓規則想漏 —— 兩個都要。
-   ⚠ **凍在版控裡的數字有兩張表，涵蓋的範圍不一樣，兩張都要跑**：`docs/corpus.tsv` 是機器讀的，55 列全在（`files`、`findings`、`fail`、`gateJudged`、`gateUnknown`、`exit`）；`docs/verification.md`／`驗證.md` 是給人讀的 33 列（併過的 finding 欄、顯示名稱、作者的三個 App）。 ⚠ **2026-12-16 之前只有後者**，所以 55 個專案裡有 25 個一個數字都沒凍，包含同一天為了證明 `.axaml` 讀得到才加的那六個 Avalonia 專案 —— 加語料專案的時候記得它只進得了前者，後者的 `ROWS` 要自己加。 ⚠ **這兩支 CI 都跑不了**（要 55 個 clone 跟網路），只擋在 `RELEASING.md` 的清單上：漏跑不會有紅燈，只會讓版控裡的數字停在舊的。
+   ⚠ **凍在版控裡的數字有兩張表，涵蓋的範圍不一樣，兩張都要跑**：`docs/corpus.tsv` 是機器讀的，55 列全在（`files`、`findings`、`fail`、`gateJudged`、`gateUnknown`、`exit`）；`docs/verification.md`／`驗證.md` 是給人讀的 33 列（併過的 finding 欄、顯示名稱、作者的三個 App）。 ⚠ **2026-12-16 之前只有後者**，所以 55 個專案裡有 25 個一個數字都沒凍，包含同一天為了證明 `.axaml` 讀得到才加的那六個 Avalonia 專案 —— 加語料專案的時候記得它只進得了前者，後者的 `ROWS` 要自己加。 ⚠ **這兩支 CI 都跑不了**（要 55 個 clone 跟網路），只擋在 `RELEASING.md` 的清單上：漏跑不會有紅燈，只會讓版控裡的數字停在舊的。 ⚠⚠ **2026-12-17 真的漏跑了一次，而且是只跑了其中一張**：第七輪（PR #65）語料多了 3 筆 finding，`docs/verification.md`／`驗證.md` 跟著 `docs-corpus.mjs --update` 更新了，`docs/corpus.tsv` 沒有 —— 於是那張機器讀的表上 nugetpe 停在 139、stylophone 停在 32（真值 141、33），而 **PR #66 整輪驗證也沒發現**，因為我只跑了 `docs-corpus.mjs`。兩張表只跑一張，剩下那一張就安靜地說假話。**所以是兩支都跑，不是「跑語料表那一支」。**
    ⚠ **`corpus-fetch.sh` 抓的副檔名變了，也要重跑這一步 —— 就算一條規則都沒動。** 2026-12-16 實際漏掉：坑 98 讓語料開始抓 `.axaml` 之後，
    v2rayN 的 XAML 檔數從 24 變 53、HandyControl 從 342 變 487（多出來的 29 與 145 個全是 `.axaml`），而表上還是舊數字。
    **可解析率與 finding 一個都沒變**，因為那些檔被正確點名成 Avalonia、沒進稽核 —— 所以這個漂移不會讓任何測試變紅，只會讓文件說謊。
