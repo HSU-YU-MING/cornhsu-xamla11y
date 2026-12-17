@@ -1,4 +1,5 @@
 using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Rules;
 
 namespace XamlA11y.Tests;
 
@@ -149,9 +150,12 @@ public sealed class CliTests
         var notAudited = lang == "zh-Hant" ? "找到、點名、不稽核" : "found, named, not audited";
         var line = text.Split('\n').Single(l => l.Contains(notAudited, StringComparison.Ordinal));
         Assert.DoesNotContain("WinUI", line, StringComparison.Ordinal);
-        // 而它要出現在自己那一列，講清楚只查了名稱 —— 只把它從上面那一列拿掉會讓它整個消失
-        var namesOnly = lang == "zh-Hant" ? "只查名稱" : "names only";
-        Assert.Contains("WinUI", text.Split('\n').Single(l => l.Contains(namesOnly, StringComparison.Ordinal)), StringComparison.Ordinal);
+        // 而它要出現在自己那一列，講清楚只跑量過的那幾組 —— 只把它從上面那一列拿掉會讓它整個消失。
+        // ⚠ 這裡故意不釘「只查 N 組」裡的 N：那個數字會隨著下一組接上去而變，
+        //   釘它等於每接一組就要改一次測試。數字正確不正確由
+        //   `No_group_that_runs_on_winui_is_listed_as_not_running` 從真相源算。
+        var ownRow = lang == "zh-Hant" ? "WinUI／UWP（" : "WinUI/UWP (";
+        Assert.Contains(text.Split('\n'), l => l.Contains(ownRow, StringComparison.Ordinal));
         // 其餘那幾組不跑，所以純 WinUI 的專案照樣不可信：這一句不能被縮掉
         Assert.Contains("exit 3", text, StringComparison.Ordinal);
     }
@@ -323,5 +327,64 @@ public sealed class CliTests
         Assert.Contains("  unknown: 7", output, StringComparison.Ordinal);
         Assert.Equal(5, output.Split("× names of controls:").Length - 1);
         Assert.Contains("    … and 2 more reasons", output, StringComparison.Ordinal);
+    }
+    /// <summary>
+    /// **`rules` 裡那個探針數不是打上去的。** 真相源是凍結表自己的列數。
+    ///
+    /// ⚠ 0.3.0 發出去的時候那一段寫著「七輪、143 支探針」，而凍結表已經是 174 列 ——
+    /// 判定接上去了、README ×2 與 CLAUDE.md 都改了，就這一段沒改，因為**沒有任何東西在守它**。
+    /// 坑 68／115 的同一個形狀：手寫的數字沒人守。
+    /// </summary>
+    [Fact]
+    public void The_winui_probe_count_is_not_typed_by_hand()
+    {
+        // ⚠ 跟那支腳本自己的定義一致：`read-names.ps1` 印「ok: N probe(s)」的 N 是
+        //   **非註解的那幾列**，不是檔案行數（檔裡有上百行 `#` 的量測紀錄）。
+        //   拿行數去對的話會要求「254 probes」，而那個數字跟腳本印的對不起來。
+        var rows = File.ReadAllLines(Path.Combine(
+            ActionContractTests.RepoRoot(), "prototype", "WinUiOracle", "facts", "winui-names.txt"))
+            .Count(l => !l.StartsWith("#", StringComparison.Ordinal));
+        using var f = new Folder();
+        Assert.Contains($"{rows} probes", f.Run("rules").Out, StringComparison.Ordinal);
+        Assert.Contains($"{rows} 支探針", f.Run("rules", "--lang", "zh-Hant").Out, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ⚠⚠ **會跑的那幾組，絕對不可以出現在「一條都不跑」那一句裡。**
+    ///
+    /// 0.3.0 真的這樣發出去過：target-size 在 WinUI 上開始跑了，而那一段還把
+    /// **點擊範圍**當成「還是只對 WPF 查過、一條都不跑」的例子列著。使用者讀 `rules`
+    /// 會得出「我的 WinUI 專案不可能有 target-size 的 finding」—— 而它會有。
+    ///
+    /// 這一條不比字面，它比**兩份清單的交集是不是空的**，所以下一組接上去的時候也擋得住。
+    /// </summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("zh-Hant")]
+    public void No_group_that_runs_on_winui_is_listed_as_not_running(string lang)
+    {
+        using var f = new Folder();
+        var text = lang == "zh-Hant" ? f.Run("rules", "--lang", "zh-Hant").Out : f.Run("rules").Out;
+        var ran = Kinds.StaticChecks.Where(c => WinUiRules.Ran.Contains(c.Id)).ToArray();
+        var skipped = Kinds.StaticChecks.Where(c => !WinUiRules.Ran.Contains(c.Id)).ToArray();
+        Assert.NotEmpty(ran);
+        Assert.NotEmpty(skipped);
+
+        string Name(CheckInfo c) => lang == "zh-Hant" ? c.Zh : c.En;
+        // 「一條都不跑」那一句：兩種語言各自的句子
+        var marker = lang == "zh-Hant" ? "還是只對 WPF 查過" : "are still WPF-only";
+        var notRunning = text.Split('\n').Single(l => l.Contains(marker, StringComparison.Ordinal));
+
+        // 會跑的一個都不准在那一句裡
+        foreach (var c in ran)
+            Assert.DoesNotContain(Name(c), notRunning, StringComparison.Ordinal);
+        // 不跑的每一個都要在（不然就是把它悄悄從名單上拿掉了）
+        foreach (var c in skipped)
+            Assert.Contains(Name(c), notRunning, StringComparison.Ordinal);
+        // 而會跑的那幾組要在自己那一句被點名
+        var runningLine = text.Split('\n').Single(l =>
+            l.Contains(lang == "zh-Hant" ? "量過、會跑的那" : "measured on WinUI, which do run", StringComparison.Ordinal));
+        foreach (var c in ran)
+            Assert.Contains(Name(c), runningLine, StringComparison.Ordinal);
     }
 }

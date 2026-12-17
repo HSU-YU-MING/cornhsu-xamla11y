@@ -8,14 +8,14 @@ namespace XamlA11y.Core.Rules;
 ///
 /// ⚠ **這裡每多一組，就代表那一組在 WinUI 上有實量撐著**（憲法第 3 條）：
 /// 名稱那四組靠 `facts/winui-names.txt` 的 `name|`／`item|`／`peer|`／`part|` 列（第二～七輪），
-/// target-size 靠同一個檔的 `size|` 那 12 列（第八輪：WinUI 預設樣式會把 CheckBox／RadioButton／
+/// target-size 靠同一個檔的 `size|` 那 15 列（第八輪：WinUI 預設樣式會把 CheckBox／RadioButton／
 /// TextBox 的大小撐到最小值，而 WPF 沒有這種東西）。
 ///
 /// ⚠ **不要為了讓那道 exit 3 的門不開火而往這裡加東西。** 那道門的分母 2026-12-17 量過、
 /// 決定是不動：名稱四組修完就發「通過」而其餘規則一條沒跑，是假綠燈（坑 98／99）。
 /// 這個清單變長只會讓那句話更準確，不會、也不該讓那道門變鬆。
 /// </summary>
-internal static class WinUiRules
+public static class WinUiRules
 {
     public static readonly string[] Ran =
         [.. WinUiNameRule.Reports, Checks.TargetSize];

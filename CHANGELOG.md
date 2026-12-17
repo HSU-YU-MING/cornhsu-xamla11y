@@ -3,6 +3,23 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-17
+
+### Fixed
+- **`rules` 的框架那一段對 WinUI 說了三句錯話**（0.3.0 發出去就是錯的，只動訊息、判定沒改）。
+  - 寫「名稱那**四**組」，實際上跑的是**五**組（名稱四組 ＋ 點擊範圍）
+  - 寫「**七**輪、**143** 支探針」，實際上是**八**輪、**174** 支
+  - ⚠⚠ 最嚴重的一句：把**點擊目標大小**列進「還是只對 WPF 查過、**一條都不跑**」那一串 ——
+    而它正是這一版剛開始在 WinUI 上跑的那一組。讀 `rules` 的人會得出
+    「我的 WinUI 專案不可能有 target-size 的 finding」，而它會有。
+  ⚠ **README ×2 與 CLAUDE.md 都改對了，就這一段沒改**，因為沒有任何東西在守它：
+  `CliTests` 釘的是**標籤**（「只查名稱」），釘不到數字與清單（坑 68／115 的同一個形狀）。
+  現在兩個清單都**從 `Kinds.StaticChecks` 與 `WinUiRules.Ran` 算出來**，跟 `Trust` 那句
+  「N 組跑了、M 組沒跑」同一個真相源，所以下一組接上去的時候這一段會自己跟著動。
+  探針數仍然寫在程式裡，但 `The_winui_probe_count_is_not_typed_by_hand` 會拿凍結表的實際列數對帳。
+  ⚠ 兩個變異都驗過：把探針數改回 143 紅 1 條，把 target-size 挪回「不跑」那一串
+  （也就是 0.3.0 的原貌）兩種語言各紅 1 條。
+
 ## [0.3.0] - 2026-12-17
 
 ### Fixed
