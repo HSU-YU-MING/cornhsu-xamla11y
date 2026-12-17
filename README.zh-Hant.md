@@ -213,10 +213,10 @@ permissions:
 
 steps:
   - uses: actions/checkout@v7
-  - uses: HSU-YU-MING/cornhsu-xamla11y@v0.3.1
+  - uses: HSU-YU-MING/cornhsu-xamla11y@v0.4.0
     with:
       root: src
-      version: 0.3.1
+      version: 0.4.0
       baseline: a11y-baseline.json
 ```
 
