@@ -18,7 +18,7 @@ xamla11y walk ./src/Views/Main.xaml                     # 按 Tab 依序停在�
 > 需要 **.NET 10 runtime**。只讀 XML、不相依 WPF，Linux、Windows、macOS 都能跑。
 > 還在 **0.x**：請釘確切版本，新版可能改變你會拿到哪些結果。
 >
-> **只檢查 WPF。** WinUI／UWP、Avalonia、MAUI 的檔案會認出來並回報「沒檢查」。
+> **檢查 WPF，以及對 WinUI／UWP 量過的那幾組。** Avalonia、MAUI 的檔案會認出來並回報「沒檢查」。
 
 **既有的專案，第二行要在接 CI 之前做。** 多數 WPF 專案的輸入框一個名稱都沒寫，第一次跑會一口氣列出幾十筆。
 一上來就紅的閘門會被關掉；先記成已知，之後不再變多、改到哪個畫面就順手修。
@@ -119,7 +119,7 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 | | |
 |---|---|
 | **讀** | WPF |
-| **讀，查名稱與點擊目標大小** | WinUI／UWP |
+| **讀，查量過 WinUI 的那幾組** | WinUI／UWP |
 | **找到、點名、不稽核** | Avalonia、.NET MAUI、Xamarin.Forms |
 
 `.xaml` 與 `.axaml` 都會掃。`.axaml` 是 Avalonia 的慣用副檔名，而這支工具讀的是 WPF ——
@@ -133,14 +133,19 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「哪些控制項型別會從內容自動得到名稱」
 的預設 `AutomationPeer` 不一樣 —— **WinUI 不會把巢狀內容攤平成一串字，WPF 會**，所以真實 WinUI
 專案裡到處都是的那種「圖示配一段字、包在 `StackPanel` 裡」的按鈕，**真的沒有無障礙名稱**。
-這是開一個真的 WinUI 視窗、從外面讀 UI Automation 樹量出來的：八輪、172 支探針，
-凍在 `prototype/WinUiOracle/facts/winui-names.txt`。
+這是開一個真的 WinUI 視窗、從外面讀 UI Automation 樹量出來的，凍在
+`prototype/WinUiOracle/facts/winui-names.txt`（幾支探針、哪幾組會跑，`xamla11y --rules` 會印，兩個都是算出來的，不是手寫的）。
 
-**WinUI 的檔跑五組：名稱那四組，加點擊目標大小。** 大小那一組得自己量一輪，因為
-**WinUI 的默認樣式會把幾種控制項擐到最小尺寸，而 WPF 沒有這種東西** ——
-`<CheckBox Width="20"/>` 在 WPF 上真的是 20 寬，在 WinUI 上排出來是 **120** 寬，
-照 XAML 寫的數字報就是假紅燈，而且剛好只打在三種控制項上。
-其餘那幾組（焦點看得見、Tab 順序…）還是只對 WPF 查過、一條都不跑，
+**WinUI 的檔跑的是：名稱那幾組、點擊目標大小，以及鍵盤那三組。** 每一組都得自己量，因為答案跟 WPF 不一樣：
+
+- **點擊目標大小**：**WinUI 的默認樣式會把幾種控制項撐到最小尺寸，而 WPF 沒有這種東西** ——
+  `<CheckBox Width="20"/>` 在 WPF 上真的是 20 寬，在 WinUI 上排出來是 **120** 寬。
+- **鍵盤**（只能用滑鼠、Tab 順序、沒聲音的停留點）：在那個視窗裡真的按 Tab、Enter 與空白鍵。
+  WinUI 的 `UserControl` 預設**停不到** Tab，而 `AutomationProperties.Name` **會**讓 `ContentControl`
+  進 UI Automation 樹 —— 兩條都跟 WPF 相反。只是用來裝別的控制項的 `ContentControl`
+  自己**還是**會多一個停留點，排在它們前面，而螢幕閱讀器停在那裡什麼都不念。
+
+焦點看得見、名稱一樣、名稱含畫面的字，還是只對 WPF 查過、一條都不跑，
 所以整包都是 WinUI 的專案照樣回 exit 3 —— 報出來的是真的，其餘那幾組的沉默不是通過。
 
 Avalonia 有自己的 automation 層（Windows 上映射到 UIA、Linux 到 AT-SPI、macOS 到

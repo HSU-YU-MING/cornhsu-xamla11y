@@ -350,6 +350,28 @@ public sealed class CliTests
     }
 
     /// <summary>
+    /// ⚠ **README 那句「哪幾組還不跑」也是一份手寫清單，而它真的漂過**：0.3.0 之後英文版第 24 行還寫著
+    /// 「WPF only，WinUI 回報沒檢查」，中文版寫「八輪、172 支探針」（當時是 174）。
+    /// 這一條拿 <see cref="WinUiRules.Ran"/> 算出來的兩份清單去對那一段：不跑的每一組都要點到名、
+    /// 會跑的一組都不准出現在那一段；而探針數一律不准手寫在 README（`rules` 會印，那個是算的）。
+    /// 下一組接上 WinUI 的時候這一條會紅 —— 那正是它的用途。
+    /// </summary>
+    [Theory]
+    [InlineData("README.md", "still WPF-only measurements", false)]
+    [InlineData("README.zh-Hant.md", "還是只對 WPF 查過", true)]
+    public void The_readme_names_exactly_the_groups_that_do_not_run_on_winui(string file, string marker, bool zh)
+    {
+        var text = File.ReadAllText(Path.Combine(ActionContractTests.RepoRoot(), file)).ReplaceLineEndings("\n");
+        var paragraph = Assert.Single(text.Split("\n\n"), p => p.Contains(marker, StringComparison.Ordinal));
+        string Label(CheckInfo c) => zh ? c.Zh : c.En;
+        foreach (var c in Kinds.StaticChecks.Where(c => !WinUiRules.Ran.Contains(c.Id)))
+            Assert.True(paragraph.Contains(Label(c), StringComparison.OrdinalIgnoreCase), $"{file}：「{Label(c)}」在 WinUI 上不跑，那一段卻沒點到它");
+        foreach (var c in Kinds.StaticChecks.Where(c => WinUiRules.Ran.Contains(c.Id)))
+            Assert.False(paragraph.Contains(Label(c), StringComparison.OrdinalIgnoreCase), $"{file}：「{Label(c)}」在 WinUI 上會跑，卻被列在不跑的那一段");
+        Assert.DoesNotMatch(@"\d+\s*(probes|支探針)", text);
+    }
+
+    /// <summary>
     /// ⚠⚠ **會跑的那幾組，絕對不可以出現在「一條都不跑」那一句裡。**
     ///
     /// 0.3.0 真的這樣發出去過：target-size 在 WinUI 上開始跑了，而那一段還把

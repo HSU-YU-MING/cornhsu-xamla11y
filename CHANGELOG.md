@@ -3,6 +3,33 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Upgrading
+- **WinUI／UWP 的檔多跑三組：只能用滑鼠（`mouse-only`，fail 級）、Tab 到不了（`not-in-tab-order`）、
+  停到了卻沒聲音（`silent-tab-stop`）。** 混用 WPF 與 WinUI 的專案可能從 exit 0 變 exit 1。
+  純 WinUI 的專案**照舊 exit 3**：焦點看得見、名稱一樣、名稱含畫面的字三組還沒在 WinUI 上量過，一條都不跑。
+  語料（55 個公開專案）多 27 筆、退出碼一個都沒變；每一筆都開過原始檔。
+
+### Added
+- **鍵盤三組接上 WinUI**，靠第九輪量測：在真的 WinUI 視窗裡按 Tab、Enter 與空白鍵，
+  記焦點停在哪、按下去哪個處理器有跑（`prototype/WinUiOracle/facts/winui-names.txt` 的 `tab|`／`act|` 列）。
+  **規則不是從 WPF 搬過去的**，因為有兩條答案相反：
+  - `UserControl` 在 WinUI 上預設**停不到** Tab（明寫 `IsTabStop="True"` 才停）。
+  - `ContentControl` 寫了 `AutomationProperties.Name` 在 WinUI 上**會**進 UI Automation 樹，
+    所以那一種不報；WPF 那邊照舊報。
+  - 只是用來裝別的控制項的 `ContentControl`（只有 `ContentTemplate`、或等程式碼塞頁面的空殼）
+    自己**還是**多一個停留點、排在裡面的控制項前面，而螢幕閱讀器停在那裡什麼都不念 —— 量過，照語料的寫法量的。
+  - 存取鍵與 `KeyboardAccelerator` 不進 Tab 也按得下去，所以兩組都把它們當成鍵盤入口。
+  - WinUI 檔裡的樣式也會讀：樣式（含 `BasedOn` 鏈）或類別的程式碼設了 `IsTabStop` 的，照它；
+    具名樣式在專案外的，不判。
+
+### Fixed
+- **README 兩句過期的話**：第 24 行還寫「只檢查 WPF，WinUI 回報沒檢查」（0.3.0 起就不對了），
+  中文版還寫「八輪、172 支探針」（當時是 174）。現在 README 不寫探針數（`xamla11y --rules` 會印，那個是算的），
+  而「哪幾組在 WinUI 上不跑」那一句由 `The_readme_names_exactly_the_groups_that_do_not_run_on_winui`
+  拿 `WinUiRules.Ran` 對帳 —— 下一組接上去的時候它會紅。
+
 ## [0.3.1] - 2026-12-17
 
 ### Fixed

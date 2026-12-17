@@ -21,8 +21,8 @@
 | 每一筆訊息的中文 | `Report/Zh.cs`（照英文句型翻） |
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
-| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（174 列：`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
-| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的 174 列實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，其餘幾組一條都不跑，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
+| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小，`tab|`／`act|` 是第九輪真的按鍵；列數 `xamla11y --rules` 會印，有測試對帳），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
+| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，鍵盤三組走 `WinUiKeyboardRule` 與 `WinUi.TabStops` 那幾張表；焦點、名稱一樣、名稱含畫面的字一條都不跑，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
 | 能不能信（exit 3） | `Report/Trust.cs` |
@@ -336,7 +336,7 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
 `WinUiNameRule` 把那張表接上判定。
 
 **跑的是名稱那四組**（`control-names`／`input-names`／`list-names`／`item-names`）
-**加 target-size**（第八輪，見下面那節），**其餘九種一條都不跑** —— 那些是對 WPF 實查出來的，套過去就是拿一個框架的事實去判另一個，
+**加 target-size**（第八輪，見下面那節）與**鍵盤三組**（第九輪，見下面那節）。⚠ 這一段寫於第八輪之前，原文是「**其餘九種一條都不跑**」 —— 那些是對 WPF 實查出來的，套過去就是拿一個框架的事實去判另一個，
 而那正是坑 106 那兩筆誤報的形狀。
 
 規則依序問四件事，前三件都是門：
@@ -955,6 +955,74 @@ WPF 那條路也在用，動它會搬整份語料基準，而 WPF 那邊沒有�
 方向不同但結論一樣 —— **一個永遠開火的閘門會被關掉**（憲法第 4 條），所以新的列種類
 還是得加進那個過濾器。理由已經照量到的改寫在腳本的註解裡。
 
+## 鍵盤三組接上 WinUI（2026-12-17 第九輪）
+
+mouse（只能用滑鼠）、tab-order（Tab 到不了）、silent-stops（停到了卻沒聲音）。規則在
+`Rules/WinUiKeyboardRule.cs`，**不是把 WPF 那三支套過來** —— 那三支的前提（誰預設停得到 Tab、
+Enter 會不會觸發點擊、誰在 UIA 樹上）全是對 WPF 量的，而 WinUI 有兩條答案相反。
+跑完之後 `WinUiRules.Ran` 是 8 組，那句話變成「8 組跑了、3 組沒跑」；**那道 exit 3 的門照舊不動**
+（還有焦點、名稱一樣、名稱含畫面的字三組沒跑）。
+
+### 怎麼量的
+
+`MainWindow.xaml.cs` 的 `RunKeysAsync`：App **自己**從 `KbStart` 用 `keybd_event` 真的按 Tab，
+記下焦點落在哪（`tab|NN|id`）；再把焦點放到掛了滑鼠處理器的探針上按 Enter 與空白鍵，數處理器跑了幾次
+（`act|id|enter|tapped=|pointer=|click=`）。
+- **每一下之前都確認自己是前景視窗**，不是就寫 `keys|notForeground`、腳本 exit 2 ——
+  按鍵落到別人的視窗，量到的會是「什麼都停不到」。
+- **正向對照**是同一輪的 Button：Enter 與空白鍵都要讓 Click 計到 1，不然腳本 exit 2（坑 2：沒有正向對照的量測不能用）。
+- 腳本先做完 UIA 那一趟，才寫 `%TEMP%\winuioracle-keys-go.txt` 讓 App 開始按鍵 ——
+  焦點移動會捲動，而捲動會改變清單裡哪些項目被實體化。
+- `RunKeysAsync` 丟例外的話寫 `keys|error|…`，腳本照實印出來（`async void` 裡的例外只會讓 App 消失，看起來像「沒寫檔」）。
+
+### 量到的（`facts/winui-names.txt` 的 `tab|`／`act|` 列）
+
+| | WinUI | WPF |
+|---|---|---|
+| `UserControl` 預設停得到 Tab 嗎 | **不會**；明寫 `IsTabStop="True"` 才停 | 會 |
+| `ContentControl` 寫了 `AutomationProperties.Name` | **進 UIA 樹**（量到 `Group`） | 不進（SilentRule 訊息裡那句 "is not used"） |
+| 停到 `ContentControl`／`UserControl`／自訂 `Control` 按 Enter、空白鍵 | `Tapped`／`PointerPressed` 都不跑 | — |
+| `IsTabStop="False"` | 十種量過都真的跳過 | — |
+| 存取鍵（Alt 再按字母）、`KeyboardAccelerator` | 不進 Tab 也按得下去 | — |
+| `TextBlock` 加 `IsTextSelectionEnabled` | 照樣停不到 | — |
+
+⚠⚠ **包著真的控制項的 `ContentControl` 自己還是多一個停留點，排在裡面的控制項前面，而且不在 UIA 樹上。**
+語料上的 `ContentControl` 幾乎都不是「內容是一段字」：powertoys AdvancedPastePage 是**沒有 Content、
+只有 ContentTemplate**（範本裡是 ToggleSwitch），livecharts2 是空的、等程式碼塞頁面進去。第一批探針只有
+「一段字」那種，**照語料的形狀補了四支**（`P_KbCc*`）才敢說那 8 筆是真的：`tab|11|P_KbCcTemplate`、
+`tab|12|in:P_KbCcTemplate:Button`。
+
+### 語料：＋27 筆，每一筆都開過原始檔
+
+livecharts2 +4、nugetpe +4、powertoys +17（silent-tab-stop）、autodarkmode +2（mouse-only：一個彩蛋 logo、
+一個捐款圖的愛心特效 —— 跟 WPF 那支會對同樣寫法報的一樣）。**退出碼一個都沒變。**
+⚠ 第一版是 +32，**有 5 筆是假紅燈**，四種機制，每一種都補了測試：
+
+| 語料上的那一筆 | 漏掉的門 |
+|---|---|
+| powertoys `TransientSurface` | 隱含樣式只寫 `BasedOn`，`IsTabStop=False` 在具名的那一份 |
+| powertoys `IconBox` | 建構式裡 `IsTabStop = false`（`Project.Code.TouchesFocus`） |
+| powertoys `IsEnabledTextBlock`、`KeyCharPresenter` | 同 TransientSurface 那一種 |
+| powertoys ShortcutGuide「點外面就關閉」的 Grid | 包著**專案自己的**控制項（Esc 在 code-behind 處理）；第一版只認框架型別 |
+
+⚠ **WinUI 的檔不進 `Project.Styles`**（那張索引是 WPF 的），所以這支規則自己掃 WinUI 檔裡的
+`Style`，只回答「有沒有設 IsTabStop、設成什麼」：具名樣式找不到 → `NotJudged`「its style is outside the project」；
+隱含樣式跟著 `BasedOn` 走；**只認樣式自己的 Setter**（範本裡 VisualState 的 Setter 不算 —— 變異驗過會紅）。
+
+⚠ 剩下的 27 筆裡最值得記的一筆：powertoys Peek 的 `FocusSink`（0×0、`AccessibilityView="Raw"`、
+`IsTabStop="True"`，程式碼裡沒有任何地方用到它）。它真的會吃一下 Tab、什麼都不念，所以報它是對的 ——
+但那多半是「讓視窗開起來時焦點不要落在第一顆按鈕上」的技巧。修法是另一件事，不是這支工具該判的。
+
+⚠ nugetpe 與 livecharts2 有幾筆在 **Uno** 專案裡。Uno 的 Windows 版本就是 WinUI 3，所以量測適用那一個平台；
+Uno 自己在其他平台上的實作沒量過。
+
+### 變異驗過（十一個）
+
+UserControl 改成預設停得到、拿掉「寫了 Name 就進樹」、BasedOn 不跟、類別程式碼動焦點不看、
+專案自己的控制項不算容器內容、存取鍵不算鍵盤入口（mouse 與 tab-order 各一）、mouse-only 與 silent 不去重、
+樣式 Setter 改回 `Descendants`、UserControl 不必明寫 True 就停 —— 每一個都至少紅 1 條。
+README 那句「哪幾組不跑」把 tab order 塞回去，`The_readme_names_exactly_the_groups_that_do_not_run_on_winui` 紅。
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
@@ -1091,6 +1159,10 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
+| 131 | **WinUI 桌面版的 `FocusManager.TryMoveFocus` 兩個多載都不能用** | 第九輪原本想先用它走一遍當對照：不帶 `FindNextElementOptions` 的丟 COMException（桌面 App 一定要給 SearchRoot），帶了又丟 ArgumentException（Next／Previous 不收 options）。所以只有真的按 Tab 那一份 —— 那本來就是使用者按得到的那一份。⚠ 這個例外丟在 `async void` 裡，第一次的症狀是「App 沒寫檔」，看不出原因；現在 `RunKeysAsync` 外面包一層，把例外寫成 `keys|error|…` | 第九輪 |
+| 130 | **WinUI 的檔不進樣式索引，所以「樣式關掉了 Tab」整批看不到** | `Project.Load` 刻意不把 WinUI 檔放進 `Project.Styles`（那是 WPF 的）。名稱規則不需要它，鍵盤規則需要：第一版語料 +32 筆裡 4 筆是樣式或建構式已經設了 `IsTabStop=False` 的自訂控制項。⚠ 其中 3 筆是**隱含樣式只寫 `BasedOn`、Setter 在具名的那一份** —— 跟 WPF 那支 SilentRule 註解裡寫的「函式庫作者的 Generic.xaml 常只寫 BasedOn」一模一樣。**WPF 那邊踩過的坑，換個框架會再踩一次**，寫新框架的規則前先把舊規則的每一道門讀過 | 第九輪語料 |
+| 129 | **探針要照語料的形狀寫，第三次** | 第一批 `ContentControl` 探針的內容是一段字，語料上的幾乎都是「只有 ContentTemplate」或「空的、等程式碼塞頁面」。拿前者的答案去背書後者的 25 筆是推論，補了四支照語料寫的探針才是量測（坑 TreeViewItem 那次、第六輪範本零件那次是前兩次） | 第九輪 |
+| 128 | **「容器包著真的控制項」只認框架型別名** | powertoys ShortcutGuide 那個 `PointerPressed` 關閉遮罩的 Grid 包著 `MainPaneControl`、`TaskbarPaneControl` —— 專案自己的 UserControl。只看型別名的話它是「空的容器」，報成只能用滑鼠，而 Esc 早就在 code-behind 處理了。要用 `Project.BaseOf` 問它是不是控制項 | 第九輪語料 |
 | 127 | **`rules` 那一段的數字與清單沒人守，所以 0.3.0 發出去就對使用者說了假話** | 第八輪把 target-size 接上 WinUI，README ×2、CLAUDE.md、CHANGELOG 全改對了，**只有 `Usage.cs` 的框架那一段沒改** —— 它還寫著「名稱那**四**組」「**七**輪、**143** 支探針」，而且**把「點擊目標大小」列在「還是只對 WPF 查過、一條都不跑」那一串裡**，而它正是剛開始跑的那一組。讀 `rules` 的人會得出「我的 WinUI 專案不可能有 target-size 的 finding」。⚠ **`CliTests.The_rule_catalogue_says_which_frameworks_it_reads` 就是為了擋這一類而寫的，而且上一輪真的擋到過**（它的註解還記著「2026-12-17 實際發生過」）—— 但它釘的是**標籤**（「只查名稱」在不在、WinUI 有沒有留在「不稽核」那一列），**釘不到數字也釘不到清單**。坑 68／115 的同一個形狀：手寫的數字沒人守，而這次連「手寫的清單」都在。⚠ 修法不是把數字改對，是**讓它算出來**：`ran`／`skipped` 從 `Kinds.StaticChecks` 配 `WinUiRules.Ran` 分，跟 `Trust` 那句「N 組跑了、M 組沒跑」同一個真相源（`Trust` 一直都是算的，這一段從來不是）。探針數還是寫在程式裡，但有測試拿凍結表的實際列數對帳。⚠ **寫那條測試的時候自己又踩一次「拿錯尺」**（坑 119）：第一版拿 `File.ReadAllLines(...).Length` = **254** 當探針數，而腳本印的 174 是**非註解的那幾列**（檔裡有上百行 `#` 的量測紀錄）。測試一跑就要求「254 probes」—— 數字對不上腳本，而那正是它要守的東西。⚠ 變異驗過兩個：探針數改回 143 紅 1 條；把 target-size 挪回「不跑」那一串（0.3.0 的原貌）兩種語言各紅 1 條。 | 0.3.0 發版後實際裝起來跑 `rules` 才發現 |
 | 126 | **語料全綠，而那個綠燈底下藏著一個假綠燈** | 第八輪的 `Floor` 第一版**無條件**套主題的最小尺寸，所以 `<CheckBox Width="20" MinWidth="16"/>` 會被算成 120 寬然後 **Pass**。量過才知道錯：`MinWidth="32" MinHeight="26"` 的 CheckBox 排出來是 **32×26**（`size|P_SzMinCheckBox`）—— **本地值贏過樣式 Setter**，而主題的最小尺寸就是預設樣式的一個 Setter。⚠⚠ **語料一個數字都沒動**：全 55 個專案裡唯一寫 `MinWidth` 的是 nugetpe `TreeViewItem.xaml:124`（32），32 ≥ 24，兩種算法都 Pass —— 退出碼、finding、每一項計數器與理由全部相同，`corpus-diff.mjs` 說 `no change`。⚠ 抓到它的是**把「算出來的」跟「原值」兩欄並排印**（`floor=120x|raw=32x`），不是語料、不是測試。⚠ 這跟坑 98／99 是同一句話的另一面：那兩條是「空的結果長得跟乾淨的結果一樣」，這一條是**「正確的結果底下可以藏一個錯的中間值」** —— 而錯的方向是假綠燈，沒有人會來查。**語料全綠不是證據，兩個數字並排才是。** | 第八輪實查（74 筆候選逐筆印出來） |
 | 125 | **拿 UIA 的 `BoundingRectangle` 量尺寸，而這支 oracle 的視窗開在螢幕外** | 12 支探針裡 **10 支回 `offscreen`**（`IsOffscreen=True`、w/h 是 `-Infinity`、y = −3953），而**兩個 ComboBox 剛好讀得到** —— 所以第一眼看起來像「只有 ComboBox 這一種量得出來」。⚠ **那個誤讀比全部失敗危險**：全部失敗會逼人去查儀器，兩格有數字會讓人下一個型別結論。⚠ 第一個假設（探針被擠到畫面外）也是錯的，把它們搬到最前面、面板改橫的之後照樣 10 支 offscreen；是**印出原始值**才找到真正的原因。要量版面排出來的大小就從 App 裡面讀 `ActualWidth`／`ActualHeight`（本來就是 DIP、不管視窗在哪裡） | 第八輪量 target-size |
