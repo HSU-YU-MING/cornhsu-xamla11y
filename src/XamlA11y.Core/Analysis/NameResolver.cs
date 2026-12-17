@@ -493,9 +493,7 @@ public sealed partial class NameResolver(Project project)
                 if (Markup.SelfBindingPath(raw) == "Command.Text") return NameResult.Named(null);
                 return NameResult.Bound($"its content is bound ({raw})");
             case "x:Static":
-                return raw.Contains("Symbol", StringComparison.OrdinalIgnoreCase) || raw.Contains("Icon", StringComparison.OrdinalIgnoreCase) || raw.Contains("Glyph", StringComparison.OrdinalIgnoreCase)
-                    ? NameResult.Unknown($"its content is {raw}, which looks like an icon")
-                    : NameResult.Named(null);
+                return StaticLooksLikeIcon(raw) ? NameResult.Unknown($"its content is {raw}, which looks like an icon") : NameResult.Named(null);
             case "StaticResource" or "DynamicResource" or "ThemeResource":
                 // 解得到的在 StyleIndex 就換成值了；走到這裡是專案裡沒有這個鍵（或同名的定義不一致）
                 return NameResult.Unknown($"its content is {raw}, which this tool cannot resolve");
@@ -506,6 +504,28 @@ public sealed partial class NameResolver(Project project)
             default: return NameResult.Unknown($"its content is {raw}");
         }
     }
+
+    /// <summary>
+    /// <c>{x:Static 類別.成員}</c> 看起來像圖示字元嗎。語料上真的圖示，字樣在**類別**上（<c>SymbolRegular.CaretUp24</c>、
+    /// <c>CommonGlyphs.ChevronUp</c>）；只在**成員**上的，類別幾乎都是字串資源（<c>Strings.Settings_TrayIconEnabled</c>、
+    /// <c>dnSpy_Resources.TextEditorGlyphMargin</c>）—— 那是一段講圖示的字，不是圖示。成員有字樣、類別又不像資源的，照舊擋著。
+    /// </summary>
+    internal static bool StaticLooksLikeIcon(string raw)
+    {
+        static bool Has(string s) =>
+            s.Contains("Symbol", StringComparison.OrdinalIgnoreCase) || s.Contains("Icon", StringComparison.OrdinalIgnoreCase) || s.Contains("Glyph", StringComparison.OrdinalIgnoreCase);
+        var body = raw.Trim().TrimStart('{').TrimEnd('}').Trim();
+        body = body.StartsWith("x:Static", StringComparison.Ordinal) ? body["x:Static".Length..].Trim() : body;
+        var dot = body.LastIndexOf('.');
+        if (dot < 0) return Has(body);
+        var type = body[..dot];
+        type = type[(type.LastIndexOf(':') + 1)..];
+        if (Has(type)) return true;
+        return Has(body[(dot + 1)..]) && !ResourceClassRegex().IsMatch(type);
+    }
+
+    [GeneratedRegex(@"(Resources?|Strings|ResUI)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ResourceClassRegex();
 
     /// <summary>{materialDesign:PackIcon X}、{ui:SymbolIcon X}：回傳的是圖示元素。</summary>
     private static bool IsIconExtension(XElement at, string extension)

@@ -67,7 +67,7 @@ public sealed class TabWalk
     {
         "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "TextBox", "PasswordBox", "RichTextBox", "ComboBox", "Slider",
         "DatePicker", "Calendar", "Hyperlink", "Expander", "GridSplitter", "ContentControl", "Control", "HeaderedContentControl", "ItemsControl",
-        "HeaderedItemsControl", "ButtonBase", "RangeBase", "TreeView", "Frame", "FlowDocumentScrollViewer", "InkCanvas", Wpf.HeaderedToggle, Wpf.StateToggle,
+        "HeaderedItemsControl", "ButtonBase", "RangeBase", "TreeView", "Frame", "FlowDocumentScrollViewer", "InkCanvas", Wpf.HeaderedToggle, Wpf.StateToggle, Wpf.HeaderedInput,
     };
 
     /// <summary>有鍵盤的地方、但沒量過的 WPF 控制項：說不知道，不能當成沒有。</summary>

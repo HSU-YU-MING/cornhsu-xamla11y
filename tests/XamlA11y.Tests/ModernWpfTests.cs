@@ -71,13 +71,29 @@ public sealed class ModernWpfTests
         Assert.Equal("Pass", Kit.Verdicts(Audit("<ui:GridView AutomationProperties.Name=\"Layouts\"/>"), "list-names"));
     }
 
-    [Fact]
-    public void What_was_not_measured_stays_unknown()
+    [Theory]
+    // 直接放在 Menu 上量的（子選單關著量不到）：名稱看 Header，跟 WPF 的 MenuItem 一樣
+    [InlineData("<Menu><ui:RadioMenuItem Header=\"Large\"/></Menu>", "Pass")]
+    [InlineData("<Menu><ui:RadioMenuItem/></Menu>", "missing-name")]
+    [InlineData("<Menu><ui:RadioMenuItem AutomationProperties.Name=\"Large\"/></Menu>", "Pass")]
+    public void A_radio_menu_item_is_named_by_its_header(string body, string expected)
     {
-        // NumberBox：Header 是名稱、PlaceholderText 不是 —— WPF 沒有一種控制項是這樣，所以照舊請人用 treatAs 講
-        var r = Audit("<ui:NumberBox Header=\"Age\"/>");
-        Assert.Equal(("NumberBox", 1), Assert.Single(r.UnknownControls));
-        Assert.Empty(r.Findings);
+        var r = Audit(body);
+        Assert.Empty(r.UnknownControls);
+        Assert.Equal(expected, Kit.Verdicts(r, "control-names"));
+    }
+
+    [Theory]
+    // 量到的：Header 是名稱，PlaceholderText 不是（跟 WinUI 的 NumberBox 一樣）
+    [InlineData("<ui:NumberBox Header=\"Age\"/>", "Pass")]
+    [InlineData("<ui:NumberBox PlaceholderText=\"Age\"/>", "input-no-name")]
+    [InlineData("<ui:NumberBox/>", "input-no-name")]
+    [InlineData("<ui:NumberBox AutomationProperties.Name=\"Age\"/>", "Pass")]
+    public void A_number_box_is_named_by_its_header(string box, string expected)
+    {
+        var r = Audit(box);
+        Assert.Empty(r.UnknownControls);
+        Assert.Equal(expected, expected == "Pass" ? Kit.Verdicts(r, "input-names") : string.Join(",", r.Findings.Select(f => f.Kind.Slug)));
     }
 
     [Theory]

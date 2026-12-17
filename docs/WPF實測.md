@@ -200,4 +200,5 @@
 | ModernWpf `ToggleSwitch` | 有 `Header`：「Header 目前那一邊」；沒有：目前那一邊（關著 `OffContent`、`IsOn="True"` 是 `OnContent`）；兩邊都沒寫：它自己在地化的「Off」 |
 | ModernWpf `GridView`、`ListView`、`GridViewItem`、`ListViewItem` | 照 ListView／ListViewItem（容器要自己的名稱） |
 | ModernWpf `SimpleStackPanel`、`FontIcon`、`SymbolIcon`、`PathIcon`（內容） | 照 StackPanel／圖片（不給名稱） |
-| ModernWpf `NumberBox` | `Header` 是名稱、`PlaceholderText` 不是 —— WPF 沒有這樣的控制項，**沒接**（照舊請人用 treatAs） |
+| ModernWpf `NumberBox` | `Header` 是名稱；`PlaceholderText`、`Description` 不是 —— WPF 沒有這樣的控制項，另開一種 `(headered input)` |
+| ModernWpf `RadioMenuItem` | 直接放在 `Menu` 上量：看 Header，跟 MenuItem 一樣（子選單裡的量不到，關著不實體化） |
