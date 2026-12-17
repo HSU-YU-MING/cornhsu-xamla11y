@@ -110,12 +110,14 @@ public sealed class WalkTests
             .Add("Two.xaml", $"<UserControl {Kit.Ns} x:Class=\"App.Two\"><StackPanel>{string.Concat(Enumerable.Repeat("<local:One/>", 100))}</StackPanel></UserControl>")
             .Add("One.xaml", $"<UserControl {Kit.Ns} x:Class=\"App.One\"><StackPanel>{string.Concat(Enumerable.Repeat("<Button/>", 100))}</StackPanel></UserControl>")
             .Add("Big.xaml", Kit.Window(string.Concat(Enumerable.Repeat("<local:Two/>", 100))));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // ⚠ 這裡**刻意沒有牆鐘預算**（坑 121）：走訪的工作量由 TabWalk.MostVisits（200,000）
+        //   釘死，所以「有沒有結束」這件事下面那三行已經答完了 —— "too large" 出現就是上限真的
+        //   開火了。上限壞掉的話這個測試是**跑不完**，不是變慢，而一個量不到「變慢」的預算，
+        //   留著只會在機器忙的時候自己紅。
         var loop = f.Run("walk", f.At("Main.xaml")).Out;
         Assert.Contains("1 Tab stop(s)", loop, StringComparison.Ordinal);
         Assert.DoesNotContain("too large", loop, StringComparison.Ordinal);
         Assert.Contains("too large", f.Run("walk", f.At("Big.xaml")).Out, StringComparison.Ordinal);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), clock.Elapsed.ToString());
     }
 
     /// <summary>一站都沒有，但一層包兩個下一層：四十層是一兆個元素。</summary>
@@ -124,12 +126,13 @@ public sealed class WalkTests
     {
         using var f = new Folder().Add("Main.xaml", Kit.Window("<local:L0/>"));
         for (var i = 0; i < 40; i++) f.Add($"L{i}.xaml", $"<UserControl {Kit.Ns} x:Class=\"App.L{i}\"><StackPanel>{(i < 39 ? $"<local:L{i + 1}/><local:L{i + 1}/>" : "<Border/>")}</StackPanel></UserControl>");
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // ⚠ 同上，刻意沒有牆鐘預算：輸入是一兆個元素，所以只有兩種結局 —— 上限開火（很快）
+        //   或者跑不完。沒有「慢但會結束」那一段可以量，而原本那個 30 秒的預算在機器忙的時候
+        //   只剩 2.7 倍餘裕（坑 121）。
         var r = f.Run("walk", f.At("Main.xaml"));
         Assert.Equal(0, r.Exit);
         Assert.Contains("!! too large: stopped here", r.Out, StringComparison.Ordinal);
         Assert.Contains("!! 太大", f.Run("walk", f.At("Main.xaml"), "--lang", "zh-Hant").Out, StringComparison.Ordinal);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), clock.Elapsed.ToString());
     }
 
     /// <summary>整個視窗的根設 Cycle：後面沒有站，不用說。</summary>

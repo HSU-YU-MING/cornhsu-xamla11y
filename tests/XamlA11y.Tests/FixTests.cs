@@ -402,15 +402,29 @@ public sealed class FixTests
         Assert.DoesNotContain(Check(Kit.Window("<Button Click=\"A\" AutomationProperties.Name=\"a b\"><Image/></Button><TextBox AutomationProperties.Name=\"c\"/><Button Click=\"B\" AutomationProperties.Name=\"a b\"><Image/></Button>")), e => e.Kind == Kinds.SameName);
     }
 
-    /// <summary>一萬兩千個元素：標籤與名字各建一次表，不是每次掃整份。</summary>
+    /// <summary>標籤與名字各建一次表，不是每次掃整份。</summary>
     [Fact]
     public void Many_fields_are_not_quadratic()
     {
-        using var f = Kit.Files(string.Concat(Enumerable.Range(0, 4000).Select(i => $"<Label Content=\"L\" Target=\"{{Binding ElementName=t{i}}}\"/><TextBox x:Name=\"t{i}\"/>")));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Contains("4000 change(s)", f.Run("fix", f.Root).Out, StringComparison.Ordinal);
-        // ⚠ 牆鐘預算，機器忙的時候會自己紅（坑 121）：安靜時 7.32s，開 120 個吃 CPU 的
-        //   行程量到 30.97s。紅了先看機器在忙什麼，不要調大這個 30。
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), clock.Elapsed.ToString());
+        // ⚠ 跟 RobustnessTests.Many_siblings_are_not_quadratic 同一個理由：量的是**放大四倍之後
+        //   成長的次方**（線性 1、二次方 2），不是「跑完要幾秒」—— 牆鐘預算量的是機器忙不忙
+        //   （坑 121，這一條是被壓紅的兩條之一，量到 30.97s 撞上 30s 的預算）。
+        var growth = Kit.Growth(
+            n =>
+            {
+                var f = Kit.Files(string.Concat(Enumerable.Range(0, n).Select(i => $"<Label Content=\"L\" Target=\"{{Binding ElementName=t{i}}}\"/><TextBox x:Name=\"t{i}\"/>")));
+                return () =>
+                {
+                    using (f) Assert.Contains($"{n} change(s)", f.Run("fix", f.Root).Out, StringComparison.Ordinal);
+                };
+            },
+            small: 1_000);
+        // ⚠ 門檻是量出來的，三個數字都寫在這裡（放大 1,000 → 4,000，準備不計時）：
+        //   乾淨安靜 1.32、乾淨加壓 120 個負載行程 1.51、**把 _labels 那份記憶拿掉之後 2.26**。
+        //   餘裕兩邊各 0.3 上下，這已經是這條路能給的 —— fix 本來就比線性陡（改完要在記憶體裡
+        //   重新稽核一次，坑 67），所以乾淨的基準就有 1.3。
+        //   ⚠ **不要把大小改小**：500 → 2,000 量起來漂亮得多（1.03～1.11），但**同一個變異抓不到**
+        //   （只到 1.29，門檻以下）—— 那會是一個測得很穩、卻什麼都沒守的閘門（坑 38）。
+        Assert.True(growth < Kit.Quadratic - 0.15, $"1,000 → 4,000 的成長次方是 {growth:0.00}（乾淨的基準 1.32～1.51、二次方是 {Kit.Quadratic}）");
     }
 }

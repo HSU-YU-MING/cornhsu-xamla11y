@@ -62,14 +62,21 @@ public sealed class RobustnessTests
     [InlineData("<Button/>")]
     public void Many_siblings_are_not_quadratic(string each)
     {
-        var xaml = string.Concat(Enumerable.Range(0, 20_000).Select(i => each.Replace("{0}", i.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)));
-        var clock = Stopwatch.StartNew();
-        Kit.Audit(xaml);
-        // ⚠ 這一行是牆鐘預算，**機器忙的時候會自己紅**（坑 121）：安靜時 2.57s、
-        //   開 40 個吃 CPU 的行程變 5.58s（只剩 1.8 倍餘裕）、開 120 個量到 33.31s 直接紅。
-        //   紅了先看機器在忙什麼，不要當成效能回歸，**也不要把 10 調大** —— 調大只是把
-        //   隨機紅燈推到下一台更慢的機器。十二處同形狀的斷言裡，這一處餘裕最小。
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed}");
+        // ⚠ 這裡**刻意不量「跑完要幾秒」**：那是牆鐘預算，量的是機器現在忙不忙（坑 121，
+        //   這一條就是被壓紅的兩條之一）。量的是**放大四倍之後慢了幾倍** —— 線性 4、二次方 16。
+        //   坑 40 就是這一條守住的：LINQ to XML 的 PreviousNode 從頭數，三萬個兄弟跑了 39 秒。
+        var growth = Kit.Growth(
+            n =>
+            {
+                var xaml = string.Concat(Enumerable.Range(0, n).Select(i => each.Replace("{0}", i.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)));
+                return () => Kit.Audit(xaml);
+            },
+            small: 5_000);
+        // ⚠ 門檻是量出來的，三個數字都寫在這裡（放大 5,000 → 20,000，準備不計時）：
+        //   乾淨安靜 0.82～0.98、乾淨加壓 120 個負載行程 0.42～1.02、
+        //   **把坑 40 那段記憶拿掉（退回 LINQ to XML 從頭數）之後 1.66～2.08**。
+        //   1.5 擺在「加壓也只到 1.02」與「壞掉會到 2」之間。變異驗過會紅。
+        Assert.True(growth < Kit.Quadratic - 0.5, $"5,000 → 20,000 的成長次方是 {growth:0.00}（乾淨的基準 0.82～0.98、二次方是 {Kit.Quadratic}）");
     }
 
     [Fact]
