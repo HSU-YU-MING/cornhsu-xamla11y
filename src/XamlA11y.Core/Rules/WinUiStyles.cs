@@ -1,0 +1,122 @@
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
+using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Xaml;
+
+namespace XamlA11y.Core.Rules;
+
+/// <summary>
+/// WinUI 檔裡的樣式，只回答一個問題：**某個屬性被樣式設成什麼**。鍵盤規則問 IsTabStop、焦點規則問
+/// UseSystemFocusVisuals 與 FocusVisualPrimary*，共用這一份（第一版只在鍵盤規則裡、只認 IsTabStop）。
+///
+/// ⚠ WinUI 的檔**不進** Project.Styles（那張索引是 WPF 的，Project.Load 的註解寫著）。
+///   第一版的鍵盤規則因此完全沒看樣式，語料上立刻有假紅燈：powertoys 的 TransientSurface 自己的預設樣式
+///   寫著 <c>&lt;Setter Property="IsTabStop" Value="False"/&gt;</c>，被報成「停得到卻沒聲音」。
+///   讀不準的時候一律說讀不準，不猜：那個方向的錯是假紅燈。
+/// </summary>
+internal static class WinUiStyles
+{
+    internal sealed record Info(XElement Element, string? Key, string? Target, string? BasedOn, IReadOnlyDictionary<string, XElement> Setters);
+
+    private static readonly ConditionalWeakTable<Project, List<Info>> Index = [];
+
+    public static List<Info> Of(Project p) => Index.GetValue(p, project =>
+    [
+        .. project.NamesOnlyDocs.SelectMany(d => d.Root.Descendants()).Where(s => s.Name.LocalName == "Style").Select(s =>
+        {
+            var setters = new Dictionary<string, XElement>(StringComparer.Ordinal);
+            // ⚠ 只認樣式**自己的** Setter：Descendants 會撈到範本裡 VisualState 的 Setter 與巢狀樣式
+            foreach (var x in s.Elements().SelectMany(x => x.Name.LocalName == "Style.Setters" ? x.Elements() : [x]))
+                if (x.Name.LocalName == "Setter" && Local((string?)x.Attribute("Property")) is { Length: > 0 } p)
+                    setters[p] = x;
+            return new Info(s, (string?)s.Attribute(Markup.XKey), Local((string?)s.Attribute("TargetType")), KeyOf((string?)s.Attribute("BasedOn")), setters);
+        }),
+    ]);
+
+    public static string? Local(string? type) => type is null ? null : type[(type.LastIndexOf(':') + 1)..].Trim();
+
+    /// <summary><c>{StaticResource K}</c>／<c>{ThemeResource K}</c> → K；其餘寫法 null。</summary>
+    public static string? KeyOf(string? markup)
+    {
+        if (markup is null) return null;
+        var t = markup.Trim();
+        foreach (var head in (ReadOnlySpan<string>)["{StaticResource ", "{ThemeResource "])
+            if (t.StartsWith(head, StringComparison.Ordinal) && t.EndsWith('}'))
+                return t[head.Length..^1].Trim() is { Length: > 0 } k && !k.Contains('=') ? k : null;
+        return null;
+    }
+
+    /// <summary>
+    /// 這個元素的 <paramref name="property"/> 是什麼：本地值優先，再看它的具名樣式（跟著 BasedOn），再看隱含樣式。
+    /// 回 <c>(null, false)</c> = 沒有人設；<c>(_, true)</c> = 讀不準（樣式在專案外、好幾份說法不一）。
+    /// </summary>
+    public static (string? Value, bool Unreadable) ValueOf(Context ctx, XElement e, string property)
+    {
+        var (value, unreadable, _) = Find(ctx, e, property);
+        return (value, unreadable);
+    }
+
+    /// <summary>
+    /// 跟 <see cref="ValueOf"/> 一樣，另外回**是哪一行設的**：本地值是元素自己，樣式的是那個 Setter。
+    /// 焦點規則要報在那一行 —— 修的地方只有一個（跟 WPF 那支 FocusRule 同一條設計）。
+    /// </summary>
+    public static (string? Value, bool Unreadable, XElement? From) Find(Context ctx, XElement e, string property)
+    {
+        if ((string?)e.Attribute(property) is { } local) return (local, false, e);
+        var styles = Of(ctx.Project);
+        if ((string?)e.Attribute("Style") is { } style)
+        {
+            var key = KeyOf(style);
+            if (key is null) return (null, true, null);
+            var found = styles.Where(s => s.Key == key).ToList();
+            if (found.Count == 0) return (null, true, null);               // 樣式在專案外（函式庫、系統主題）
+            return Chain(styles, found, property);
+        }
+        // 隱含樣式：哪一份套得到它，這裡不算範圍 —— 只要有任何一份同型別的隱含樣式設了就照它，說法不一就讀不準。
+        // ⚠ 隱含樣式常常只寫 BasedOn，Setter 在具名的那一份（powertoys 的 TransientSurface 就是）—— 一定要跟著走
+        var implicits = styles.Where(s => s.Key is null && s.Target == e.Name.LocalName).ToList();
+        return implicits.Count == 0 ? (null, false, null) : Chain(styles, implicits, property);
+    }
+
+    /// <summary>沿著 BasedOn 往上找第一個設了這個屬性的。BasedOn 指到專案外的鍵 = 鏈到此為止（那是系統的樣式，量的就是它）。</summary>
+    public static (string? Value, bool Unreadable, XElement? From) Chain(List<Info> styles, List<Info> start, string property)
+    {
+        var values = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        foreach (var first in start)
+        {
+            var cur = first;
+            for (var depth = 0; depth < 16; depth++)
+            {
+                if (cur.Setters.TryGetValue(property, out var setter)) { values.TryAdd(ValueOfSetter(setter), setter); break; }
+                if (cur.BasedOn is not { } b) break;
+                var next = styles.Where(s => s.Key == b).ToList();
+                if (next.Count == 0) break;
+                if (next.Select(s => s.Setters.TryGetValue(property, out var x) ? ValueOfSetter(x) : null).Distinct().Count() > 1) return (null, true, null);
+                cur = next[0];
+            }
+        }
+        return values.Count switch { 0 => (null, false, null), 1 => (values.First().Key, false, values.First().Value), _ => (null, true, null) };
+    }
+
+    /// <summary>Setter 的值；寫成 <c>&lt;Setter.Value&gt;</c> 元素的回 <c>{}</c>（讀不準，當標記處理）。</summary>
+    public static string ValueOfSetter(XElement setter) => (string?)setter.Attribute("Value") ?? "{}";
+
+    /// <summary>這個元素套得到的每一份樣式（具名的跟著 BasedOn、或同型別的隱含樣式）。找不到的不算。</summary>
+    public static List<Info> ChainOf(Context ctx, XElement e)
+    {
+        var styles = Of(ctx.Project);
+        var start = (string?)e.Attribute("Style") is { } style
+            ? KeyOf(style) is { } key ? styles.Where(s => s.Key == key).ToList() : []
+            : styles.Where(s => s.Key is null && s.Target == e.Name.LocalName).ToList();
+        var all = new List<Info>();
+        var queue = new Queue<Info>(start);
+        while (queue.Count > 0 && all.Count < 64)
+        {
+            var cur = queue.Dequeue();
+            if (all.Contains(cur)) continue;
+            all.Add(cur);
+            if (cur.BasedOn is { } b) foreach (var n in styles.Where(s => s.Key == b)) queue.Enqueue(n);
+        }
+        return all;
+    }
+}

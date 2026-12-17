@@ -25,6 +25,20 @@ public class WinUiKeyboardTests
 
     // ───────── mouse-only ─────────
 
+    /// <summary>
+    /// ⚠ code-behind 的門在 WinUI 上要真的開得了。第九輪的版本讀不到 WinUI 檔的 <c>.xaml.cs</c>（`CodeBehind` 只找 WPF 的檔），
+    /// 所以這一條在當時會紅 —— 程式碼裡處理了按鍵，規則照樣報只能用滑鼠。
+    /// </summary>
+    [Fact]
+    public void The_code_behind_gate_opens_on_winui_files()
+    {
+        var f = new Folder().Add("U/Page.xaml", $"<Page {Ns}><StackPanel><Border x:Name=\"Card\" Tapped=\"Go\" Width=\"40\" Height=\"40\"/></StackPanel></Page>")
+            .Add("U/Page.xaml.cs", "class P { void F() { Card.KeyDown += (s, e) => { }; } }");
+        var r = f.Audit();
+        Assert.DoesNotContain(r.Findings, x => x.Kind.Slug == "mouse-only");
+        Assert.Equal("the code-behind handles keys for it", Reason(r, Checks.Mouse));
+    }
+
     /// <summary>Border 不是 Control，Tab 停不到（P_KbBorder 不在 tab| 列裡）。</summary>
     [Fact]
     public void A_tapped_border_cannot_be_reached()

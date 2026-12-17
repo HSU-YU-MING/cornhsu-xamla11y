@@ -6,10 +6,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **WinUI／UWP 的 `x:Uid` 會去讀 `.resw` 了。** 以前有 `x:Uid` 的元素一律「讀不出來」，
+  現在照 WinUI 的規則找到那一份 `.resw` 的值再判（第十一輪量測）。純 WinUI 的專案**可解析率會大幅上升**
+  （語料 powertoys 32.6% → 87.7%），而 finding 會換一批：以前被誤報的（名稱其實在 `.resw` 裡）消失，
+  以前被 `x:Uid` 擋住的真問題出現。語料上 43 筆消失、36 筆新增，每一筆都開過原始檔與 `.resw` 核對；
+  **退出碼一個都沒變**。
 - **WinUI／UWP 的檔多跑三組：只能用滑鼠（`mouse-only`，fail 級）、Tab 到不了（`not-in-tab-order`）、
   停到了卻沒聲音（`silent-tab-stop`）。** 混用 WPF 與 WinUI 的專案可能從 exit 0 變 exit 1。
-  純 WinUI 的專案**照舊 exit 3**：焦點看得見、名稱一樣、名稱含畫面的字三組還沒在 WinUI 上量過，一條都不跑。
+  純 WinUI 的專案**照舊 exit 3**：名稱一樣、名稱含畫面的字兩組還沒在 WinUI 上量過，一條都不跑。
   語料（55 個公開專案）多 27 筆、退出碼一個都沒變；每一筆都開過原始檔。
+- **WinUI／UWP 的檔也跑焦點看得見（`focus-not-visible`，fail 級）。** 只判有人明寫了「關掉」的元素
+  （`UseSystemFocusVisuals="False"`、外圈 `FocusVisualPrimaryBrush` 透明或 `FocusVisualPrimaryThickness` 是 0），
+  所以沒寫這幾個屬性的專案不會有任何變化。語料上 0 筆 finding、退出碼一個都沒變（關掉的只有 powertoys 的幾個 TextBox —— 它們自己看得出焦點 ——
+  與一個 0×0 的焦點收集器，那一種不判）。
 
 ### Added
 - **鍵盤三組接上 WinUI**，靠第九輪量測：在真的 WinUI 視窗裡按 Tab、Enter 與空白鍵，
@@ -24,7 +33,42 @@ This project follows [Semantic Versioning](https://semver.org/).
   - WinUI 檔裡的樣式也會讀：樣式（含 `BasedOn` 鏈）或類別的程式碼設了 `IsTabStop` 的，照它；
     具名樣式在專案外的，不判。
 
+- **焦點看得見接上 WinUI**，靠第十輪量測：焦點移進每一支探針前後，各拍一張探針自己那一格比像素
+  （`facts/winui-names.txt` 的 `focus|` 列，44 支；正向對照的預設 Button 沒變就整輪不算）。
+  **規則不是從 WPF 搬過去的**，WinUI 的焦點框是框架畫在控制項外面的那兩圈：
+  - **換掉範本不會讓焦點框消失**（WPF 的焦點框跟著樣式走，直覺會以為會）。
+  - **只動內圈（Secondary）不會**，深淺兩種主題都量過；外圈（Primary）透明或 0 粗就看不見。
+  - `TextBox`、`PasswordBox`、`ComboBox` 關掉系統焦點框照樣看得出焦點（自己的框線會變），不報。
+  - 系統主題的資源當值：`{StaticResource UseSystemFocusVisuals}` 是 True，
+    `{ThemeResource IsApplicationFocusVisualKindReveal}` **是 False**（抄 Reveal 樣式抄來的那一行等於關掉焦點框）——兩個都量過。
+  - 只寫了 True 的不算候選（那是預設值）。抄系統樣式抄來的那一行套到幾百個元素，算成通過就是灌水。
+  - 範本裡有 `Focused` 狀態、程式碼改了它的樣子、有焦點處理器的，不判或判不出來。
+
+- **`x:Uid`／`.resw` 接上 WinUI**，靠第十一輪量測：oracle 真的把 `.resw` 編進去（makepri），
+  讀 x:Uid 帶進來的名稱（`facts/winui-names.txt` 的 `P_Uid*`）。照量到的規則找：
+  - 鍵寫成 `Key` 讀 `Resources.resw`，寫成 `/File/Key` 讀 `File.resw`；大小寫不分；
+    `[using:…]` 前綴拿掉再比（`Key.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name`）。
+  - `.resw` 歸往上最近的專案檔（`.csproj`／`.vbproj`／`.vcxproj`）；多語言的取 en-US，沒有就取英文、
+    中性的、再照字母排第一個。
+  - `.resw` 的值贏過 XAML 上寫的；鍵找不到就退回 XAML（都量過）。
+  - 按鈕裡面那段 `<TextBlock x:Uid=…/>` 的字也算名稱（跟沒有 x:Uid 的一段字一樣）。
+  - **判不出來的照舊擋著，而且各有各的理由**：往上找不到專案檔、專案沒有 `.resw`、指名的 `.resw` 不在、
+    鍵只在別的專案的 `.resw` 裡、各語言的 `.resw` 對「有沒有名稱」意見不一、鍵的寫法讀不懂。
+  - 鍵盤那組（停到了卻沒聲音）也認 `.resw` 給的 `AutomationProperties.Name`。
+
 ### Fixed
+- **沒有 Header 的 `ToggleSwitch` 寫了 `OnContent`／`OffContent` 被報成「沒有名稱」**（0.3.0 起）。
+  量到的是：關著的時候名稱是 `OffContent`、開著是 `OnContent`；預設的「開啟／關閉」不是名稱。
+  現在照 `IsOn` 讀那一邊；`IsOn` 是繫結而兩邊只寫了一邊的，判不出來。
+- **`PasswordBox`、`RichEditBox`、`AutoSuggestBox` 寫了 `PlaceholderText` 被報成「沒有名稱」**（0.3.0 起）。
+  量到的是這三種的預留字都會變成名稱（`AutoSuggestBox` 的落在焦點所在的那個內層文字框上，
+  螢幕閱讀器念的就是那一個）；`NumberBox`、`CalendarDatePicker` 不會，照舊報。
+  語料上 stylophone 的 `PasswordBox` 那一筆就是這個。
+- **WinUI 的檔讀不到自己的 code-behind**（第九輪的鍵盤規則就有）：`.xaml.cs` 只在 WPF 的檔裡找，
+  所以「code-behind 替它處理了按鍵」「程式碼設了 IsTabStop」那幾道門在 WinUI 上從來沒開過。
+  語料上這一次沒有因此多出的假紅燈，但寫了 `Card.KeyDown += …` 的 WinUI 專案會被報成只能用滑鼠。
+- **鍵盤三組有五句理由沒有中文**（`this kind has not been measured on WinUI` 等），`--lang zh-Hant` 會印英文。
+  現在理由直接從規則的原始碼抽出來對 `Zh.cs`，加了新理由忘了翻譯會紅。
 - **README 兩句過期的話**：第 24 行還寫「只檢查 WPF，WinUI 回報沒檢查」（0.3.0 起就不對了），
   中文版還寫「八輪、172 支探針」（當時是 174）。現在 README 不寫探針數（`xamla11y --rules` 會印，那個是算的），
   而「哪幾組在 WinUI 上不跑」那一句由 `The_readme_names_exactly_the_groups_that_do_not_run_on_winui`

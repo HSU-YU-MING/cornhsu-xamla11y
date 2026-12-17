@@ -232,10 +232,10 @@ public sealed class ResolutionTests
         var w = winui.Run("audit", winui.Root).Out + winui.Run("audit", winui.Root).Err;
         Assert.Contains("all 6 XAML file(s) are WinUI/UWP", w, StringComparison.Ordinal);
         // ⚠ 這兩個數字是算出來的（WinUiRules.Ran），不是寫死的：第八輪把 target-size
-        //   接上去之後就從 4／7 變成 5／6，第九輪鍵盤三組接上去之後是 8／3。釘死它是因為**假的數字跟真的數字長得一模一樣**，
+        //   接上去之後就從 4／7 變成 5／6，第九輪鍵盤三組接上去之後是 8／3，第十輪焦點接上去之後是 9／2。釘死它是因為**假的數字跟真的數字長得一模一樣**，
         //   而這句話是使用者判斷「這份報告涵蓋了什麼」的唯一依據。
-        Assert.Contains("the 8 rule group(s) measured on WinUI did run on them", w, StringComparison.Ordinal);
-        Assert.Contains("the other 3 group(s) were measured on WPF and did not run at all", w, StringComparison.Ordinal);
+        Assert.Contains("the 9 rule group(s) measured on WinUI did run on them", w, StringComparison.Ordinal);
+        Assert.Contains("the other 2 group(s) were measured on WPF and did not run at all", w, StringComparison.Ordinal);
 
         using var av = new Folder();
         for (var i = 0; i < 6; i++) av.Add($"Av{i}.axaml", AvaloniaFile);

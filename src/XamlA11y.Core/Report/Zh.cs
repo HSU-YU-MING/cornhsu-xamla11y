@@ -58,6 +58,13 @@ public static partial class Zh
     }
 
     // NonBacktracking：訊息裡有 repo 的字，不能讓它把樣式比對拖垮
+    /// <summary>WinUI 焦點那三種關法的中文（WinUiFocusRule 的 why）。</summary>
+    private static string WinUiFocus(string why) => why switch
+    {
+        "a transparent FocusVisualPrimaryBrush" => "的 FocusVisualPrimaryBrush 是透明的",
+        _ => "設了 " + why,
+    };
+
     private static Regex R(string pattern) => new($"^{pattern}$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.Singleline);
 
     private const string E = "<(?<e>[^<>]+)>";
@@ -91,6 +98,8 @@ public static partial class Zh
         (R("The style (?<s>'.*?'|for .*?) removes FocusVisualStyle and nothing else shows keyboard focus \\(as used by the style (?<u>'.*?'|for .*?)\\): (?<why>.+)"), (m, why) => $"樣式{Style(m.Groups["s"].Value)}拿掉 FocusVisualStyle，又沒有別的東西表示焦點（樣式{Style(m.Groups["u"].Value)}用到它）：{why(m.Groups["why"].Value)}"),
         (R("The style (?<s>'.*?'|for .*?) removes FocusVisualStyle and nothing else shows keyboard focus: (?<why>.+)"), (m, why) => $"樣式{Style(m.Groups["s"].Value)}拿掉 FocusVisualStyle，又沒有別的東西表示焦點：{why(m.Groups["why"].Value)}"),
         (R($"{E} removes FocusVisualStyle and nothing else shows keyboard focus: (?<why>.+)"), (m, why) => $"<{m.Groups["e"]}> 拿掉 FocusVisualStyle，又沒有別的東西表示焦點：{why(m.Groups["why"].Value)}"),
+        (R($"{E} has (?<w>UseSystemFocusVisuals=\"False\"|a transparent FocusVisualPrimaryBrush|FocusVisualPrimaryThickness=\"0\"), so keyboard focus is not visible"), (m, _) => $"<{m.Groups["e"]}> {WinUiFocus(m.Groups["w"].Value)}，看不到鍵盤焦點在哪"),
+        (R("The style (?<s>'.*?'|for .*?) sets (?<w>UseSystemFocusVisuals=\"False\"|a transparent FocusVisualPrimaryBrush|FocusVisualPrimaryThickness=\"0\") for <(?<u>[^<>]+)>, so keyboard focus is not visible"), (m, _) => $"樣式{Style(m.Groups["s"].Value)}給 <{m.Groups["u"]}> {WinUiFocus(m.Groups["w"].Value)}，看不到鍵盤焦點在哪"),
         (R($"{E} reacts to (?<g>.+) but the keyboard cannot reach it"), (m, _) => $"<{m.Groups["e"]}> 處理 {Gesture(m.Groups["g"].Value)}，鍵盤到不了"),
         (R($"{E} reacts to (?<g>.+) but the keyboard can only focus it, not activate it"), (m, _) => $"<{m.Groups["e"]}> 處理 {Gesture(m.Groups["g"].Value)}，鍵盤只聚焦得到它，按下去沒有反應"),
         (R($"{E} has (?<p>Focusable|IsTabStop)=\"False\", so Tab never reaches it"), (m, _) => $"<{m.Groups["e"]}> 設了 {m.Groups["p"]}=\"False\"，Tab 到不了"),
@@ -181,6 +190,14 @@ public static partial class Zh
         ["it has a ToolTip, which in WinUI becomes neither the name nor the help text"] = "它有 ToolTip，而 WinUI 的 ToolTip 不會變成名稱，連 HelpText 都不會（量過）",
         ["this kind has no plain-text step, so set AutomationProperties.Name"] = "這一種沒有純文字那一步，要明寫 AutomationProperties.Name",
         ["x:Uid brings the name in from a .resw this tool cannot read"] = "x:Uid 從這支讀不到的 .resw 帶名稱進來",
+        ["x:Uid brings the name in from a .resw, and no project file above it says which one"] = "x:Uid 從 .resw 帶名稱進來，但往上找不到專案檔，不知道是哪一份",
+        ["x:Uid names a .resw file that is not in this project"] = "x:Uid 指名的 .resw 不在這個專案裡",
+        ["its x:Uid key is only in another project's .resw"] = "它的 x:Uid 鍵只在別的專案的 .resw 裡",
+        ["an x:Uid this tool cannot read"] = "這支讀不懂的 x:Uid",
+        ["its On or Off content is an element, and only text there has been measured"] = "它的 OnContent／OffContent 是元素，只有純文字量過",
+        ["its name is the On or Off text, and only one of them is set; which shows depends on IsOn at run time"] = "它的名稱是開或關那段字，只寫了其中一段；顯示哪一段要看執行時的 IsOn",
+        ["the .resw languages disagree on whether x:Uid gives it a name"] = "各語言的 .resw 對 x:Uid 有沒有給它名稱說法不一",
+        ["the text inside comes from a .resw through x:Uid, and that .resw cannot be read"] = "裡面那段字經由 x:Uid 從 .resw 來，而那份 .resw 讀不到",
         ["AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet"] = "由 AutomationProperties.LabeledBy 命名，而這支還沒去解析被指元素的字",
         // ⚠ 這一句是 WinUiNameRule 那個 switch 的 default 分支吐的，**跟下面那句不一樣**。
         // 第六輪把這份清單改成從原始碼抽，立刻就抓到它一直沒有中文（跟 PR #59 同一種漏）。
@@ -234,6 +251,7 @@ public static partial class Zh
         ["inside a container that limits Tab"] = "在限制 Tab 的容器裡",
         ["a style of its class keeps it out of the tab order"] = "這個類別的樣式不讓 Tab 進來",
         ["the same class, reported once"] = "同一個類別，只報一次",
+        ["the same style, reported once"] = "同一份樣式，只報一次",
         // 滑鼠
         ["a handler on the root element"] = "處理器在根元素上",
         ["a handler that moves the window (the system menu does it from the keyboard)"] = "用來移動視窗的處理器（鍵盤有系統選單）",
@@ -252,6 +270,18 @@ public static partial class Zh
         ["Focusable or IsTabStop is set to something this tool cannot read"] = "Focusable 或 IsTabStop 設成這支讀不懂的值",
         ["Focusable or IsTabStop is bound"] = "Focusable 或 IsTabStop 是綁定的",
         ["a template part"] = "範本零件",
+        // WinUI 的鍵盤三組（第九輪；PR #74 漏了這幾句）與焦點（第十輪）
+        ["this kind has not been measured on WinUI"] = "這一種還沒在 WinUI 上量過",
+        ["AutomationProperties.Name puts it in the UI Automation tree"] = "AutomationProperties.Name 讓它進 UI Automation 樹",
+        ["another control in the same file has the same action"] = "同一個檔案裡有別的控制項做同一件事",
+        ["it has a keyboard accelerator"] = "它有快速鍵",
+        ["it has an access key"] = "它有存取鍵",
+        ["it shows focus by itself"] = "它自己就看得出焦點",
+        ["it never shows a focus visual by itself, so turning it off changes nothing"] = "它本來就不畫焦點框，關掉也沒有差別",
+        ["the focus visual is set to something this tool cannot read"] = "焦點框設成這支讀不懂的值",
+        ["its template has a Focused visual state (whether the control goes to it is not visible)"] = "範本裡有 Focused 狀態（控制項會不會切過去看不出來）",
+        ["a focus handler may draw focus"] = "焦點處理器可能自己畫焦點",
+        ["the code-behind changes how it looks"] = "code-behind 會改它的樣子",
         ["read-only text"] = "唯讀文字",
         ["a window caption button (the system menu does the same)"] = "視窗標題列按鈕（系統選單做得到）",
         ["inside a list item template (the list may handle the keys)"] = "在清單項目的範本裡（清單可能處理按鍵）",

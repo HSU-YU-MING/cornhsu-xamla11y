@@ -12,6 +12,8 @@ namespace XamlA11y.Core.Rules;
 /// TextBox 的大小撐到最小值，而 WPF 沒有這種東西）。
 /// 鍵盤三組（mouse、tab-order、silent-stops）靠 `tab|`／`act|` 列（第九輪：真的按 Tab、Enter、空白鍵，
 /// 量到 UserControl 預設停不到、明寫 Name 會讓 ContentControl 進 UIA 樹 —— 兩條都跟 WPF 相反）。
+/// focus 靠 `focus|` 列（第十輪：拍探針自己那一格、焦點移進來前後比像素，量到換範本不會讓焦點框消失、
+/// 只動內圈也不會 —— 第一條跟 WPF 的 FocusVisualStyle 相反）。
 ///
 /// ⚠ **不要為了讓那道 exit 3 的門不開火而往這裡加東西。** 那道門的分母 2026-12-17 量過、
 /// 決定是不動：名稱四組修完就發「通過」而其餘規則一條沒跑，是假綠燈（坑 98／99）。
@@ -20,5 +22,5 @@ namespace XamlA11y.Core.Rules;
 public static class WinUiRules
 {
     public static readonly string[] Ran =
-        [.. WinUiNameRule.Reports, Checks.TargetSize, Checks.Mouse, Checks.TabOrder, Checks.SilentStops];
+        [.. WinUiNameRule.Reports, Checks.TargetSize, Checks.Mouse, Checks.TabOrder, Checks.SilentStops, Checks.Focus];
 }

@@ -19,6 +19,14 @@ public sealed record ThemeUse(string Name, string DeclaredIn, string Scope, stri
 public sealed partial class Project
 {
     public required string Root { get; init; }
+
+    /// <summary>`--exclude` 的那幾個樣式（讀 .resw 也照它排除）。</summary>
+    public IReadOnlyList<string> Exclude { get; init; } = [];
+
+    private Resw? _resw;
+
+    /// <summary>WinUI 的 x:Uid 從哪裡拿值。用到才讀（只有 WinUI 的檔會問）。</summary>
+    internal Resw Resw => _resw ??= Resw.Load(Root, Exclude);
     public required IReadOnlyList<XamlDoc> Docs { get; init; }
     public required StyleIndex Styles { get; init; }
     public IReadOnlyList<string> ParseErrors { get; init; } = [];
@@ -98,6 +106,7 @@ public sealed partial class Project
         var project = new Project
         {
             Root = root,
+            Exclude = exclude,
             Docs = list,
             Styles = styles,
             ParseErrors = errors,
@@ -481,7 +490,9 @@ public sealed partial class Project
     public string CodeBehind(string rel)
     {
         if (_codeBehind.TryGetValue(rel, out var cached)) return cached;
-        var doc = Docs.FirstOrDefault(d => d.File == rel);
+        // ⚠ WinUI 的檔在 NamesOnlyDocs，不在 Docs。第一版只找 Docs，所以 WinUI 的元素**永遠**讀不到自己的
+        //   .xaml.cs —— 第九輪鍵盤規則那兩道「code-behind 處理了」的門在 WinUI 上從來沒開過（第十輪寫焦點規則的測試才發現）
+        var doc = Docs.FirstOrDefault(d => d.File == rel) ?? NamesOnlyDocs.FirstOrDefault(d => d.File == rel);
         var text = "";
         if (doc is not null)
             foreach (var ext in (ReadOnlySpan<string>)[".cs", ".vb"])
