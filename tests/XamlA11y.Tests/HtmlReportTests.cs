@@ -260,22 +260,27 @@ public sealed class HtmlReportTests
     [Fact]
     public void A_check_that_never_ran_is_not_called_nothing_to_check()
     {
-        // 全是 WinUI 的檔：量過 WinUI 的那幾組跑得到，其餘兩組（名稱一樣、名稱含畫面的字）一個檔都沒跑
+        // ⚠ 第十二輪之後 WinUI 的檔上十一組全跑，同一份報告裡再也湊不出兩種 —— 所以拆成兩份：
+        //   純 Avalonia（一個檔都沒跑）對純 WinUI（全跑過、候選 0）。兩份要講不同的話。
+        using var av = new Folder();
+        for (var i = 0; i < 3; i++)
+            av.Add($"A{i}.axaml", "<Window xmlns=\"https://github.com/avaloniaui\"><Button/></Window>");
+        av.Run("audit", av.Root, "--html", av.At("r.html"));
+        var notRun = File.ReadAllText(av.At("r.html"));
+        Assert.Contains("<th scope=\"row\">same names (did not run: this project has no file it checks)</th>", notRun, StringComparison.Ordinal);
+        // ⚠ 這一句是關鍵：沒跑的那幾組**不准**被說成「沒有東西可查」
+        Assert.DoesNotContain("(ran, nothing to check)", notRun, StringComparison.Ordinal);
+
         using var p = new Folder();
         for (var i = 0; i < 3; i++)
             p.Add($"P{i}.xaml", "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" "
                 + "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:l=\"using:A\"><Button/></Page>");
         p.Run("audit", p.Root, "--html", p.At("r.html"));
         var html = File.ReadAllText(p.At("r.html"));
-
-        Assert.Contains("<th scope=\"row\">same names (did not run: this project has no file it checks)</th>",
-            html, StringComparison.Ordinal);
-        // ⚠ 這一句是關鍵：沒跑的那幾組**不准**被說成「沒有東西可查」
-        Assert.DoesNotContain("visible text in the name (ran, nothing to check)", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("same names (ran, nothing to check)", html, StringComparison.Ordinal);
-        // 對照：第九、十輪接上的那幾組**是**跑過的，所以不准說成沒跑
-        Assert.DoesNotContain("tab order (did not run", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("visible focus (did not run", html, StringComparison.Ordinal);
+        // 對照：WinUI 上每一組都跑過，所以不准說成沒跑；候選 0 的就是「跑過了，沒有東西可查」
+        Assert.DoesNotContain("(did not run", html, StringComparison.Ordinal);
+        Assert.Contains("<th scope=\"row\">same names (ran, nothing to check)</th>", html, StringComparison.Ordinal);
+        Assert.Contains("<th scope=\"row\">visible text in the name (ran, nothing to check)</th>", html, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -311,13 +316,16 @@ public sealed class HtmlReportTests
         var files = json.RootElement.GetProperty("summary").GetProperty("checks").EnumerateArray()
             .ToDictionary(c => c.GetProperty("check").GetString()!, c => c.GetProperty("files").GetInt32());
 
+        // 第十二輪之後十一組都跑兩群檔：每一組都是 4（拿任何一組回 WPF 才跑的版本會是 2）
+        Assert.All(files.Values, v => Assert.Equal(4, v));
         // 名稱那幾組：兩群檔都跑過 = 4
         Assert.Equal(4, files[XamlA11y.Core.Analysis.Checks.ControlNames]);
         // 鍵盤那三組第九輪接上 WinUI 了：也是 4
         Assert.Equal(4, files[XamlA11y.Core.Analysis.Checks.Mouse]);
         // 焦點第十輪接上 WinUI 了：也是 4
         Assert.Equal(4, files[XamlA11y.Core.Analysis.Checks.Focus]);
-        // 其餘的：只跑 WPF 那兩個
-        Assert.Equal(2, files[XamlA11y.Core.Analysis.Checks.SameNames]);
+        // 最後接上的那兩組（第十二輪）
+        Assert.Equal(4, files[XamlA11y.Core.Analysis.Checks.SameNames]);
+        Assert.Equal(4, files[XamlA11y.Core.Analysis.Checks.VisibleText]);
     }
 }

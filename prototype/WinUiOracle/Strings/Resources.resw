@@ -21,5 +21,7 @@
   <data name="UidToggleOnOff.OnContent" xml:space="preserve"><value>資源給的開</value></data>
   <data name="UidToggleOnOff.OffContent" xml:space="preserve"><value>資源給的關</value></data>
   <data name="UidPhAutoSuggest.PlaceholderText" xml:space="preserve"><value>資源給的建議框預留字</value></data>
+  <data name="VtUidNameAndLabeled.Content" xml:space="preserve"><value>資源給的按鈕字</value></data>
+  <data name="VtUidNameAndLabeled.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>資源給的名稱勝</value></data>
   <data name="uidcase.Content" xml:space="preserve"><value>大小寫不同的鍵</value></data>
 </root>

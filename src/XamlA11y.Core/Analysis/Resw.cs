@@ -41,7 +41,15 @@ internal sealed partial class Resw
     public enum Status { Found, NoProject, NoResw, NoSuchFile, Unreadable, ElsewhereOnly }
 
     /// <summary>查一個 x:Uid 的結果。<see cref="Values"/> 的鍵是屬性名（不分大小寫）。</summary>
-    public sealed record Entry(Status Status, IReadOnlyDictionary<string, string> Values, IReadOnlySet<string> Disagrees);
+    /// <summary>
+    /// <c>Languages</c>：同一份 .resw 的每一種語言各給了這個鍵什麼（照挑選的順序，第一個就是 <c>Values</c> 那一份；
+    /// 沒有這個鍵的語言給空的 —— 那一種語言退回 XAML）。⚠ 只有「名稱含畫面的字」要它：兩段字**在同一種語言裡**
+    /// 才比得起來，拿英文的名稱去比德文的按鈕字會是假紅燈。
+    /// </summary>
+    public sealed record Entry(Status Status, IReadOnlyDictionary<string, string> Values, IReadOnlySet<string> Disagrees)
+    {
+        public IReadOnlyList<(string Language, IReadOnlyDictionary<string, string> Values)> Languages { get; init; } = [];
+    }
 
     private static readonly IReadOnlyDictionary<string, string> None = new Dictionary<string, string>();
     private static readonly IReadOnlySet<string> NoDisagreement = new HashSet<string>();
@@ -91,7 +99,8 @@ internal sealed partial class Resw
         var sheets = all.Where(s => s.Name.Equals(sheetName, StringComparison.OrdinalIgnoreCase)).ToList();
         if (sheets.Count == 0) return new(Status.NoSuchFile, None, NoDisagreement);
 
-        var chosen = sheets.OrderBy(s => Rank(s.Language)).ThenBy(s => s.Language, StringComparer.Ordinal).ThenBy(s => s.File, StringComparer.Ordinal).First();
+        var ordered = sheets.OrderBy(s => Rank(s.Language)).ThenBy(s => s.Language, StringComparer.Ordinal).ThenBy(s => s.File, StringComparer.Ordinal).ToList();
+        var chosen = ordered[0];
         var values = chosen.Keys.GetValueOrDefault(key);
         if (values is null && sheets.All(s => !s.Keys.ContainsKey(key))
             && _byProject.Where(p => p.Key != project).Any(p => p.Value.Any(s => s.Keys.ContainsKey(key))))
@@ -102,7 +111,10 @@ internal sealed partial class Resw
         var properties = sheets.SelectMany(s => s.Keys.GetValueOrDefault(key)?.Keys ?? Enumerable.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var p in properties)
             if (sheets.Select(s => s.Keys.GetValueOrDefault(key)?.ContainsKey(p) == true).Distinct().Count() > 1) disagrees.Add(p);
-        return new(Status.Found, values ?? None, disagrees);
+        return new(Status.Found, values ?? None, disagrees)
+        {
+            Languages = [.. ordered.Select(s => (s.Language, (IReadOnlyDictionary<string, string>)(s.Keys.GetValueOrDefault(key) ?? None)))],
+        };
     }
 
     /// <summary><c>Key</c> → (Resources, Key)；<c>/File/Key</c> → (File, Key)；其他形狀 → 讀不懂。</summary>
@@ -130,7 +142,7 @@ internal sealed partial class Resw
     };
 
     /// <summary>最近的、是這個檔祖先的專案資料夾（最長的那個）。</summary>
-    private string? ProjectOf(string file)
+    internal string? ProjectOf(string file)
     {
         string? best = null;
         foreach (var dir in _projectDirs)

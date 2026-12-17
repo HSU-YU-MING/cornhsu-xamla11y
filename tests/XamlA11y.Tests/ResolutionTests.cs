@@ -234,8 +234,9 @@ public sealed class ResolutionTests
         // ⚠ 這兩個數字是算出來的（WinUiRules.Ran），不是寫死的：第八輪把 target-size
         //   接上去之後就從 4／7 變成 5／6，第九輪鍵盤三組接上去之後是 8／3，第十輪焦點接上去之後是 9／2。釘死它是因為**假的數字跟真的數字長得一模一樣**，
         //   而這句話是使用者判斷「這份報告涵蓋了什麼」的唯一依據。
-        Assert.Contains("the 9 rule group(s) measured on WinUI did run on them", w, StringComparison.Ordinal);
-        Assert.Contains("the other 2 group(s) were measured on WPF and did not run at all", w, StringComparison.Ordinal);
+        //   第十二輪兩組都接上之後是 11／0，而「其餘 0 組沒跑」不是一句話 —— 換成講機制（WinUI 的檔不算進分母）。
+        Assert.Contains("all 11 rule groups ran on them, but WinUI files do not count toward the share of the project this tool analyses", w, StringComparison.Ordinal);
+        Assert.DoesNotContain("did not run at all", w, StringComparison.Ordinal);
 
         using var av = new Folder();
         for (var i = 0; i < 6; i++) av.Add($"Av{i}.axaml", AvaloniaFile);

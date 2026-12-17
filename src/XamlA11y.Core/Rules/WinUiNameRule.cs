@@ -294,7 +294,7 @@ internal static class WinUiNameRule
     /// ⚠ 第一版寫成「子元素不能再有子元素」，於是 `&lt;TextBlock Text="…"/&gt;` 這個**量到有名字**的
     /// 形狀被報成缺名稱 —— 它的字在屬性裡，`XElement.Value` 是空的。
     /// </summary>
-    private static string? TextAt(Context ctx, XElement e, string property, IReadOnlyDictionary<string, string>? res)
+    internal static string? TextAt(Context ctx, XElement e, string property, IReadOnlyDictionary<string, string>? res)
     {
         // 資源給的那一格贏過 XAML 的屬性與內容（P_UidOverride）；給了空的就是空的（P_UidEmptyContent 量到 -）
         if (res?.TryGetValue(property, out var fromResw) == true) return fromResw;
@@ -311,7 +311,7 @@ internal static class WinUiNameRule
     /// 裡面那個 TextBlock 自己的 x:Uid 讀不到的時候回這個（拿參考比，不拿字串比）：
     /// 那段字從資源來、我們看不到，所以外面的控制項有沒有名稱也不知道。
     /// </summary>
-    private static readonly string InnerUidUnreadable = new('\0', 1);
+    internal static readonly string InnerUidUnreadable = new('\0', 1);
 
     /// <summary>TextBlock 自己的字：`Text` 屬性，或內文／<c>Run</c> 串起來（量到 Run 之間沒有分隔）。
     /// ⚠ 它自己的 x:Uid 給的 Text 先算（P_UidInner 量到名稱就是資源裡那段字）。</summary>
@@ -367,7 +367,7 @@ internal static class WinUiNameRule
     }
 
     /// <summary>⚠ AppBarButton 的字在 Label，不在 Header（量到的）。</summary>
-    private static string HeaderOf(string control) => control is "AppBarButton" or "AppBarToggleButton" ? "Label" : "Header";
+    internal static string HeaderOf(string control) => control is "AppBarButton" or "AppBarToggleButton" ? "Label" : "Header";
 
     /// <summary>
     /// WinUI 的 <c>TreeViewItem</c>：第七輪實量出來的三條路（facts/winui-names.txt）。
@@ -464,7 +464,7 @@ internal static class WinUiNameRule
     public static readonly string[] Reports =
         [Checks.ControlNames, Checks.InputNames, Checks.ListNames, Checks.ItemNames];
 
-    private static string? CheckOf(string control) =>
+    internal static string? CheckOf(string control) =>
         WinUi.Items.Contains(control) ? Checks.ItemNames
         : WinUi.Inputs.Contains(control) ? Checks.InputNames
         : WinUi.Lists.Contains(control) ? Checks.ListNames

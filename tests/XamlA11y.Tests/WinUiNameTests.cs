@@ -201,7 +201,8 @@ public class WinUiNameTests
 
         // ⚠ 反方向也要釘：有內容／有明寫名稱的時候，ToolTip 不會把它們蓋掉
         Assert.Empty(WinUi("<Button Content=\"按鈕的內容\" ToolTipService.ToolTip=\"提示的內容\"/>").Findings);
-        Assert.Empty(WinUi("<Button AutomationProperties.Name=\"明寫的名稱\" ToolTipService.ToolTip=\"提示\" Content=\"內容\"/>").Findings);
+        // ⚠ 名稱要包含畫面的字，不然那是另一組（名稱含畫面的字）的 finding，第十二輪接上之後真的會報
+        Assert.Empty(WinUi("<Button AutomationProperties.Name=\"內容的明寫名稱\" ToolTipService.ToolTip=\"提示\" Content=\"內容\"/>").Findings);
     }
 
     /// <summary>

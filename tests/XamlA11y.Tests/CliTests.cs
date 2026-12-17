@@ -362,6 +362,14 @@ public sealed class CliTests
     public void The_readme_names_exactly_the_groups_that_do_not_run_on_winui(string file, string marker, bool zh)
     {
         var text = File.ReadAllText(Path.Combine(ActionContractTests.RepoRoot(), file)).ReplaceLineEndings("\n");
+        // ⚠ 第十二輪之後一組不跑的都沒有：那一段要換成「每一組都跑」，而且不准還留著「不跑」那句
+        if (!Kinds.StaticChecks.Any(c => !WinUiRules.Ran.Contains(c.Id)))
+        {
+            Assert.DoesNotContain(marker, text, StringComparison.Ordinal);
+            Assert.Contains(zh ? "每一組規則在 WinUI 的檔上都會跑" : "Every rule group now runs on WinUI files", text, StringComparison.Ordinal);
+            Assert.DoesNotMatch(@"\d+\s*(probes|支探針)", text);
+            return;
+        }
         var paragraph = Assert.Single(text.Split("\n\n"), p => p.Contains(marker, StringComparison.Ordinal));
         string Label(CheckInfo c) => zh ? c.Zh : c.En;
         foreach (var c in Kinds.StaticChecks.Where(c => !WinUiRules.Ran.Contains(c.Id)))
@@ -390,12 +398,13 @@ public sealed class CliTests
         var ran = Kinds.StaticChecks.Where(c => WinUiRules.Ran.Contains(c.Id)).ToArray();
         var skipped = Kinds.StaticChecks.Where(c => !WinUiRules.Ran.Contains(c.Id)).ToArray();
         Assert.NotEmpty(ran);
-        Assert.NotEmpty(skipped);
 
         string Name(CheckInfo c) => lang == "zh-Hant" ? c.Zh : c.En;
         // 「一條都不跑」那一句：兩種語言各自的句子
         var marker = lang == "zh-Hant" ? "還是只對 WPF 查過" : "are still WPF-only";
-        var notRunning = text.Split('\n').Single(l => l.Contains(marker, StringComparison.Ordinal));
+        // ⚠ 第十二輪之後 skipped 是空的：那一句**不准**還印著（「其餘 0 組還是只對 WPF 查過」是假話）
+        var notRunning = text.Split('\n').SingleOrDefault(l => l.Contains(marker, StringComparison.Ordinal)) ?? "";
+        Assert.Equal(skipped.Length > 0, notRunning.Length > 0);
 
         // 會跑的一個都不准在那一句裡
         foreach (var c in ran)

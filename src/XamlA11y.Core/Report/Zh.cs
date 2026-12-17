@@ -88,6 +88,7 @@ public static partial class Zh
         (R($"{E} shows \"(?<t>.*)\" but has no accessible name: (?<why>.+)"), (m, why) => $"<{m.Groups["e"]}> 畫面上有「{m.Groups["t"]}」，名稱卻是空的：{why(m.Groups["why"].Value)}"),
         (R($"{E} shows bound text but has an unreadable accessible name: (?<why>.+)"), (m, why) => $"<{m.Groups["e"]}> 畫面上有綁定的文字，名稱卻念不出意思：{why(m.Groups["why"].Value)}"),
         (R($"{E} shows \"(?<t>.*)\" but has an unreadable accessible name: (?<why>.+)"), (m, why) => $"<{m.Groups["e"]}> 畫面上有「{m.Groups["t"]}」，名稱卻念不出意思：{why(m.Groups["why"].Value)}"),
+        (R($"{E} shows \"(?<t>.*)\" but its accessible name is \"(?<n>.*)\", which does not contain it \\(in the (?<l>[^ ]+) \\.resw\\)"), (m, _) => $"<{m.Groups["e"]}> 畫面上是「{m.Groups["t"]}」，名稱是「{m.Groups["n"]}」，沒有包含它（{m.Groups["l"]} 那一份 .resw）"),
         (R($"{E} shows \"(?<t>.*)\" but its accessible name is \"(?<n>.*)\", which does not contain it"), (m, _) => $"<{m.Groups["e"]}> 畫面上是「{m.Groups["t"]}」，名稱是「{m.Groups["n"]}」，沒有包含它"),
         (R($"{E} has no accessible name"), (m, _) => $"<{m.Groups["e"]}> 沒有名稱"),
         (R($"{E} has no accessible name; (?<hint>.+)"), (m, why) => $"<{m.Groups["e"]}> 沒有名稱；{why(m.Groups["hint"].Value)}"),

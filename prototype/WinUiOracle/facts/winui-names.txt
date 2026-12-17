@@ -83,7 +83,7 @@ act|[count]|13
 focus|[count]|44 probes
 help|[count]|1 with help text
 part|[count]|4 framework-named
-peer|[count]|261 declared|51 absent
+peer|[count]|264 declared|51 absent
 size|[count]|15 measured
 tab|[count]|35 presses
 tab|00|P_KbButton
@@ -491,4 +491,7 @@ name|P_UidPlaceholder|Edit|資源給的預留字
 name|P_UidSpaceName|Button| 
 name|P_UidToggleOnOff|Button|資源給的關
 name|P_UidToolTip|Button|-
+name|P_VtContentAndLabeled|Button|被指的那段字
+name|P_VtNameAndLabeled|Button|明寫的名稱勝
+name|P_VtUidNameAndLabeled|Button|資源給的名稱勝
 part|TogglePaneButton|關閉導覽

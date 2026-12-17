@@ -12,7 +12,7 @@ namespace XamlA11y.Core.Rules;
 /// </summary>
 internal static class LabelRule
 {
-    private const int LongestLabel = 60;
+    internal const int LongestLabel = 60;
 
     public static void Check(Context ctx, XElement e)
     {
@@ -25,7 +25,7 @@ internal static class LabelRule
     }
 
     /// <summary>連字號當空格、當沒有，都試：E-mail 與 Email、Set-up 與 Set up 是同一個字。</summary>
-    private static bool Covers(string name, string shown)
+    internal static bool Covers(string name, string shown)
     {
         string[] names = [Normalize(name), Normalize(name, joinHyphens: true)], labels = [Normalize(shown), Normalize(shown, joinHyphens: true)];
         return names.Any(n => labels.Any(l => Contains(n, l)));
@@ -52,7 +52,7 @@ internal static class LabelRule
         return sb.ToString().Trim();
     }
 
-    private static string WithoutParentheses(string s)
+    internal static string WithoutParentheses(string s)
     {
         var sb = new StringBuilder(s.Length);
         var depth = 0;
