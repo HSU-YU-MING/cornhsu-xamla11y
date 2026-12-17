@@ -219,12 +219,25 @@ XamlContrast 早就是這個樣子（實查：它一個一行多元素的初始�
 本機只 grep `error` 的話，畫面上是乾淨的，推上去才紅。2026-12-17 就是這樣來回了一趟
 （`xUnit2030`：`Assert.NotEmpty(x.Where(...))` 要寫成 `Assert.Contains(x, 條件)`）。
 
-本機的基準值是 **24 個 `error WHITESPACE`**（CRLF 造成的，CI 上是 0）、**其餘一律 0**，
-所以要這樣看：
+本機看到的 **`error WHITESPACE` 不是一個固定的數字，不要拿它當基準值對帳**。Windows 上
+`dotnet format` 想要的換行是 CRLF，而 repo 裡的檔案是 LF（`.gitattributes` 釘的），所以
+**它每碰到一行就報一次**；行數會隨著程式碼長短而動。CI 跑在 ubuntu，那邊想要的就是 LF，
+所以 **CI 上是 0**，而 CI 才是那一關。
+
+⚠ **這一行以前寫「本機的基準值是 24 個」**。2026-12-17 加了 14 行測試之後變成 31，
+我當場以為自己弄壞了什麼，查了一輪才確定兩件事：那 7 筆都落在 `[Theory] //` 那種
+「註解接在屬性後面」的既有寫法上（格式器本來就想把它們換行），而且**同一棵樹在 CI 上是 0**。
+**一個會隨無關改動而變的數字，寫成基準值就是在製造假紅燈**（而且下一個人會為了讓它回到 24
+去改一些根本沒問題的地方）。
+
+所以要這樣看 —— **看的是種類，不是數量**：
 
 ```bash
 dotnet format XamlA11y.slnx --verify-no-changes 2>&1 | grep -oE "(error|warning) [A-Za-z]+[0-9]*" | sort | uniq -c
 ```
+
+**只能出現 `error WHITESPACE` 這一種。** 任何 `warning`、任何不是 WHITESPACE 的 error，
+就是真的要修的（CI 那一步跑在 `bash -e`，分析器警告在 CI 上等於紅燈）。
 
 ⚠ 這個錯已經犯過兩次、形狀一次比一次窄：第一次是只數 `WHITESPACE` 沒數別的 error，
 第二次是只數 error 沒數 warning。**濾掉的那一類就是會咬你的那一類。**
