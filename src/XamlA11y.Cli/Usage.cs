@@ -14,7 +14,7 @@ internal static class Usage
     /// 逐次拿那個檔的實際列數來對，對不上就紅。凍結表多幾列而這裡沒跟著改，CI 會擋。
     /// （0.3.0 發出去的時候這裡還寫著 143，而實際是 174 —— 那一版的 `rules` 對使用者說了一句假話。）
     /// </summary>
-    private const int WinUiProbes = 417;
+    private const int WinUiProbes = 436;
 
     public static void Print(TextWriter o) => o.WriteLine("""
         xamla11y — static accessibility audit for WPF XAML
@@ -108,10 +108,10 @@ internal static class Usage
             o.WriteLine("  宣稱支援而沒有實查過，比不支援糟 —— 所以沒查過的框架是被點名，不是被猜；查過的才判。");
             o.WriteLine("  WinUI 的名稱是真的對 WinUI 量過的：「哪些控制項型別會從內容自動得到名稱」的預設");
             o.WriteLine("  AutomationPeer 跟 WPF 不一樣（WinUI 不會把巢狀內容攤平成一串字，WPF 會），所以開了一個");
-            o.WriteLine($"  真的 WinUI 視窗、從外面讀 UI Automation 樹，十二輪、{WinUiProbes} 支探針");
+            o.WriteLine($"  真的 WinUI 視窗、從外面讀 UI Automation 樹，十三輪、{WinUiProbes} 支探針");
             o.WriteLine("  （第九輪在那個視窗裡真的按 Tab、Enter 與空白鍵，量鍵盤停在哪、按下去會不會觸發；");
             o.WriteLine("  第十輪拍下焦點移進來前後的畫面比像素；第十一輪把 .resw 編進去，量 x:Uid 帶進來的名稱；");
-            o.WriteLine("  第十二輪量明寫的名稱、LabeledBy 與內容三者誰贏）。");
+            o.WriteLine("  第十二輪量明寫的名稱、LabeledBy 與內容三者誰贏；第十三輪量系統樣式（AccentButtonStyle…）改了什麼）。");
             o.WriteLine($"  量過、會跑的那 {ran.Length} 組：{string.Join("、", ran.Select(c => c.Zh))}。");
             if (skipped.Length > 0)
             {
@@ -139,11 +139,11 @@ internal static class Usage
             o.WriteLine("  WinUI naming really was measured against WinUI: which control types get a name from their");
             o.WriteLine("  content differs by default AutomationPeer (WinUI does not flatten nested content into one");
             o.WriteLine("  string, WPF does), so a real WinUI window was opened and its UI Automation tree read from");
-            o.WriteLine($"  outside — twelve rounds, {WinUiProbes} probes (the ninth pressed real Tab, Enter and Space");
+            o.WriteLine($"  outside — thirteen rounds, {WinUiProbes} probes (the ninth pressed real Tab, Enter and Space");
             o.WriteLine("  keys in that window, to see where the keyboard stops and what a key press activates; the");
             o.WriteLine("  tenth compared pixels before and after focus moved in; the eleventh compiled .resw files in,");
             o.WriteLine("  to measure the names x:Uid brings; the twelfth, which of an explicit name, LabeledBy and the");
-            o.WriteLine("  content wins).");
+            o.WriteLine("  content wins; the thirteenth, what system styles such as AccentButtonStyle change).");
             o.WriteLine($"  The {ran.Length} group(s) measured on WinUI, which do run: {string.Join(", ", ran.Select(c => c.En))}.");
             if (skipped.Length > 0)
             {

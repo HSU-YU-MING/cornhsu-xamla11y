@@ -29,6 +29,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   與一個 0×0 的焦點收集器，那一種不判）。
 
 ### Added
+- **WinUI 的系統樣式照量到的答**（第十三輪，`facts/winui-names.txt` 的 `sys|` 列與 `P_FcAccent`、`P_FcDefaultStyle`）。
+  `Style="{ThemeResource AccentButtonStyle}"` 這種專案沒定義的鍵，以前一律「樣式在專案外，讀不準」。
+  量過的六份（`AccentButtonStyle`、`DefaultButtonStyle`、`ButtonRevealStyle`、`AlternateCloseButtonStyle`、
+  `NavigationViewPaneSearchButtonStyle`、`DefaultListViewItemStyle`）：停得到 Tab、系統焦點框開著、看得見，
+  **範本換了，但畫出來的字就是 Content** —— 所以名稱含畫面的字照比。不在表上的、套錯型別的照舊讀不準。
+  `TabViewCloseButtonStyle` 量不了（放在 TabView 外面視窗會崩潰），不在表上。
 - **名稱含畫面的字、名稱一樣接上 WinUI**，靠第十二輪量測（`facts/winui-names.txt` 的 `P_Vt*` 三支）：
   明寫的 `AutomationProperties.Name`（XAML 或 `.resw`）贏過 `LabeledBy`，`LabeledBy` 贏過內容。
   - **`.resw` 每一種語言各比一次。** WPF 那支遇到資源就不比（只看得到其中一份）；WinUI 每一份 `.resw` 都讀得到，

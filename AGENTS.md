@@ -21,7 +21,7 @@
 | 每一筆訊息的中文 | `Report/Zh.cs`（照英文句型翻） |
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
-| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小，`tab|`／`act|` 是第九輪真的按鍵，`focus|` 是第十輪焦點移進來前後比像素，`inner|` 是第十一輪 Group 型探針裡面那個文字框；列數 `xamla11y --rules` 會印，有測試對帳），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
+| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小，`tab|`／`act|` 是第九輪真的按鍵，`focus|` 是第十輪焦點移進來前後比像素，`inner|` 是第十一輪 Group 型探針裡面那個文字框，`sys|` 是第十三輪系統樣式套上去之後的實際值；列數 `xamla11y --rules` 會印，有測試對帳），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
 | WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，鍵盤三組走 `WinUiKeyboardRule` 與 `WinUi.TabStops` 那幾張表，焦點走 `WinUiFocusRule` 與 `WinUi.FocusOffHides` 那幾張表；名稱含畫面的字走 `WinUiVisibleTextRule`、名稱一樣走 `WinUiSameNameRule`（第十二輪）。十一組都跑，WinUI 的檔也算進分母（第十二輪之後，見「那道門的分母」那節） |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
@@ -509,6 +509,21 @@ powertoys 那 2 處有 `AutomationProperties.Name="{x:Bind Name}"`，所以走�
 `ToggleSwitch.cs`（UI 測試用的輔助類別），`Project.ControlOf` 走 `_classes` 那條回了 null，
 根本沒進 WinUI 的規則。**那是另一個機制**（專案自訂了同名類別），3 處對 1351 處，沒混進來修。
 
+
+#### 還剩 7 處（powertoys）—— ⚠ 上面這段原本寫錯了，2026-12-17 第十三輪查清楚：**7 處全在 WPF 那一邊**
+
+原本寫「`GridView ×2`、`ToggleSwitch ×1` 是量過的 WinUI 型別，因為 powertoys 自己有一個 `ToggleSwitch.cs` 才沒進 WinUI 規則」。
+**那是猜的，猜錯了。** 7 處全在 `src/modules/fancyzones/editor/FancyZonesEditor/`，那是一個 **WPF** 專案：
+
+| 清單上的 | 實際是什麼 | 建議對不對 |
+|---|---|---|
+| `CustomSlider ×3`、`ClickAutomationEventButton ×1` | 專案自己的 WPF 控制項，**各自覆寫了 `OnCreateAutomationPeer`** | 對：名稱由它們自己的程式碼決定，靜態看不到，只能請人用 `treatAs` 講 |
+| `GridView ×2`、`ToggleSwitch ×1` | **ModernWpf** 的控制項（`xmlns:ui="http://schemas.modernwpf.com/2019"`） | 對，但可以做得更好：`data/known-controls.json` 沒有 ModernWpf |
+
+⚠ 那個 `ToggleSwitch.cs` 是 `src/common/UITestAutomation` 的 UI 測試輔助類別，跟這 7 處無關。
+⚠ ModernWpf 在語料上不只這 3 處：bililive（ToggleSwitch ×21、NumberBox ×7、HyperlinkButton ×6…）、modernflyouts（ToggleSwitch ×12…）、
+modernwpf 自己（AppBarButton ×160…）。要接上它得在 `prototype/UiaOracle` 加 `ModernWpfUI` 套件、照 `themes` 模式量（跟 WPF-UI、MahApps 同一套）
+—— **那是另一件事，要先下載套件，還沒做**。
 ### 語料：＋8 筆，每一筆都看過原始 XAML
 
 powertoys 320 → 325、autodarkmode 45 → 47、stylophone 31 → 32。
@@ -1264,7 +1279,7 @@ WPF 那支遇到資源就不比（坑 74：「好幾種語言的資源，看到�
 ⚠ 那 4 顆大小寫鈕**跟 WPF 那支會報的一樣**（`Case_samples_follow_the_same_gate_as_wpf` 用同一份標記跑 WPF 做對照）。
 四支站在同一個位子：要放過它們就兩邊一起改那道「至少兩個字母」的門，不要只改 WinUI。warn 級，預設不改退出碼。
 ⚠ ImageResizerPage:47（畫面 Add new size、名稱 Add a new preset）**沒有報**：它寫了 `Style="{ThemeResource AccentButtonStyle}"`，
-那是系統的樣式、不在專案裡，讀不準範本有沒有換。保守的方向，知道就好。
+那是系統的樣式、不在專案裡，讀不準範本有沒有換。保守的方向。⚠ **第十三輪量過系統樣式之後接上了**，見下一節。
 名稱一樣：**0 組**（讀得到 `.resw` 之後量的 0；做它的理由跟第十輪焦點那組一樣，這一組在 WinUI 上原本根本不跑）。
 
 ### 變異驗過（十八個）
@@ -1273,6 +1288,60 @@ WPF 那支遇到資源就不比（坑 74：「好幾種語言的資源，看到�
 兩個字母那道門拿掉、樣式讀不準照比、樣式換範本不看、隱含樣式不分專案；名稱一樣只比第一種語言、空的 Name 也算名稱、
 LabeledBy 照比、VisualState 不看、code-behind 不看、`IsTabStop` 不看、做的事一樣也報、GroupName 不分 —— 每一個都至少紅 1 條。
 ⚠ 一開始還有一個「本地的 Template 屬性不看」沒紅：`WinUiStyles.Find` 本來就先看本地值，那半句是多餘的，拿掉了。
+
+## 系統樣式照量到的答（2026-12-17 第十三輪）
+
+`Style="{ThemeResource AccentButtonStyle}"` 這種鍵專案裡沒有定義，是 WinUI 自己的 `generic.xaml` 給的。
+以前 `WinUiStyles.Find` 一律回「樣式在專案外，讀不準」，於是名稱含畫面的字整個不比 ——
+第十二輪那筆 ImageResizerPage:47 就是這樣漏掉的。語料上 WinUI 檔用到、會套在控制項上的系統樣式：
+AccentButtonStyle 68 處，其餘每一種 1～3 處。
+
+### 怎麼量的
+
+`P_Sys*` 探針（`SysHost`）套上樣式，在 App **裡面**讀套完之後的實際值（跟 `SzHost` 同一個做法，寫進
+`%TEMP%\winuioracle-sys.txt`，腳本先刪掉它，「檔案不在」= 那一段沒跑到），外加範本畫出來的每一段字
+（視覺樹裡的 `TextBlock`）。焦點框另外用第十輪的像素量法量兩支（`P_FcAccent`、`P_FcDefaultStyle`）。
+
+```
+sys|P_SysAccent|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=強調的按鈕
+sys|P_SysAltClose|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=U+E711
+focus|P_FcAccent|visible
+```
+
+**六份全部一樣**：停得到 Tab、系統焦點框開著、看得見、外圈 2（全是預設值）；**範本換了，但畫出來的字就是 Content**。
+`AlternateCloseButtonStyle`、`NavigationViewPaneSearchButtonStyle` 自己在 Setter 裡給了 Content（圖示字元）。
+
+### 判定層
+
+`WinUi.SystemStyles`（六份，各記型別與樣式自己給的 Content）＋ `WinUiStyles.FromSystem`：
+
+| 問什麼 | 答 |
+|---|---|
+| `Template` | `WinUi.SystemTemplate`（換了，但畫的是 Content）—— 名稱含畫面的字**照比** |
+| `Content` | 樣式自己給的那個（多半是沒有） |
+| `WinUi.SystemStyleDefaults` 裡的屬性（IsTabStop、UseSystemFocusVisuals、Visibility、焦點框兩格、ContentTemplate） | 沒設（量到是預設值） |
+| **其餘任何屬性** | **讀不準** —— 沒量過不能變成「沒設」（`Foreground` 那些這幾份真的改了） |
+| 不在表上的鍵、型別對不上 | 讀不準（跟以前一樣） |
+
+`Chain` 走 `BasedOn` 走到專案外的鍵時，以前一律「到此為止」（當成沒人設）；現在**表上的鍵**照上面那張答（型別用專案那份樣式的 `TargetType`），
+不在表上的照舊到此為止 —— 那一段動了會搬鍵盤與焦點兩支凍過的語料，不是這一輪的事。
+
+### ⚠ 量不了的那一份
+
+`TabViewCloseButtonStyle` 放在 TabView 外面，視窗一開就以 0xC000027B 結束（它用的 ThemeResource 只在 TabView 自己的資源裡）。
+語料上用到它的都在 TabViewItem 的範本裡（範本零件那幾道門管），所以不進表。是**一支一支拿掉探針重跑**才找到是它（坑 142）。
+⚠ 量的是 WindowsAppSDK 1.7 的 WinUI 3。UWP（Windows.UI.Xaml 或 WinUI 2）的同名樣式沒量過 —— 跟 Uno 那個但書同一類。
+
+### 語料：powertoys +1 筆，就是那一筆
+
+`name-differs` 候選 6 → 10、通過 1 → 4、finding 5 → 6：多出來的 finding 就是 ImageResizerPage:47
+（畫面 Add new size、名稱 Add a new preset），另外 3 顆 AccentButtonStyle 的按鈕比了、名稱含畫面的字、通過。
+**其餘 54 個專案、其餘每一組的計數器與理由一個都沒變**（鍵盤、焦點那兩支本來就不會碰到這幾份樣式改過的屬性）。
+
+### 變異驗過（七個）
+
+拿掉「系統範本照比」、拿掉型別比對、沒量過的屬性當成沒設、找不到就不查表、`BasedOn` 那一格讀不準不回、
+表上的 Content 改掉、表上少一份 —— 每一個都至少紅 1 條。
 
 ## 不要「修正」的設計
 
@@ -1410,6 +1479,7 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
+| 142 | **WinUI 視窗一開就崩潰（0xC000027B），看不出是哪一支探針** | 第十三輪加了八支系統樣式探針，視窗開就死，`Loaded` 裡包的 try/catch 也沒寫出任何東西 —— 死在解析 XAML 的時候，還沒到 Loaded。**一支一支拿掉重跑**才找到是 `TabViewCloseButtonStyle`（它的資源只在 TabView 裡）。**generic.xaml 裡找得到那個鍵 ≠ 在別的地方套得上** | 第十三輪 |
 | 141 | **探針名字的前綴撞到既有的那一組** | 第十一輪的開關探針一開始叫 `P_Toggle*`，測試用前綴挑「這一輪的探針」，於是把既有的 `P_ToggleButton`／`P_ToggleSwitch` 也算進來，數字對不上。改名 `P_Ts*` 重量。**挑一組探針用的前綴要先 grep 一次凍結表** | 第十一輪 |
 | 140 | **makepri 在 Git Bash 裡收到的是被改寫過的路徑** | `/cf` 被 MSYS 當成路徑轉成 `C:/Program Files/Git/cf`，makepri 回 `Unknown option`。從 Bash 叫它要 `export MSYS2_ARG_CONV_EXCL='*'`（`read-names.ps1` 是 PowerShell，沒有這個問題） | 第十一輪 |
 | 139 | **找不到主人的 `.resw` 被整份丟掉，於是「鍵在別的專案」看不到** | powertoys 的 PowerRenameUILib 是 C++ 專案（`.vcxproj`），第一版只認 `.csproj`／`.vbproj`，那 21 份 `.resw` 沒進索引；而 Settings.UI 的 `FileCreationButton` 在自己的 `.resw` 找不到、在 PowerRename 那份有 —— 照「哪裡都沒有」判成圖示字元當名稱，**假紅燈**。修法兩半：認 `.vcxproj`（`corpus-fetch.sh` 也要抓它），**以及**還是找不到主人的 `.resw` 也收進索引（只用來回答「別的地方有沒有」）。⚠ 語料抓的副檔名又一次決定了語料能證明什麼（坑 98） | 第十一輪語料 |

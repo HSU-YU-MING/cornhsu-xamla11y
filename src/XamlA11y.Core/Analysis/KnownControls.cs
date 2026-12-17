@@ -455,6 +455,45 @@ public static class WinUi
         "CheckBox", "RadioButton", "TextBox",
     };
 
+    // ══ 第十三輪：系統樣式（facts/winui-names.txt 的 sys| 列）══════════════════════════
+    /// <summary>
+    /// 專案沒有定義、由 WinUI 自己的 generic.xaml 給的具名樣式（<c>Style="{ThemeResource AccentButtonStyle}"</c>）。
+    /// 以前一律「樣式在專案外，讀不準」，而語料上光 AccentButtonStyle 就 68 處。
+    ///
+    /// 量法：<c>P_Sys*</c> 探針套上樣式，在 App **裡面**讀屬性的實際值與範本畫出來的每一段字（<c>sys|</c> 列），
+    /// 焦點框另外用像素量（<c>focus|P_FcAccent</c>、<c>focus|P_FcDefaultStyle</c>）。量到的：
+    /// <list type="bullet">
+    /// <item>停得到 Tab、系統焦點框開著、看得見、外圈粗細 2 —— 全部是預設值，這幾份樣式沒有改。</item>
+    /// <item>**範本換了，但畫出來的字就是 Content**（<see cref="SystemTemplate"/>）。所以「範本換了就不比畫面的字」那道門不該擋它們。</item>
+    /// <item><c>AlternateCloseButtonStyle</c>、<c>NavigationViewPaneSearchButtonStyle</c> 自己給了 Content（一個圖示字元）。</item>
+    /// </list>
+    /// ⚠ <c>TabViewCloseButtonStyle</c> 量不了：放在 TabView 外面視窗一開就崩潰（它的資源只在 TabView 裡），所以不在表上。
+    /// ⚠ 量的是 WindowsAppSDK 1.7 的 WinUI 3。UWP（Windows.UI.Xaml 或 WinUI 2）那份同名樣式沒量過 —— 跟 Uno 那個但書同一類。
+    /// ⚠ 表上只有語料用得到、而且量過的鍵；不在表上的照舊讀不準。
+    /// </summary>
+    public sealed record SystemStyle(string Target, string? Content);
+
+    public static readonly Dictionary<string, SystemStyle> SystemStyles = new(StringComparer.Ordinal)
+    {
+        ["AccentButtonStyle"] = new("Button", null),
+        ["DefaultButtonStyle"] = new("Button", null),
+        ["ButtonRevealStyle"] = new("Button", null),
+        ["AlternateCloseButtonStyle"] = new("Button", "\uE711"),
+        ["NavigationViewPaneSearchButtonStyle"] = new("Button", "\uE721"),
+        ["DefaultListViewItemStyle"] = new("ListViewItem", null),
+    };
+
+    /// <summary>系統樣式的 Template：換了，但畫出來的字就是 Content（量到的）。</summary>
+    public const string SystemTemplate = "{system template that draws Content as is}";
+
+    /// <summary>
+    /// 系統樣式上量過「沒改」的屬性。⚠ 不在這裡的一律讀不準 —— 「沒量過」不能變成「沒設」。
+    /// </summary>
+    public static readonly HashSet<string> SystemStyleDefaults = new(StringComparer.Ordinal)
+    {
+        "IsTabStop", "UseSystemFocusVisuals", "Visibility", "FocusVisualPrimaryThickness", "FocusVisualPrimaryBrush", "ContentTemplate",
+    };
+
     // ══ 第九輪：鍵盤（facts/winui-names.txt 的 tab| 與 act| 列）══════════════════════
     // 量法：App 自己從 KbStart 真的按 Tab（keybd_event，每一下之前都確認自己是前景視窗），
     // 記下焦點落在哪；再把焦點放到掛了滑鼠處理器的探針上按 Enter 與空白鍵，數處理器跑了幾次。

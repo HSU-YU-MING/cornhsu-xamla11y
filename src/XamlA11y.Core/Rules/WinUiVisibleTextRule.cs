@@ -41,8 +41,9 @@ internal static class WinUiVisibleTextRule
 
         // 內容畫在哪裡看範本：換了範本（或 ContentTemplate）的，畫面上那段字不一定是 Content。
         // Find 先看本地值、再看具名樣式與隱含樣式；樣式在專案外（讀不準）也不比
+        // ⚠ 量過的系統樣式（AccentButtonStyle…）換了範本，但量到畫出來的就是 Content（第十三輪）：那一種照比
         foreach (var p in (ReadOnlySpan<string>)["Template", property + "Template"])
-            if (WinUiStyles.Find(ctx, e, p, sameProject: true) is var s && (s.Value is not null || s.Unreadable)) return;
+            if (WinUiStyles.Find(ctx, e, p, sameProject: true) is var s && (s.Value is not null && s.Value != WinUi.SystemTemplate || s.Unreadable)) return;
         if (ctx.Project.CodeSets(e, "Content", "Header", "Label", "AutomationProperties.Name")) return;
 
         var uid = WinUiUid.Of(ctx, e);
