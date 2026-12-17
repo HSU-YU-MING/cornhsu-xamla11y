@@ -36,6 +36,66 @@ internal static class Kit
 
     // ── 另外宣告命名空間的視窗 ──
 
+    /// <summary>
+    /// 同一件事做兩種大小（n 與 <paramref name="factor"/>×n），回**成長的次方**：
+    /// 線性是 1、n log n 大約 1.1、**二次方是 2**。
+    /// <para>
+    /// ⚠ 為什麼不用「跑完要在 N 秒內」那種寫法：那是**牆鐘預算**，而它量的是機器現在忙不忙，
+    /// 不是演算法的複雜度 —— 坑 121 實測過，機器一忙同一棵樹就會自己紅。次方會自己抵消掉
+    /// 機器速度：兩邊一起變慢，商不變。
+    /// </para>
+    /// <para>
+    /// ⚠ 回次方而不是回「慢了幾倍」，是為了讓**門檻跨測試可比**：倍數要配著放大幾倍才看得懂
+    /// （放大 4 倍時二次方是 16，放大 8 倍時是 64），次方永遠是「2 就是二次方」。
+    /// </para>
+    /// <para>
+    /// ⚠ **準備的那一段不算進去**：<paramref name="prepare"/> 收大小、回「要被計時的那一下」。
+    /// 把產字串、建資料夾、寫檔算進去的話，量到的有一大半是 I/O 與配置，而那一半**對機器忙不忙
+    /// 特別敏感** —— 實測 `Many_fields_are_not_quadratic` 把準備算進去時，乾淨的程式碼在加壓之後
+    /// 次方從 1.39 漂到 1.68，離門檻只剩 0.1；拿掉之後才穩得下來。
+    /// </para>
+    /// <para>
+    /// ⚠ 四個細節都是必要的，不要精簡掉：
+    /// <list type="number">
+    /// <item>**先暖機一次**：JIT 與各種只建一次的表，不先跑掉的話會整碗算在小的那一邊，
+    /// 把次方壓小 —— 那正是會放過二次方的方向。</item>
+    /// <item>**各跑 <paramref name="times"/> 次取最小值**：卡頓只會讓某一次變慢、不會讓它變快，
+    /// 所以最小值對雜訊是穩的（平均值不是）。</item>
+    /// <item>**兩邊都要大到量得出來**：小的那邊若落在毫秒級的雜訊裡，算出來的就是雜訊的次方。</item>
+    /// </list>
+    /// </para>
+    /// <para>
+    /// ⚠ 門檻**每一處自己訂，而且要寫下量到的值**：常數項會把次方往下壓，所以「線性的程式碼
+    /// 量起來剛好是 1」並不成立（實測 `Many_fields_are_not_quadratic` 是 1.40）。門檻擺在
+    /// 量到的值與 2 之間，兩個數字都寫在呼叫的地方，漂了才看得見。
+    /// </para>
+    /// </summary>
+    public static double Growth(Func<int, Action> prepare, int small, int factor = 4, int times = 2)
+    {
+        prepare(small)();
+        var a = Best(small);
+        var b = Best(small * factor);
+        return Math.Log(b / a) / Math.Log(factor);
+
+        double Best(int n)
+        {
+            var best = double.MaxValue;
+            for (var i = 0; i < times; i++)
+            {
+                var run = prepare(n);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                run();
+                best = Math.Min(best, clock.Elapsed.TotalSeconds);
+            }
+
+            return best;
+        }
+    }
+
+    /// <summary>`Growth` 回的次方到了這裡就是二次方。斷言一律寫 `&lt; Kit.Quadratic - 餘裕`，不要寫裸數字。</summary>
+    public const double Quadratic = 2;
+
+
     public static string WindowNs(string extraNs, string body, string resources = "") =>
         $"<Window {Ns} {extraNs} x:Class=\"App.Main\"><Window.Resources>{resources}</Window.Resources><StackPanel>{body}</StackPanel></Window>";
 
