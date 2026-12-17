@@ -40,7 +40,12 @@ public static class ConsoleReport
             // ⚠ 分開講。這些檔跑了名稱、沒跑其他十三種 —— 說「沒有檢查」是假話，
             //   說「檢查過了」更是假話。
             var named = g.Count(f => namesOnly.Contains(f.File));
-            if (named == 0) o.WriteLine(lang.T($"  not checked: {g.Count()} {g.Key} file(s) (WPF only)", $"  沒有檢查：{g.Count()} 個 {g.Key} 檔（只看 WPF）"));
+            // ⚠ 第十二輪之後十一組都在 WinUI 上跑：「只查了名稱、其他幾種沒套」那句從那時起就是假話
+            if (named > 0 && Kinds.StaticChecks.All(c => Rules.WinUiRules.Ran.Contains(c.Id)))
+                o.WriteLine(named == g.Count()
+                    ? lang.T($"  checked with WinUI's own measurements: {named} {g.Key} file(s)", $"  照 WinUI 自己的量測檢查：{named} 個 {g.Key} 檔")
+                    : lang.T($"  checked with WinUI's own measurements: {named} of {g.Count()} {g.Key} file(s); {g.Count() - named} not checked", $"  {g.Count()} 個 {g.Key} 檔有 {named} 個照 WinUI 自己的量測檢查，其餘 {g.Count() - named} 個沒有檢查"));
+            else if (named == 0) o.WriteLine(lang.T($"  not checked: {g.Count()} {g.Key} file(s) (WPF only)", $"  沒有檢查：{g.Count()} 個 {g.Key} 檔（只看 WPF）"));
             else if (named == g.Count()) o.WriteLine(lang.T($"  names only: {named} {g.Key} file(s) — the other checks are measured on WPF", $"  只查了名稱：{named} 個 {g.Key} 檔（其他幾種是對 WPF 實查出來的，沒套）"));
             else o.WriteLine(lang.T($"  names only: {named} of {g.Count()} {g.Key} file(s); {g.Count() - named} not checked", $"  {g.Count()} 個 {g.Key} 檔有 {named} 個只查了名稱，其餘 {g.Count() - named} 個沒有檢查"));
         }

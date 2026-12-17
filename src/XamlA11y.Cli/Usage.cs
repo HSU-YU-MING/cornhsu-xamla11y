@@ -119,7 +119,7 @@ internal static class Usage
                 o.WriteLine("  —— 所以整包都是 WinUI 的專案照樣回 exit 3：量過那幾組的 finding 是真的，其餘那幾組的沉默不是通過。");
             }
             else
-                o.WriteLine("  WinUI 的檔目前不算進「分析得到的」那一份，所以整包都是 WinUI 的專案照樣回 exit 3：finding 是真的，沒有 finding 不是通過。");
+                o.WriteLine("  WinUI 的檔跟 WPF 的一樣算進「分析得到的」那一份；判得出來的比例低於 --min-coverage 照樣 exit 3。");
         }
         else
         {
@@ -153,8 +153,8 @@ internal static class Usage
             }
             else
             {
-                o.WriteLine("  WinUI files do not yet count toward the share of the project this tool analyses, so a");
-                o.WriteLine("  project that is entirely WinUI still gives exit 3: the findings are real, no findings is not a pass.");
+                o.WriteLine("  WinUI files count toward the share of the project this tool analyses, the same as WPF files;");
+                o.WriteLine("  a project whose judged share is below --min-coverage still gives exit 3.");
             }
         }
 

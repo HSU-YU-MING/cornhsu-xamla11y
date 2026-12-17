@@ -1,6 +1,6 @@
 name	repository	commit	files	findings	fail	gateJudged	gateUnknown	exit
 a11yinsights	microsoft/accessibility-insights-windows	424dbec2cc4b24dde0a4d99fcf02f0a7012e139f	71	24	9	142	97	1
-autodarkmode	AutoDarkMode/Windows-Auto-Night-Mode	b3feef99646a53df88df24eeff29f4a2025e5518	19	48	46	57	49	3
+autodarkmode	AutoDarkMode/Windows-Auto-Night-Mode	b3feef99646a53df88df24eeff29f4a2025e5518	19	48	46	57	49	1
 avalondock	Dirkster99/AvalonDock	ec49a97d59bd053de0ef757d1bd42802d7e11342	73	58	33	310	0	1
 bettergi	babalae/better-genshin-impact	cc3099a1a8e6470bdbd649dd232aa06011cd60a0	153	1072	957	1866	44	1
 bililive	BililiveRecorder/BililiveRecorder	2744d605b93fec44d00a7957de93ec3148e412fc	26	44	30	113	39	1
@@ -33,7 +33,7 @@ scottplot	ScottPlot/ScottPlot	fb3f5aae90db568a51a0d2c90f3c570659b517a2	47	1	1	4	
 screentogif	NickeManarin/ScreenToGif	a4d0a67c2131cd048ceec86cd40afc2f1a06f2fd	121	781	717	1300	5	1
 sidebardiag	ArcadeRenegade/SidebarDiagnostics	8893ef75ca25511c2d5431eb1741c246413017e9	9	79	59	94	2	1
 snoop	snoopwpf/snoopwpf	2bf48f60c2bb1753001f6be9122395def9070fa9	63	95	59	203	3	1
-stylophone	Difegue/Stylophone	132c53af79f72ec9c13a306c543e0295bfa9dd79	16	32	25	27	27	3
+stylophone	Difegue/Stylophone	132c53af79f72ec9c13a306c543e0295bfa9dd79	16	32	25	27	27	1
 synctrayzor	canton7/SyncTrayzor	234ff60a160f87e574869dd6d761643f40125dfa	25	47	30	111	0	1
 textgrab	TheJoeFin/Text-Grab	f0345015dcabf572453568addfcecc64abfc1c16	54	261	219	791	47	1
 v2rayn	2dust/v2rayN	2c90ed1a9438a499aaaea0b612ffd5d705970106	53	274	249	426	50	1

@@ -84,7 +84,7 @@ Out of the box, no configuration:
 | ModernWpf (library) | 298 | **81.2%** | 47 | 111 | 0 | 1 | 11 | 14 | 3 |
 | WPF-UI (library) | 229 | **99.0%** | 70 | 34 | 0 | 0 | 0 | 12 | 3 |
 
-Of the 55 public projects, 46 have WPF XAML (seven are Avalonia and two are WinUI: exit 3). The columns are findings, in pinned commits ([docs/corpus.tsv](corpus.tsv)), read with their C#: without it
+Of the 55 public projects, 46 have WPF XAML (seven are Avalonia, exit 3; two are WinUI, exit 3 at the default `--min-coverage` because only half could be judged). The columns are findings, in pinned commits ([docs/corpus.tsv](corpus.tsv)), read with their C#: without it
 ScreenToGif is 36% instead of 99%, because `class ExtendedButton : Button` is not followed. Controls from a library nobody has told it about stay unknown until you declare them with
 [`treatAs`](config-schema.md). Resolution counts the four checks that can fail a build (names, inputs, focus,
 mouse-only); the others do not fail a build and would only flatter the number.

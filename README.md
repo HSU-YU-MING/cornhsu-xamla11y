@@ -195,9 +195,9 @@ own measurement, because the answers differ from WPF:
   transparent or 0 thick — except on `TextBox`, `PasswordBox` and `ComboBox`, which still show
   focus by themselves.
 
-Every rule group now runs on WinUI files. They still do not count toward the share of the project
-this tool analyses, so a project that is entirely WinUI gives exit 3 — what is reported is real,
-no findings is not a pass.
+Every rule group now runs on WinUI files, and they count toward the share of the project this tool
+analyses, the same as WPF files. A project whose judged share is below `--min-coverage` (default 60%)
+still gives exit 3, with that as the reason.
 
 Avalonia has its own automation layer (UIA on Windows, AT-SPI on Linux, NSAccessibility on macOS),
 so it would also need a decision about which mapping is judged. MAUI means TalkBack and VoiceOver:
