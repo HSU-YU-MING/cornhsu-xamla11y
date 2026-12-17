@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-17
 
 ### Fixed
 - **這支工具不再說它不稽核 WinUI —— 它稽核。** 名稱那四組（`control-names`／`input-names`／
