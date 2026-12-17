@@ -119,6 +119,7 @@ public static class Auditor
                 if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
                 WinUiNameRule.Check(ctx, e);
                 SizeRule.Check(ctx, doc, e, winUi: true);
+                WinUiKeyboardRule.Check(ctx, e);
             }
 
         FocusRule.Check(ctx);

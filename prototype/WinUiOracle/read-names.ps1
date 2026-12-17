@@ -8,6 +8,8 @@
 #   help|<id>|<HelpText>                  only when it is not empty; see the count row
 #   part|<AutomationId>|<Name>            a template part the FRAMEWORK named in its own code
 #   size|<id>|<W>x<H>                     rendered size in DIPs (P_Sz* probes only)
+#   tab|<NN>|<id>                         the NN-th REAL Tab press from KbStart lands here
+#   act|<id>|enter or space|tapped=|pointer=|click=   handler hits after that key on a focused probe
 #   peer|[count]|N declared|M absent      so that "found nothing" cannot read as "nothing absent"
 #
 # Keep this file ASCII: Windows PowerShell 5.1 reads BOM-less files as the ANSI code page, so a
@@ -34,6 +36,8 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $exe  = Join-Path $here 'bin/Release/net10.0-windows10.0.19041.0/win-x64/winuioracle.exe'
 $factsPath = Join-Path $here 'facts/winui-names.txt'
 $sizesPath = Join-Path ([System.IO.Path]::GetTempPath()) "winuioracle-sizes.txt"
+$keysPath = Join-Path ([System.IO.Path]::GetTempPath()) "winuioracle-keys.txt"
+$keysGoPath = Join-Path ([System.IO.Path]::GetTempPath()) "winuioracle-keys-go.txt"
 
 if (-not $NoBuild) {
     Write-Host 'building (MSB4062 at the end is expected -- see the csproj)...'
@@ -47,6 +51,8 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 # Delete it first: a stale file from the last run would read exactly like a fresh measurement,
 # and pit 102 (-NoBuild reading the previous exe) is the same shape.
 Remove-Item $sizesPath -ErrorAction SilentlyContinue
+Remove-Item $keysPath -ErrorAction SilentlyContinue
+Remove-Item $keysGoPath -ErrorAction SilentlyContinue
 $proc = Start-Process -FilePath $exe -PassThru
 try {
     $hwnd = [IntPtr]::Zero
@@ -77,6 +83,10 @@ try {
         $type = $e.Current.ControlType.ProgrammaticName -replace 'ControlType\.', ''
         $name = $e.Current.Name
         if ([string]::IsNullOrEmpty($name)) { $name = '-' }
+        # A RichTextBlock's name ends in a paragraph break. Written raw, that CR splits the row in the
+        # facts file, so the frozen row never equals the measured one -- a drift that is not a drift.
+        # Spell line breaks out so every row stays one line.
+        $name = $name -replace "`r", '\r' -replace "`n", '\n'
         return @($type, $name)
     }
     foreach ($e in $all) {
@@ -131,7 +141,8 @@ try {
     foreach ($b in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $bc)) {
         $pid2 = $b.Current.AutomationId
         $pnm = $b.Current.Name
-        if ($pid2 -like 'P_*' -or $pid2 -like 'C_*') { continue }
+        # KbStart/KbEnd are the keyboard walk's own start and end buttons, not framework parts.
+        if ($pid2 -like 'P_*' -or $pid2 -like 'C_*' -or $pid2 -like 'Kb*') { continue }
         if ([string]::IsNullOrEmpty($pid2) -or [string]::IsNullOrEmpty($pnm)) { continue }
         # The pickers' FlyoutButton name trails the header, which differs per probe -- keep the
         # part name only, so the row does not move when an unrelated probe changes.
@@ -171,6 +182,34 @@ try {
         $rows += "size|$($parts[0])|$($parts[1])"
         $sizeCount++
     }
+    # Round nine: the keyboard. The app moves focus itself (REAL Tab presses, then Enter/Space on the probes that carry mouse handlers) and leaves the answers in a file.
+    # It waits for this signal so that scrolling to the focused element cannot move which list
+    # items are realized while the UIA walk above is still reading them.
+    # WARNING: the keys go to the FOREGROUND window. The app checks that it is the foreground window
+    # before every single key; if it is not, it stops and says so, and this script exits 2 --
+    # a keyboard walk that silently went to somebody else's window would read as "nothing focusable".
+    Set-Content -Path $keysGoPath -Value 'go' -Encoding ASCII
+    $waited = 0
+    while (-not (Test-Path $keysPath) -and $waited -lt 120) { Start-Sleep -Milliseconds 500; $waited++ }
+    if (-not (Test-Path $keysPath)) { Fail "the app wrote no keys file at $keysPath within 60s -- RunKeysAsync never finished" }
+    $keyLines = @(Get-Content $keysPath -Encoding UTF8 | Where-Object { $_ -match '\S' })
+    $keyError = $keyLines | Where-Object { $_ -like 'keys|error|*' } | Select-Object -First 1
+    if ($keyError) { Fail "the keyboard round threw inside the app: $keyError" }
+    if ($keyLines -contains 'keys|notForeground') { Fail 'the oracle window was not the foreground window, so no key was sent -- leave the machine alone while this runs and try again' }
+    $tabCount = 0
+    $actCount = 0
+    foreach ($line in $keyLines) {
+        $p = $line -split '\|'
+        if ($p[0] -eq 'walk' -and $p[1] -eq 'tab') { $rows += "tab|$($p[2])|$($p[3])"; $tabCount++ }
+        elseif ($p[0] -eq 'act') { $rows += $line; $actCount++ }
+    }
+    # The positive control: Enter on a plain Button must click it. If it did not, the injected keys
+    # never arrived and every zero below is a lie (pit 2: a measurement with no positive control).
+    if (-not ($keyLines | Where-Object { $_ -like 'act|P_KbActButton|enter|*click=1*' })) {
+        Fail 'positive control failed: Enter did not click P_KbActButton, so the injected keys never arrived'
+    }
+    $rows += "tab|[count]|$tabCount presses"
+    $rows += "act|[count]|$actCount"
     $rows += "help|[count]|$helpCount with help text"
     # Same reason as the help and peer counts: with no row of its own, "the walk never reached
     # the size probes" would look exactly like "there are no size probes".
@@ -202,7 +241,7 @@ if ($Update) {
 # stop being loaded, so all 14 measured ones show up as "measured only" on every run.
 # That is the shape the constitution forbids for the opposite reason (a gate that always
 # fires gets switched off), so a new row kind still has to be added here, not left out.
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' })
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' -or $_ -like 'tab|*' -or $_ -like 'act|*' })
 # WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
 # from content and not from the author, and it is localized. Frozen here on a zh-TW display
 # language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "

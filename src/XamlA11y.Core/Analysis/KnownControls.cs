@@ -301,6 +301,8 @@ public static class WinUi
         ["PasswordBox"] = "Edit",
         ["RichEditBox"] = "Edit",
         ["TextBlock"] = "Text",
+        ["RichTextBlock"] = "Text",     // 第九輪（P_KbRichTextBlock）
+        ["ScrollViewer"] = "Pane",     // 第九輪
         ["ListView"] = "List",
         ["ListBox"] = "List",
         ["ListViewItem"] = "ListItem",
@@ -439,6 +441,65 @@ public static class WinUi
         "Button", "ToggleButton", "RepeatButton", "PasswordBox", "ComboBox",
         "CheckBox", "RadioButton", "TextBox",
     };
+
+    // ══ 第九輪：鍵盤（facts/winui-names.txt 的 tab| 與 act| 列）══════════════════════
+    // 量法：App 自己從 KbStart 真的按 Tab（keybd_event，每一下之前都確認自己是前景視窗），
+    // 記下焦點落在哪；再把焦點放到掛了滑鼠處理器的探針上按 Enter 與空白鍵，數處理器跑了幾次。
+    // ⚠ 原本還想用 FocusManager.TryMoveFocus 走一遍當對照，WinUI 桌面版兩個多載都丟例外（實測），
+    //   所以只有真按 Tab 這一份 —— 而那本來就是比較強的那一份。
+    // ⚠ WinUiTableTests 從 MainWindow.xaml 的 P_Kb<型別> 探針回推、逐列對這幾張表，表跟真值不會漂開。
+
+    /// <summary>
+    /// 什麼都不設、**真的按 Tab 停得到**的型別。
+    /// ⚠ <c>ContentControl</c> 與專案自己的 <c>Control</c> 子類別也在這裡（它們同時不在 UIA 樹上，見 <see cref="SilentStops"/>）。
+    /// ⚠ <c>UserControl</c> **不在**：預設停不到，明寫 <c>IsTabStop="True"</c> 才停（P_KbUserControlTab）。這跟 WPF 不一樣。
+    /// </summary>
+    public static readonly HashSet<string> TabStops = new(StringComparer.Ordinal)
+    {
+        "Button", "HyperlinkButton", "CheckBox", "ToggleSwitch", "TextBox", "ComboBox", "ContentControl",
+        "ToggleButton", "RadioButton", "Slider", "PasswordBox", "RepeatButton", "AppBarButton", "Control",
+    };
+
+    /// <summary>
+    /// 什麼都不設、**真的按 Tab 停不到**的型別。除了 <c>UserControl</c> 與 <c>ScrollViewer</c>，
+    /// 其餘都不是 <c>Control</c>（WinUI 上它們連 IsTabStop 這個屬性都沒有）。
+    /// ⚠ <c>TextBlock</c> 連 <c>IsTextSelectionEnabled="True"</c> 都停不到（P_KbTextBlockSelectable）；
+    ///   文字裡的 <c>Hyperlink</c> 停得到（P_KbHyperlink），但那是 Hyperlink 自己，不是 TextBlock。
+    /// </summary>
+    public static readonly HashSet<string> NotTabStops = new(StringComparer.Ordinal)
+    {
+        "UserControl", "ScrollViewer", "ContentPresenter", "Border", "Grid", "StackPanel", "Canvas", "RelativePanel",
+        "Rectangle", "Ellipse", "Image", "FontIcon", "TextBlock", "RichTextBlock", "Viewbox",
+    };
+
+    /// <summary><c>IsTabStop="False"</c> 量過、真的讓 Tab 跳過它的型別（P_KbNoTab&lt;型別&gt; 與 P_KbButtonNoTab）。
+    /// not-in-tab-order 的候選就是這個集合。</summary>
+    public static readonly HashSet<string> TabStopFalseMeasured = new(StringComparer.Ordinal)
+    {
+        "Button", "CheckBox", "RadioButton", "ToggleButton", "ToggleSwitch", "HyperlinkButton",
+        "TextBox", "PasswordBox", "ComboBox", "Slider",
+    };
+
+    /// <summary>
+    /// **停得到、卻不在 UIA 樹上**的型別 —— 螢幕閱讀器停在那裡什麼都不念（silent-tab-stop）。
+    /// <c>ContentControl</c> 與 <c>Control</c> 預設就停得到；<c>UserControl</c> 要明寫 IsTabStop="True"。
+    /// 三種都量到 <c>peer|…|absent</c>。
+    /// ⚠⚠ **明寫 <c>AutomationProperties.Name</c> 就會進樹**（P_KbNamedContentControl 量到 Group，名稱照寫）——
+    ///   **跟 WPF 相反**（WPF 那邊 Name 沒用，SilentRule 的訊息還特別講「its AutomationProperties.Name is not used」）。
+    ///   所以 WinUI 上寫了 Name 的不是候選，修法也是寫 Name。
+    /// </summary>
+    public static readonly HashSet<string> SilentStops = new(StringComparer.Ordinal) { "ContentControl", "Control", "UserControl" };
+
+    /// <summary>
+    /// 停到了按 Enter、空白鍵，<c>Tapped</c>／<c>PointerPressed</c> **都不會跑**（act| 那幾列全是 0）。
+    /// 正向對照是同一輪的 <c>Button</c>：兩個鍵都讓 Click 計到 1、Tapped 一樣是 0 —— 所以按鍵真的到了，
+    /// 而 Tapped 本來就不是鍵盤會觸發的事件。mouse-only 那句「只拿得到焦點、按不下去」就是靠這幾列。
+    /// </summary>
+    public static readonly HashSet<string> KeysDoNotTap = new(StringComparer.Ordinal) { "ContentControl", "UserControl", "Control" };
+
+    /// <summary>不進 Tab 也按得到的兩條路（act|P_KbAccessKey|alt-q|click=1、act|P_KbAccel|ctrl-j|click=1）：
+    /// 存取鍵（先按 Alt 再按字母）與 KeyboardAccelerator。not-in-tab-order 遇到這兩種算通過。</summary>
+    public const string OtherKeyboardEntries = "AccessKey | KeyboardAccelerators";
 
     public const int ContentNameDepth = 1;
 

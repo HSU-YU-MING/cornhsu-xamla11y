@@ -2,6 +2,7 @@
     x:Class="WinUiOracle.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:WinUiOracle"
     Title="WinUiOracle">
     <!-- 每一個控制項都**只有內容、沒有 AutomationProperties.Name**（LabeledBy 那兩個除外，
          它們量的就是 LabeledBy）。要問的就是：WinUI 的預設 AutomationPeer 會不會生出名稱，
@@ -56,6 +57,139 @@
                 <CheckBox x:Name="P_SzGridCheckBox" Grid.Column="0" Width="20" Height="20" VerticalAlignment="Top" />
                 <Button x:Name="P_SzGridButton" Grid.Column="1" Width="20" Height="20" VerticalAlignment="Top" />
             </Grid>
+        </StackPanel>
+
+        <!-- ══ 第九輪：鍵盤（mouse／tab-order／silent-stops 那三組）══════════════════
+             問三件事，三件都是 WPF 那三支規則的前提，而 WinUI 沒有一件是量過的：
+             1. **哪些型別預設停得到 Tab**（WPF 是 Focusable／IsTabStop，WinUI 只有 Control 有 IsTabStop）
+             2. **Tab 停到了，Enter／空白鍵會不會觸發 Tapped／PointerPressed**（「只能用滑鼠」那句話成不成立）
+             3. **停得到的那些，在 UIA 樹上有沒有節點**（沒聲音的停留點 = 停得到 ∧ 不在樹上）
+             第 3 件由上面那套 peer| 列回答（每一支 P_Kb 都有可見的大小）；1、2 由 MainWindow.xaml.cs
+             在 App 裡面量：先用 FocusManager 走一遍、再用**真的 Tab 鍵**走一遍，兩份都記。
+             ⚠ 鍵盤那一段要等 read-names.ps1 讀完 UIA 樹才開始（它建一個檔當信號），
+                不然捲動會改變清單項目實體化的位置、讓上面的 item| 列漂掉。
+             ⚠ KbStart／KbEnd 刻意不叫 P_：它們是走訪的起點與終點，不是探針。 -->
+        <StackPanel x:Name="KbHost" Spacing="4" HorizontalAlignment="Left">
+            <Button x:Name="KbStart" Content="鍵盤起點" />
+            <Button x:Name="P_KbButton" Content="鍵盤按鈕" />
+            <Button x:Name="P_KbButtonNoTab" IsTabStop="False" Content="不進Tab的按鈕" />
+            <Button x:Name="P_KbButtonDisabled" IsEnabled="False" Content="停用的按鈕" />
+            <HyperlinkButton x:Name="P_KbHyperlinkButton" Content="超連結按鈕" />
+            <CheckBox x:Name="P_KbCheckBox" Content="鍵盤核取" />
+            <ToggleSwitch x:Name="P_KbToggleSwitch" Header="鍵盤開關" />
+            <TextBox x:Name="P_KbTextBox" Header="鍵盤輸入" Width="160" />
+            <TextBox x:Name="P_KbTextBoxReadOnly" Header="唯讀輸入" IsReadOnly="True" Width="160" />
+            <ComboBox x:Name="P_KbComboBox" Header="鍵盤下拉" Width="160" />
+            <!-- ContentControl／UserControl：WPF 上預設就停得到、而且沒有 peer（坑 96 的那一類）。
+                 WinUI 上兩件事都不知道。各量一支沒寫 IsTabStop 的、一支明寫 True 的。 -->
+            <ContentControl x:Name="P_KbContentControl" Content="內容控制項" />
+            <ContentControl x:Name="P_KbContentControlTab" IsTabStop="True" Content="明寫進Tab的內容控制項" />
+            <local:ProbeUserControl x:Name="P_KbUserControl" Label="使用者控制項" />
+            <local:ProbeUserControl x:Name="P_KbUserControlTab" IsTabStop="True" Label="明寫進Tab的使用者控制項" />
+            <!-- 明寫 AutomationProperties.Name 會不會讓它進 UIA 樹（WPF 上不會：SilentRule 的「Name is not used」）。 -->
+            <ContentControl x:Name="P_KbNamedContentControl" AutomationProperties.Name="明寫名稱的內容控制項" Content="內容控制項乙" />
+            <!-- 第九輪第三批：語料上的 ContentControl 幾乎都不是「內容是一段字」，而是包著真的控制項
+                 （powertoys AdvancedPastePage：沒有 Content、只有 ContentTemplate，範本裡是 ToggleSwitch）
+                 或空的、等程式碼塞東西進去（livecharts2）。探針照語料的形狀寫，不是照自己想的寫。 -->
+            <ContentControl x:Name="P_KbCcTemplate">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="範本裡的按鈕" />
+                            <ToggleSwitch OffContent="" OnContent="" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+            <ContentControl x:Name="P_KbCcTemplateContent" Content="資料">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate>
+                        <ToggleSwitch OffContent="" OnContent="" />
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+            <ContentControl x:Name="P_KbCcButton">
+                <Button Content="內容控制項裡的按鈕" />
+            </ContentControl>
+            <ContentControl x:Name="P_KbCcEmpty" Width="120" Height="20" />
+            <!-- 不是 Control 的：WinUI 上它們連 IsTabStop 這個屬性都沒有。 -->
+            <ContentPresenter x:Name="P_KbContentPresenter" Content="內容呈現器" />
+            <Border x:Name="P_KbBorder" Background="LightGray" Width="120" Height="20"><TextBlock Text="外框裡的字" /></Border>
+            <Grid x:Name="P_KbGrid" Background="LightGray" Width="120" Height="20" />
+            <Rectangle x:Name="P_KbRectangle" Fill="Gray" Width="40" Height="20" />
+            <TextBlock x:Name="P_KbTextBlock" Text="純文字" />
+            <TextBlock x:Name="P_KbTextBlockSelectable" IsTextSelectionEnabled="True" Text="可以選取的文字" />
+            <TextBlock x:Name="P_KbTextWithLink">前面的字<Hyperlink x:Name="P_KbHyperlink">文字裡的連結</Hyperlink></TextBlock>
+            <ScrollViewer x:Name="P_KbScrollViewer" Height="40" Width="160">
+                <TextBlock Text="捲動區裡很高的字" Height="200" />
+            </ScrollViewer>
+            <ListView x:Name="P_KbListView" Height="80" Width="160">
+                <ListViewItem Content="鍵盤清單一" />
+                <ListViewItem Content="鍵盤清單二" />
+            </ListView>
+            <!-- TabFocusNavigation="Once"：Tab 只進一次，裡面靠方向鍵。 -->
+            <StackPanel x:Name="KbOnce" TabFocusNavigation="Once" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="P_KbOnceA" Content="只進一次甲" />
+                <Button x:Name="P_KbOnceB" Content="只進一次乙" />
+            </StackPanel>
+            <!-- ══ 第九輪第二批：第一批只量到幾種，規則要用的每一格都要有自己的一列 ══ -->
+            <!-- 其餘的控制項：預設停不停得到 -->
+            <ToggleButton x:Name="P_KbToggleButton" Content="鍵盤切換鈕" />
+            <RadioButton x:Name="P_KbRadioButton" Content="鍵盤選項" />
+            <Slider x:Name="P_KbSlider" Header="鍵盤滑桿" Width="160" />
+            <PasswordBox x:Name="P_KbPasswordBox" Header="鍵盤密碼" Width="160" />
+            <RepeatButton x:Name="P_KbRepeatButton" Content="鍵盤重複鈕" />
+            <AppBarButton x:Name="P_KbAppBarButton" Label="鍵盤工具列鈕" />
+            <local:ProbeControl x:Name="P_KbControl">
+                <local:ProbeControl.Template>
+                    <ControlTemplate TargetType="local:ProbeControl">
+                        <Border Background="LightGray" Width="120" Height="20"><TextBlock Text="樣板控制項" /></Border>
+                    </ControlTemplate>
+                </local:ProbeControl.Template>
+            </local:ProbeControl>
+            <!-- 其餘不是 Control 的（只有 Grid、Border 那幾種量過的話，「Panel 一律停不到」是推論） -->
+            <StackPanel x:Name="P_KbStackPanel" Background="LightGray" Width="120" Height="20" />
+            <Canvas x:Name="P_KbCanvas" Background="LightGray" Width="120" Height="20" />
+            <RelativePanel x:Name="P_KbRelativePanel" Background="LightGray" Width="120" Height="20" />
+            <Ellipse x:Name="P_KbEllipse" Fill="Gray" Width="20" Height="20" />
+            <Image x:Name="P_KbImage" Width="20" Height="20" Source="ms-appx:///nothing.png" />
+            <FontIcon x:Name="P_KbFontIcon" Glyph="&#xE8B7;" />
+            <RichTextBlock x:Name="P_KbRichTextBlock"><Paragraph>多格式文字</Paragraph></RichTextBlock>
+            <Viewbox x:Name="P_KbViewbox" Width="40" Height="20"><TextBlock Text="縮放框" /></Viewbox>
+            <!-- IsTabStop="False" 對每一種都有效嗎（第一批只量了 Button） -->
+            <CheckBox x:Name="P_KbNoTabCheckBox" IsTabStop="False" Content="不進Tab的核取" />
+            <RadioButton x:Name="P_KbNoTabRadioButton" IsTabStop="False" Content="不進Tab的選項" />
+            <ToggleButton x:Name="P_KbNoTabToggleButton" IsTabStop="False" Content="不進Tab的切換鈕" />
+            <ToggleSwitch x:Name="P_KbNoTabToggleSwitch" IsTabStop="False" Header="不進Tab的開關" />
+            <HyperlinkButton x:Name="P_KbNoTabHyperlinkButton" IsTabStop="False" Content="不進Tab的超連結" />
+            <TextBox x:Name="P_KbNoTabTextBox" IsTabStop="False" Header="不進Tab的輸入" Width="160" />
+            <PasswordBox x:Name="P_KbNoTabPasswordBox" IsTabStop="False" Header="不進Tab的密碼" Width="160" />
+            <ComboBox x:Name="P_KbNoTabComboBox" IsTabStop="False" Header="不進Tab的下拉" Width="160" />
+            <Slider x:Name="P_KbNoTabSlider" IsTabStop="False" Header="不進Tab的滑桿" Width="160" />
+            <!-- 不進 Tab，但有別的鍵盤入口嗎：存取鍵（Alt 再按字母）與快速鍵（Ctrl+字母）。
+                 按鍵由 MainWindow.xaml.cs 送，計 Click。字母刻意挑兩個別處沒用的。 -->
+            <Button x:Name="P_KbAccessKey" IsTabStop="False" AccessKey="Q" Content="有存取鍵的按鈕" />
+            <Button x:Name="P_KbAccel" IsTabStop="False" Content="有快速鍵的按鈕">
+                <Button.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="J" Modifiers="Control" />
+                </Button.KeyboardAccelerators>
+            </Button>
+            <!-- ══ 觸發：掛了滑鼠處理器的（處理器在 MainWindow.xaml.cs 掛，只計數）。
+                 P_KbActButton 是**正向對照**：Enter 一定要讓它的 Click 計到 1，
+                 不然注入的按鍵根本沒到，其餘的 0 全是假的（坑 2 的形狀）。 -->
+            <Border x:Name="P_KbActBorder" Background="LightGray" Width="120" Height="20"><TextBlock Text="點外框" /></Border>
+            <ContentControl x:Name="P_KbActContentControl" IsTabStop="True" Content="點內容控制項" />
+            <ContentControl x:Name="P_KbActContentControlPointer" IsTabStop="True" Content="按內容控制項" />
+            <local:ProbeUserControl x:Name="P_KbActUserControl" IsTabStop="True" Label="點使用者控制項" />
+            <local:ProbeControl x:Name="P_KbActControl">
+                <local:ProbeControl.Template>
+                    <ControlTemplate TargetType="local:ProbeControl">
+                        <Border Background="LightGray" Width="120" Height="20"><TextBlock Text="點樣板控制項" /></Border>
+                    </ControlTemplate>
+                </local:ProbeControl.Template>
+            </local:ProbeControl>
+            <Button x:Name="P_KbActButton" Content="點按鈕" />
+            <Button x:Name="KbEnd" Content="鍵盤終點" />
         </StackPanel>
 
         <!-- 第一輪：控制項自己帶內容 -->

@@ -21,7 +21,7 @@ xamla11y walk ./src/Views/Main.xaml                     # where Tab stops, in or
 > Requires the **.NET 10 runtime**. Reads XML, not WPF: it runs on Linux, Windows and macOS.
 > The tool is **0.x**: pin the version, a release can change which findings you get.
 >
-> **WPF only.** WinUI/UWP, Avalonia and MAUI files are recognised and reported as *not checked*.
+> **WPF, and the groups that were measured on WinUI/UWP.** Avalonia and MAUI files are recognised and reported as *not checked*.
 
 **On an existing project, the second line comes before CI.** Most WPF projects have never named a single input, so the
 first run can list dozens of findings. A gate that is red from day one gets switched off; the baseline
@@ -159,7 +159,7 @@ xamla11y --rules      # the frameworks section is in here, next to what it looks
 | | |
 |---|---|
 | **reads** | WPF |
-| **reads, names and target size** | WinUI/UWP |
+| **reads, the groups measured on WinUI** | WinUI/UWP |
 | **found, named, not audited** | Avalonia, .NET MAUI, Xamarin.Forms |
 
 Both `.xaml` and `.axaml` are scanned. `.axaml` is Avalonia's own extension, and this tool reads
@@ -175,16 +175,23 @@ WinUI naming really was measured against WinUI, not ported from WPF. *Which cont
 name from their content* differs by default `AutomationPeer` — WinUI does not flatten nested
 content into one string and WPF does, so the icon-plus-label button inside a `StackPanel` that is
 everywhere in real WinUI apps genuinely has no accessible name. That took a real WinUI window with
-its UI Automation tree read from outside: eight rounds, 172 probes, frozen in
-`prototype/WinUiOracle/facts/winui-names.txt`.
+its UI Automation tree read from outside, frozen in `prototype/WinUiOracle/facts/winui-names.txt`
+(`xamla11y --rules` prints how many probes, and which groups run — both counted, not typed).
 
-**Five groups run on WinUI files: the four name groups and target size.** Target size needed its
-own round, because WinUI's default styles raise some controls to a minimum size and WPF's do not —
-a `<CheckBox Width="20"/>` really is 20 wide in WPF, and lays out at **120** wide in WinUI, so
-reporting the number written in the XAML would be a false alarm on exactly three control types.
-The remaining groups (focus visible, tab order…) are still WPF-only measurements and do not run at
-all, so a project that is entirely WinUI still gives exit 3 — what is reported is real, silence
-from the other groups is not a pass.
+**On WinUI files the name groups, target size and the three keyboard groups run.** Each needed its
+own measurement, because the answers differ from WPF:
+
+- **Target size**: WinUI's default styles raise some controls to a minimum size and WPF's do not —
+  a `<CheckBox Width="20"/>` really is 20 wide in WPF, and lays out at **120** wide in WinUI.
+- **Keyboard** (mouse-only, tab order, silent tab stops): real Tab, Enter and Space key presses in
+  that window. A `UserControl` is **not** a tab stop by default in WinUI, and an
+  `AutomationProperties.Name` **does** put a `ContentControl` into the UI Automation tree — both
+  the opposite of WPF. A `ContentControl` that only hosts other controls still takes a tab stop of
+  its own, before them, and a screen reader says nothing there.
+
+Visible focus, same names and visible text in the name are still WPF-only measurements and do not
+run at all, so a project that is entirely WinUI still gives exit 3 — what is reported is real,
+silence from the other groups is not a pass.
 
 Avalonia has its own automation layer (UIA on Windows, AT-SPI on Linux, NSAccessibility on macOS),
 so it would also need a decision about which mapping is judged. MAUI means TalkBack and VoiceOver:

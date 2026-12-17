@@ -77,6 +77,16 @@ public sealed class WinUiTableTests
         probe.StartsWith("P_Sz", StringComparison.Ordinal);
 
     /// <summary>
+    /// 第九輪：**鍵盤**（mouse／tab-order／silent-stops）。量的是 <c>tab|</c> 與 <c>act|</c> 那幾列 ——
+    /// 真的按 Tab 停在哪、停到了按 Enter／空白鍵處理器跑不跑 —— 名稱是附帶的。
+    ///
+    /// ⚠ **排除不是「跳過」**：這一輪由 <see cref="The_keyboard_tables_match_the_tab_walk"/> 逐列釘住。
+    /// 「念成什麼型別」那一條照樣比（RichTextBlock 念成 Text 是這一輪量到的事實）。
+    /// </summary>
+    private static bool IsRoundNine(string probe) =>
+        probe.StartsWith("P_Kb", StringComparison.Ordinal);
+
+    /// <summary>
     /// 第四輪：ToolTip 會不會變成名稱。七個探針，答案是**不會，而且連 HelpText 都不會**。
     /// ⚠ 排除不是「跳過」：這七個由
     /// <see cref="WinUiNameTests.A_tooltip_never_becomes_the_name"/> 與
@@ -148,6 +158,107 @@ public sealed class WinUiTableTests
             .ToDictionary(e => (string)e.Attribute(x + "Name")!, e => e, StringComparer.Ordinal);
     }
 
+    /// <summary>第九輪的 tab| 列：真的按 Tab，第幾下停在哪。`in:P_X:Type` 是探針裡面的那個子元素。</summary>
+    private static List<string> TabStopsReached() =>
+        [.. File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
+            .Where(l => l.StartsWith("tab|", StringComparison.Ordinal) && !l.StartsWith("tab|[", StringComparison.Ordinal))
+            .Select(l => l.Split('|')[2])
+            .Select(id => id.StartsWith("in:", StringComparison.Ordinal) ? id.Split(':')[1] : id)];
+
+    private static Dictionary<string, string> ActRows() =>
+        File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"))
+            .Where(l => l.StartsWith("act|P_", StringComparison.Ordinal))
+            .ToDictionary(l => string.Join('|', l.Split('|')[1..3]), l => l, StringComparer.Ordinal);
+
+    /// <summary>探針的型別。專案自己的兩個類別換成它們代表的那一格。</summary>
+    private static string KbType(XElement e) => e.Name.LocalName switch
+    {
+        "ProbeUserControl" => "UserControl",
+        "ProbeControl" => "Control",
+        var t => t,
+    };
+
+    /// <summary>
+    /// 鍵盤那幾張表（<see cref="WinUi.TabStops"/>、<see cref="WinUi.NotTabStops"/>、
+    /// <see cref="WinUi.TabStopFalseMeasured"/>、<see cref="WinUi.SilentStops"/>、<see cref="WinUi.KeysDoNotTap"/>）
+    /// 逐列對第九輪量到的。**兩個方向都釘**：量到停得到、表卻沒列會紅；表列了、卻沒有一支探針證明它也會紅。
+    /// </summary>
+    [Fact]
+    public void The_keyboard_tables_match_the_tab_walk()
+    {
+        var probes = Probes();
+        var reached = TabStopsReached();
+        Assert.True(reached.Count >= 20, $"tab| 只有 {reached.Count} 列 —— 走訪根本沒跑到");
+        Assert.Contains("tab|[count]|35 presses", File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt")));
+        var absent = Absent().ToHashSet(StringComparer.Ordinal);
+
+        // 只看「什麼都沒設」的那一批：沒有 IsTabStop、沒有停用、不在 TabFocusNavigation="Once" 裡、不是觸發那一組
+        bool Plain(KeyValuePair<string, XElement> p) =>
+            IsRoundNine(p.Key) && !p.Key.StartsWith("P_KbAct", StringComparison.Ordinal)
+            && p.Value.Attribute("IsTabStop") is null && p.Value.Attribute("IsEnabled") is null
+            && p.Value.Attribute("AccessKey") is null && p.Value.Elements().All(c => !c.Name.LocalName.EndsWith(".KeyboardAccelerators", StringComparison.Ordinal))
+            && p.Value.Ancestors().All(a => a.Attribute("TabFocusNavigation") is null)
+            && p.Value.Name.LocalName is not ("Hyperlink" or "ListView" or "ListViewItem")    // 文字裡的連結與清單項目另外講
+            && p.Value.Attribute("AutomationProperties.Name") is null;
+        var plain = probes.Where(Plain).ToList();
+        Assert.True(plain.Count >= 30, $"只找到 {plain.Count} 支什麼都沒設的鍵盤探針");
+        foreach (var (probe, e) in plain)
+        {
+            var type = KbType(e);
+            if (reached.Contains(probe))
+                Assert.True(WinUi.TabStops.Contains(type), $"{probe}：真的按 Tab 停到了 <{type}>，但 TabStops 沒列它");
+            else
+                Assert.True(WinUi.NotTabStops.Contains(type), $"{probe}：真的按 Tab 停不到 <{type}>，但 NotTabStops 沒列它");
+        }
+        foreach (var type in WinUi.TabStops)
+            Assert.True(plain.Any(p => KbType(p.Value) == type && reached.Contains(p.Key)), $"表說 <{type}> 預設停得到，但沒有一支探針證明它");
+        foreach (var type in WinUi.NotTabStops)
+            Assert.True(plain.Any(p => KbType(p.Value) == type && !reached.Contains(p.Key)), $"表說 <{type}> 預設停不到，但沒有一支探針證明它");
+        Assert.Empty(WinUi.TabStops.Intersect(WinUi.NotTabStops));
+
+        // ⚠ UserControl 預設停不到，明寫 True 才停 —— 跟 WPF 不一樣，所以兩支都釘
+        Assert.DoesNotContain("P_KbUserControl", reached);
+        Assert.Contains("P_KbUserControlTab", reached);
+
+        // IsTabStop="False" 真的讓 Tab 跳過它
+        foreach (var type in WinUi.TabStopFalseMeasured)
+        {
+            var off = probes.Where(p => IsRoundNine(p.Key) && KbType(p.Value) == type && (string?)p.Value.Attribute("IsTabStop") == "False"
+                && p.Value.Attribute("AccessKey") is null && p.Value.Elements().All(c => !c.Name.LocalName.EndsWith(".KeyboardAccelerators", StringComparison.Ordinal))).ToList();
+            Assert.True(off.Count > 0, $"表說 <{type}> 的 IsTabStop=\"False\" 量過，但沒有這種探針");
+            foreach (var (probe, _) in off)
+                Assert.DoesNotContain(probe, reached);
+        }
+
+        // 停得到、卻不在 UIA 樹上
+        foreach (var type in WinUi.SilentStops)
+            Assert.True(probes.Any(p => IsRoundNine(p.Key) && KbType(p.Value) == type && reached.Contains(p.Key) && absent.Contains(p.Key)),
+                $"表說 <{type}> 停得到卻沒有節點，但沒有一支探針同時量到這兩件事");
+        // ⚠⚠ 明寫 Name 就進樹（跟 WPF 相反）：停得到、而且在樹上
+        Assert.Contains("P_KbNamedContentControl", reached);
+        Assert.DoesNotContain("P_KbNamedContentControl", absent);
+        Assert.Equal("明寫名稱的內容控制項", NameOf("P_KbNamedContentControl"));
+
+        // 停到了按 Enter／空白鍵，Tapped／PointerPressed 都不跑；正向對照的 Button 兩個鍵都 Click
+        var act = ActRows();
+        Assert.Contains("click=1", act["P_KbActButton|enter"]);
+        Assert.Contains("click=1", act["P_KbActButton|space"]);
+        foreach (var type in WinUi.KeysDoNotTap)
+        {
+            var rows = probes.Where(p => p.Key.StartsWith("P_KbAct", StringComparison.Ordinal) && KbType(p.Value) == type)
+                .SelectMany(p => new[] { act[p.Key + "|enter"], act[p.Key + "|space"] }).ToList();
+            Assert.True(rows.Count > 0, $"表說 <{type}> 按鍵不會觸發 Tapped，但沒有這種觸發探針");
+            foreach (var row in rows)
+                Assert.Contains("tapped=0|pointer=0|click=0", row);
+            Assert.True(probes.Any(p => p.Key.StartsWith("P_KbAct", StringComparison.Ordinal) && KbType(p.Value) == type && reached.Contains(p.Key)),
+                $"<{type}> 的觸發探針要停得到，不然「按鍵沒觸發」可能只是焦點沒進去");
+        }
+
+        // 不進 Tab 的兩條鍵盤入口都量到會按下去
+        Assert.Equal("act|P_KbAccessKey|alt-q|click=1", act["P_KbAccessKey|alt-q"]);
+        Assert.Equal("act|P_KbAccel|ctrl-j|click=1", act["P_KbAccel|ctrl-j"]);
+    }
+
     private static Dictionary<string, XElement> Probes()
     {
         var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -162,7 +273,7 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(93, measured.Count);                   // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15
+        Assert.Equal(131, measured.Count);                  // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15 ＋ 九 38
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
         // 第七輪加的 P_NestedGridOnly 也算第三輪那條事實（Button 只看一層），所以是 10 不是 9
@@ -177,7 +288,10 @@ public sealed class WinUiTableTests
         Assert.Equal(15, measured.Count(m => IsRoundEight(m.Probe)));
         // ⚠ 第七輪多九個，全部是 TreeView 宿主：TreeView 本來就不在 UIA 樹上（第五輪量過），
         //   而它長出來的 TreeViewItem **在**樹上 —— 這兩件事一起才是完整的答案。
-        Assert.Equal(22, Absent().Count);                   // 7 ＋ 五 3 ＋ 六 3 ＋ 七 9
+        Assert.Equal(22, Absent().Count(a => !IsRoundNine(a)));   // 7 ＋ 五 3 ＋ 六 3 ＋ 七 9
+        // 第九輪：38 支在樹上、24 支不在（不是 Control 的那一批，加上沒寫 Name 的 ContentControl／UserControl／Control，以及第三批照語料形狀寫的四個 ContentControl）
+        Assert.Equal(38, measured.Count(m => IsRoundNine(m.Probe)));
+        Assert.Equal(24, Absent().Count(IsRoundNine));
         Assert.Equal(measured.Count, Probes().Count(p => measured.Any(m => m.Probe == p.Key)));
     }
 
@@ -199,6 +313,7 @@ public sealed class WinUiTableTests
             if (IsRoundFour(probe)) continue;                // 見 IsRoundFour 的說明
             if (IsRoundSixScaffold(probe)) continue;         // 見 IsRoundSixScaffold 的說明
             if (IsRoundSeven(probe)) continue;               // 見 IsRoundSeven 的說明
+            if (IsRoundNine(probe)) continue;                // 見 IsRoundNine 的說明
             var e = probes[probe];
             var control = e.Name.LocalName;
             if (WinUi.SelfNaming.Contains(control)) continue; // ProgressRing 的名字是框架給的，不在 XAML 裡
@@ -236,7 +351,7 @@ public sealed class WinUiTableTests
     public void Nothing_named_in_the_tree_is_nothing_the_table_promises()
     {
         var probes = Probes();
-        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe) && !IsRoundEight(m.Probe)).Select(m => m.Probe).ToList();
+        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe) && !IsRoundEight(m.Probe) && !IsRoundNine(m.Probe)).Select(m => m.Probe).ToList();
         // 第五輪多一個：P_SplitButtonIconOnly（只有圖示的分割按鈕，量到的就是空的）
         // ＋第六輪四個：裸零件、宿主有名稱的零件、光禿呈現器的零件，以及沒設 Raw 的對照組
         // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox、
@@ -341,7 +456,9 @@ public sealed class WinUiTableTests
         // 第五輪三個（TreeViewNodes、MenuItem、ToggleMenuItem）＋ 第六輪三個
         // （沒有名稱的 ContentControl 宿主，以及兩個 AccessibilityView="Raw" 的）
         // ＋第七輪九個 TreeView 宿主
-        Assert.Equal(15, Absent().Count - absent.Count);
+        // ⚠ 第九輪的 P_Kb* 也有一批不在樹上（Border、Grid、ContentControl…），但那一輪量的是鍵盤，
+        //   而且 ContentControl「沒名稱時不在樹上、寫了 Name 就在」—— 那是 SilentStops 的事，不是 NoPeer 的
+        Assert.Equal(15, Absent().Count(a => !IsRoundNine(a)) - absent.Count);
         // 探針名字是 P_Peer<型別>，把型別切出來對表
         var types = absent.Select(a => a["P_Peer".Length..]).ToList();
         foreach (var type in types)
