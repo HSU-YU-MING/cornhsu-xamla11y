@@ -142,7 +142,7 @@ internal static class WinUiNameRule
             var target = (string?)tpl.Attribute("TargetType");
             if (!DefinedByProject(tpl, target))
             {
-                ctx.Blocked(check, e, FrameworkPartHint, control);
+                ctx.Blocked(check, e, FrameworkPartHint);
                 return;
             }
 
@@ -150,7 +150,7 @@ internal static class WinUiNameRule
             //     宿主那一格到底有沒有東西，這支看不到，所以是擋著而不是放過。
             if (FromTemplatedParent(e))
             {
-                ctx.Blocked(check, e, BoundPartHint, control);
+                ctx.Blocked(check, e, BoundPartHint);
                 return;
             }
 
@@ -158,7 +158,7 @@ internal static class WinUiNameRule
             //     跟 WPF 那一支（NameRules.cs）同一條判斷、同一句話，兩邊不要分家。
             if (Markup.NameOf(e) is { } part && part.StartsWith("PART_", StringComparison.Ordinal))
             {
-                ctx.Blocked(check, e, "a template part that its control names in code", control);
+                ctx.Blocked(check, e, "a template part that its control names in code");
                 return;
             }
 
@@ -176,10 +176,20 @@ internal static class WinUiNameRule
             // ⚠ **「量了，而量到的是量不到」不能跟「我還沒去量」講同一句話。**
             //   前者查過了、答案是這個工具拿不到；後者是我沒做。混成一句就是上一輪
             //   LabeledBy 那句謊的同一類 —— 理由寫錯，下次讀的人會去補一個補不出來的探針。
-            var why = WinUi.Unrealizable.Contains(control)
-                ? "a WinUI control the oracle probed but could not get onto the UIA tree"
-                : "a WinUI control no oracle probe has measured yet";
-            ctx.Blocked(check, e, why, control);
+            // ⚠ 只有**真的沒量過**的才算「不認得的控制項」。量了而量到的是「上不了樹」的那四種
+            //   （ComboBoxItem、MenuFlyoutItem、ToggleMenuFlyoutItem、TreeView）這個工具認得，
+            //   叫人家去寫 treatAs 是錯的建議 —— 寫了也不會變，它們就是上不了 UIA 樹。
+            if (WinUi.Unrealizable.Contains(control))
+            {
+                ctx.Blocked(check, e, "a WinUI control the oracle probed but could not get onto the UIA tree");
+                return;
+            }
+            // ⚠ 這一行傳 control（= 上「不認得的控制項」清單）是**對的**，但沒有測試蓋得到：
+            //   第七輪之後沒有任何一種被判定的型別走得到這裡，而
+            //   WinUiNameTests.The_two_kinds_of_not_measured_give_different_reasons 正是在禁止這件事。
+            //   所以它是「給以後加了型別卻忘了寫探針的人」的安全網 —— 那條測試會先紅。
+            //   變異測試把這個引數拿掉不會有人紅,知道就好,不要因此以為它沒用。
+            ctx.Blocked(check, e, "a WinUI control no oracle probe has measured yet", control);
             return;
         }
 
@@ -189,7 +199,7 @@ internal static class WinUiNameRule
         //   check-names ok 5 WRONG 0），在 WPF 上不判等於把真的缺名稱默默放過去。
         if (e.Attribute(Uid) is not null)
         {
-            ctx.Blocked(check, e, "x:Uid brings the name in from a .resw this tool cannot read", control);
+            ctx.Blocked(check, e, "x:Uid brings the name in from a .resw this tool cannot read");
             return;
         }
 
@@ -197,7 +207,7 @@ internal static class WinUiNameRule
         var named = (string?)e.Attribute("AutomationProperties.Name");
         if (WinUi.NameAttributeCounts(named))
         {
-            if (Markup.IsMarkup(named)) { ctx.Blocked(check, e, "the name comes from data at run time", control); return; }
+            if (Markup.IsMarkup(named)) { ctx.Blocked(check, e, "the name comes from data at run time"); return; }
             Say(ctx, e, control, check, named!);
             return;
         }
@@ -208,7 +218,7 @@ internal static class WinUiNameRule
         //   而把那段解析出來這一版沒做。回 Pass 會是假綠燈，所以停在「不知道」。
         if (e.Attribute("AutomationProperties.LabeledBy") is not null)
         {
-            ctx.Blocked(check, e, "AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet", control);
+            ctx.Blocked(check, e, "AutomationProperties.LabeledBy names it; this tool does not resolve the target's text yet");
             return;
         }
 
@@ -340,13 +350,13 @@ internal static class WinUiNameRule
                               ?? (string?)tpl.Attribute("DataType"));
         if (declared is null)
         {
-            ctx.Blocked(check, e, ItemToStringHint, control);
+            ctx.Blocked(check, e, ItemToStringHint);
             return;
         }
         switch (ctx.Project.Code.ReadingOf(declared))
         {
             case Reading.Text: ctx.Pass(check, e); return;
-            case Reading.Unknown: ctx.Blocked(check, e, ItemToStringHint, control); return;
+            case Reading.Unknown: ctx.Blocked(check, e, ItemToStringHint); return;
             default:
                 ctx.Report(Kinds.ItemTypeName, e,
                     $"<{control}> has no text, so its name is the item's type name ({Context.Show(declared)})"
@@ -361,7 +371,7 @@ internal static class WinUiNameRule
     private static void Judge(Context ctx, XElement e, string control, string check, string? text)
     {
         if (text is null) { Missing(ctx, e, control, check); return; }
-        if (Markup.IsMarkup(text)) { ctx.Blocked(check, e, "the name comes from data at run time", control); return; }
+        if (Markup.IsMarkup(text)) { ctx.Blocked(check, e, "the name comes from data at run time"); return; }
         Say(ctx, e, control, check, text);
     }
 
@@ -375,7 +385,7 @@ internal static class WinUiNameRule
         switch (judged.Kind)
         {
             case NameKind.Named: ctx.Pass(check, e); return;
-            case NameKind.DataBound: ctx.Blocked(check, e, "the name comes from data at run time", control); return;
+            case NameKind.DataBound: ctx.Blocked(check, e, "the name comes from data at run time"); return;
             case NameKind.Missing: Missing(ctx, e, control, check); return;
             default:
                 ctx.Report(Kinds.MeaninglessName, e, $"<{control}> has an unreadable accessible name ({NameResolver.Escape(judged.Text ?? text)}): {judged.Why}", check: check, control: control);

@@ -390,6 +390,53 @@ powertoys 2（`ArchiveControl.xaml`）、stylophone 1（`FoldersPage.xaml:25`）
 powertoys 那 2 處有 `AutomationProperties.Name="{x:Bind Name}"`，所以走「名稱來自執行時的資料」，
 不是這一條。全語料跑過：5 處「還沒量過」歸零，換成 3 筆真的 finding，其餘專案一筆都沒變。
 
+### 「不認得的控制項」清單以前有 69% 是假的（2026-12-17 修）
+
+`ctx.Blocked(check, e, reason, control)` 的第四個引數**就是**「把這個控制項加進『不認得的
+控制項』清單」—— `Judgement.Control` 這個欄位在整個程式裡只有這一個消費者。所以傳它等於說
+「我不知道這是什麼，請用 treatAs 告訴我」。
+
+而 `WinUiNameRule` 的 11 個 Blocked 位置裡有 **10 個傳了它卻認得那個控制項**。結果：
+
+```
+<Button AutomationProperties.Name="{Binding Label}" />
+→ 不認得的控制項：Button ×1（知道是什麼的話寫在 xamla11y.config.json："treatAs": { "Button": "Button" }）
+```
+
+**叫人家把 Button 宣告成 Button。** 語料上這樣的位置有 **1351 處**
+（powertoys 1168、autodarkmode 97、stylophone 63、nugetpe 23），真正該在清單上的訊號
+（`CustomSlider`、`ClickAutomationEventButton` 這種）被埋掉了。修完剩 **7 處**。
+
+⚠ **判定一個字都沒改**：60 個專案的退出碼與 finding 數一筆都沒變。這只動建議。
+
+#### 留著傳 control 的只有兩處，而且是刻意的
+
+| 位置 | 為什麼留著 |
+|---|---|
+| `!WinUi.Measured.Contains(control)` 且**不在** `Unrealizable` | 真的沒量過，treatAs 幫得上忙 |
+| `NameSource` 的 `default:` | 連名稱來源都不知道 |
+
+⚠ `Unrealizable` 那四種（`ComboBoxItem`、`MenuFlyoutItem`、`ToggleMenuFlyoutItem`、`TreeView`）
+**也拿掉了**：這個工具認得它們，是量過才知道它們上不了 UIA 樹，寫 treatAs 也不會變。
+光這四種就佔了 467 處。
+
+#### ⚠ 量這件事的時候，我自己用錯了尺
+
+一開始我拿 `WinUi.Measured` 當「工具認得嗎」的尺去掃**全部** 60 個專案，得到「2073 處是假的」。
+那個數字**是錯的**：WPF 專案裡的 `AppBarButton`、`ToggleSwitch` 是**那些專案自己定義的類別**
+（modernwpf 真的有 `AppBarButton.cs`、`ToggleSwitch.cs`），跟 WinUI 同名而已，對它們講
+「不認得，請用 treatAs」是**對的建議**。跨框架同名把兩件事混成一件。
+
+正確的做法是看**我改的那支規則實際影響了哪些專案**：只有四個，就是那四個 WinUI 專案，
+1351 → 7。以後要量這種「清單裡有多少是假的」，別拿型別表當尺，要看改動實際碰到的範圍。
+
+#### 還剩 7 處沒處理（powertoys），機制不一樣
+
+`CustomSlider ×3`、`ClickAutomationEventButton ×1` 是真的沒量過，建議是對的。
+另外 `GridView ×2`、`ToggleSwitch ×1` 是量過的，卻還在清單上 —— 因為 powertoys 自己有一個
+`ToggleSwitch.cs`（UI 測試用的輔助類別），`Project.ControlOf` 走 `_classes` 那條回了 null，
+根本沒進 WinUI 的規則。**那是另一個機制**（專案自訂了同名類別），3 處對 1351 處，沒混進來修。
+
 ### 語料：＋8 筆，每一筆都看過原始 XAML
 
 powertoys 320 → 325、autodarkmode 45 → 47、stylophone 31 → 32。
@@ -648,10 +695,36 @@ part|AddButton|新增新的索引標籤
 `P_NotRaw` 在、名稱是空的）。那棵正是螢幕閱讀器走的 control view，所以這不是
 「讀不到」而是「它不在」—— 不在樹上的元素沒有名稱可言（坑 114）。
 
-⚠ **這不代表「把可互動的控制項藏起來」沒問題。** powertoys 那個 `<ListView>` 是
-可點選的清單，卻被標成 `Raw`，螢幕閱讀器完全看不到它 —— 那很可能是個真問題，
-只是**另一條還沒有人寫的規則**。這一輪只負責不再拿「沒有名稱」去報它。
+⚠ **「把可互動的控制項藏起來」查過了，結論是：不要寫那條規則（2026-12-17）。**
+上面原本寫 powertoys 那個 `<ListView>`「很可能是個真問題」—— **那句話是錯的，我當時沒有
+看它周圍的標記**。全語料 189 處 `AccessibilityView="Raw"` 逐處看過之後：
 
+| 標在什麼上 | 處數 | 是不是問題 |
+|---|---:|---|
+| 裝飾與容器（`FontIcon`、`TextBlock`、`Grid`、`Image`…） | 175 | 不是。藏裝飾正是這個屬性的用途 |
+| 可互動控制項，但在 `ControlTemplate` 裡 | 12 | 不是。零件被藏起來、語意由外面那個控制項負責 |
+| 可互動控制項，直接寫在畫面上 | **2** | **也不是，見下面** |
+
+那 2 處都在 powertoys 的 `Controls/ContextMenu.xaml`（`ListView` 224、`TextBox` 250），
+而它們正上方就是這個：
+
+```xml
+<TextBlock x:Name="NarratorAnnouncer" Width="0" Height="0"
+           AutomationProperties.AccessibilityView="Content"
+           AutomationProperties.LiveSetting="Assertive" />
+```
+
+`ContextMenu.xaml.cs:321` 的 `RaiseNarratorNotification` 真的拿它
+`RaiseNotificationEvent` —— **powertoys 是刻意自己接管朗讀**，把清單與輸入框移出樹、
+改用即時區域主動播報。那是比平均更有無障礙意識的寫法，不是 bug。
+
+**所以這條規則能站的語料是 0 處。** 寫下去就是一條只會誤報的規則 ——
+而且會剛好對著整個語料裡最用心處理無障礙的那個地方開火（憲法第 4 條：
+永遠開火的閘門會被關掉；XamlFit 的坑 158 也是同一件事：路線圖上的規則要先有語料
+證明它卡住了）。
+
+⚠ **這不是「以後也不要寫」**：哪天語料裡出現「可互動、直接寫在畫面上、而且附近沒有任何
+即時區域或替代朗讀機制」的位置，再回來看。判斷條件就是上面那張表加這個但書。
 ### 這一輪在語料上的淨效果：少一筆假紅燈
 
 30 處全部還是擋著或放過，**一筆都沒有變成 finding**。唯一的數字變化是 powertoys
@@ -795,6 +868,9 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 102 | **`read-names.ps1 -NoBuild` 會讀到上一次的 exe** | 改了 `MainWindow.xaml` 再帶 `-NoBuild`，量到的是**舊視窗**，而眼睛看的是新 XAML。實際踩到的樣子是「read 0 probes」，但運氣差一點就是**乾淨地通過** —— 跟「`mv` 會讓 `dotnet build` 跳過重建」同一類 | 2026-12-16 驗 read-names.ps1 的四條退出路徑 |
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
+| 120 | **判一段標記之前沒看它周圍** | 把 powertoys 的 `<ListView AccessibilityView="Raw">` 寫成「很可能是個真問題」，還列進待辦。它正上方就有一個 `LiveSetting="Assertive"` 的朗讀元素，code-behind 真的在 `RaiseNotificationEvent` —— 人家是刻意自己接管朗讀。**要寫一條規則之前，先把它會開火的每一處連同上下文讀過**；189 處讀完之後，能站的語料是 0 處。 |
+| 119 | **量「有多少是假的」卻拿錯尺** | 拿 `WinUi.Measured` 去掃全部 60 個專案，算出「2073 處是假的」。WPF 專案裡的 `AppBarButton` 是**它們自己定義的類別**（modernwpf 真的有 `AppBarButton.cs`），跟 WinUI 同名而已，建議其實是對的。正確的是看改動實際碰到哪些專案（四個，1351 → 7）。**跨框架同名會把兩件事混成一件。** |
+| 118 | **引數的意思藏在呼叫端看不到的地方** | `ctx.Blocked(…, control)` 的第四個引數等於「列為不認得的控制項」，但從呼叫端完全看不出來，所以 11 處裡有 10 處傳錯，叫人家把 Button 宣告成 Button（語料 1351 處）。`Judgement.Control` 全程式只有那一個消費者，等於那個引數**就是**那份清單。 |
 | 117 | **「沒有東西可查」被拿去講「沒查」** | HTML 報告候選 0 就印「沒有東西可查」，於是純 Avalonia 專案（一個檔都沒分析）的 11 組全部拿到這句話 —— 一張完整的清白證明，發給一個讀不了的專案。⚠ 而那段程式**自己的註解**寫著「看的人要分得出『沒有東西可查』跟『沒查』」，釘它的測試 summary 也這樣寫、斷言卻只做了前者。**註解與測試名稱講對了不代表程式做對了**，這是第三次（坑 112、116 同類） | 全語料 102 組被誤標 |
 | 116 | **兩種完全不同的情形共用一句話，括號裡補一段救不了** | 「都不是 WPF……結果不可信」同時給純 Avalonia（一個檔都沒分析）跟純 WinUI（名稱全查過、報了 47 筆）用。後者加了「（其中 19 個只查了名稱）」想補救，但**句子的主幹還是「都不是 WPF」**，讀起來仍然像什麼都沒查。要分成兩句才算分得開 —— 跟坑 112 同一類，而且同樣是「寫得很像有道理」所以沒人質疑 | 那道門的分母這一輪 |
 | 115 | **手列的清單抓不到你新加的東西** | `Every_reason_this_rule_gives_has_a_chinese_translation` 的理由清單是手打的，所以第六輪新加的兩句一句都沒被檢查，清單裡還留著一句規則早就不再吐的話。改成從 `WinUiNameRule.cs` 抽字串之後，**立刻抓到 `default:` 分支那句從來沒有中文** —— 跟 PR #59 同一種漏，只是躲在另一條路上。手列的清單等於沒有清單 | 第六輪的變異測試 |
