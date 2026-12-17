@@ -78,29 +78,38 @@ internal static class Usage
         if (lang.IsZh)
         {
             o.WriteLine("  讀                    WPF");
-            o.WriteLine("  找到、點名、不稽核    WinUI／UWP、Avalonia、.NET MAUI、Xamarin.Forms");
+            o.WriteLine("  讀，但只查名稱        WinUI／UWP（名稱那四組；其餘幾組不跑，見下面）");
+            o.WriteLine("  找到、點名、不稽核    Avalonia、.NET MAUI、Xamarin.Forms");
             o.WriteLine("  .xaml 與 .axaml 都會掃。.axaml 是 Avalonia 的慣用副檔名 —— 從來不看它的工具會對一個");
             o.WriteLine("  Avalonia 專案說「找不到 XAML 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。");
             o.WriteLine();
             o.WriteLine("  這裡的名稱規則是對真的 WPF 視窗、UI Automation、Axe-Windows 與 NVDA 實查出來的。");
-            o.WriteLine("  宣稱支援而沒有實查過，比不支援糟 —— 所以別的框架的檔案是被點名，不是被猜。");
-            o.WriteLine("  WinUI 用同一套 UI Automation，規則概念可以移植，但「哪些控制項型別會從內容自動得到");
-            o.WriteLine("  名稱」的預設 AutomationPeer 不一樣，要對 WinUI 重查一遍才敢說支援。");
+            o.WriteLine("  宣稱支援而沒有實查過，比不支援糟 —— 所以沒查過的框架是被點名，不是被猜；查過的才判。");
+            o.WriteLine("  WinUI 的名稱是真的對 WinUI 量過的：「哪些控制項型別會從內容自動得到名稱」的預設");
+            o.WriteLine("  AutomationPeer 跟 WPF 不一樣（WinUI 不會把巢狀內容攤平成一串字，WPF 會），所以開了一個");
+            o.WriteLine("  真的 WinUI 視窗、從外面讀 UI Automation 樹，七輪、143 支探針。其餘那幾組（焦點看得見、");
+            o.WriteLine("  Tab 順序、點擊目標大小…）還是只對 WPF 查過、一條都不跑 —— 所以整包都是 WinUI 的專案");
+            o.WriteLine("  照樣回 exit 3：名稱那幾筆是真的，其餘那幾組的沉默不是通過。");
         }
         else
         {
             o.WriteLine("  reads                        WPF");
-            o.WriteLine("  found, named, not audited    WinUI/UWP, Avalonia, .NET MAUI, Xamarin.Forms");
+            o.WriteLine("  reads, names only            WinUI/UWP (the four name groups; the rest do not run, see below)");
+            o.WriteLine("  found, named, not audited    Avalonia, .NET MAUI, Xamarin.Forms");
             o.WriteLine("  Both .xaml and .axaml are scanned. .axaml is Avalonia's own extension, and a tool that");
             o.WriteLine("  never looks at it tells an Avalonia project 'no XAML files found' — which reads exactly");
             o.WriteLine("  like 'you gave me the wrong path'.");
             o.WriteLine();
             o.WriteLine("  The naming rules here were checked against real WPF windows, UI Automation, Axe-Windows");
-            o.WriteLine("  and NVDA. Claiming a framework without checking it is worse than not supporting it, so");
-            o.WriteLine("  files from another framework are named rather than guessed at.");
-            o.WriteLine("  WinUI uses the same UI Automation and the rules would port, but which control types get");
-            o.WriteLine("  a name from their content differs by default AutomationPeer: that needs checking against");
-            o.WriteLine("  WinUI before the support can be claimed.");
+            o.WriteLine("  and NVDA. Claiming a framework without checking it is worse than not supporting it, so a");
+            o.WriteLine("  framework that has not been checked is named rather than guessed at; only what was measured");
+            o.WriteLine("  gets judged.");
+            o.WriteLine("  WinUI naming really was measured against WinUI: which control types get a name from their");
+            o.WriteLine("  content differs by default AutomationPeer (WinUI does not flatten nested content into one");
+            o.WriteLine("  string, WPF does), so a real WinUI window was opened and its UI Automation tree read from");
+            o.WriteLine("  outside — seven rounds, 143 probes. The other groups (focus visible, tab order, target size…)");
+            o.WriteLine("  are still WPF-only measurements and do not run at all, so a project that is entirely WinUI");
+            o.WriteLine("  still gives exit 3: the name findings are real, silence from the other groups is not a pass.");
         }
 
         void One(Kind k)

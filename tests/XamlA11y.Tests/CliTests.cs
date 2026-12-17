@@ -140,6 +140,20 @@ public sealed class CliTests
         // 宣稱支援而沒實查過比不支援糟（憲法第 3 條）：理由要在，不是只有結論
         Assert.Contains(lang == "zh-Hant" ? "實查" : "checked against", text, StringComparison.Ordinal);
         Assert.Contains("AutomationPeer", text, StringComparison.Ordinal);
+
+        // ⚠⚠ 反過來那一邊也要擋：**明明查了卻說沒查**。WinUI 的檔現在真的跑名稱那四組
+        //   （七輪量測、語料上報出數百筆），所以它**不可以**還留在「找到、點名、不稽核」那一列 ——
+        //   那句話會讓使用者以為把 WinUI 專案丟進來只會被點名跳過，結果拿到一疊 finding。
+        //   2026-12-17 實際發生過：判定接上去了，而這一節、兩份 README、XamlAudit 的跨工具矩陣
+        //   與 CLAUDE.md 四處全都還寫著舊的那一句。
+        var notAudited = lang == "zh-Hant" ? "找到、點名、不稽核" : "found, named, not audited";
+        var line = text.Split('\n').Single(l => l.Contains(notAudited, StringComparison.Ordinal));
+        Assert.DoesNotContain("WinUI", line, StringComparison.Ordinal);
+        // 而它要出現在自己那一列，講清楚只查了名稱 —— 只把它從上面那一列拿掉會讓它整個消失
+        var namesOnly = lang == "zh-Hant" ? "只查名稱" : "names only";
+        Assert.Contains("WinUI", text.Split('\n').Single(l => l.Contains(namesOnly, StringComparison.Ordinal)), StringComparison.Ordinal);
+        // 其餘那幾組不跑，所以純 WinUI 的專案照樣不可信：這一句不能被縮掉
+        Assert.Contains("exit 3", text, StringComparison.Ordinal);
     }
 
     [Fact] // 四件套對齊：另外三支的規則目錄只能是旗標（裸的 rules 關鍵字會跟同名資料夾撞，

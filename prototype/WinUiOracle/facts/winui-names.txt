@@ -58,9 +58,11 @@
 #    那幾列 peer 寫 absent：C_TreeViewNodes（整個 TreeView 都不在樹上）、
 #    P_MenuItem 與 P_ToggleMenuItem（MenuFlyout 關著的時候項目不會被實體化），
 #    加上第二輪就知道的 ComboBoxItem。跟坑 105 同一個形狀。
-#    ⚠ 還有一種連探針都寫不出來：**TreeViewItem 不能直接當 TreeView 的子元素**，
-#    XamlCompiler 會失敗（實測）—— 它只能寫在 ItemTemplate 裡。語料上真的有人這樣寫
-#    （nugetpe 的 muxc:TreeViewItem、powertoys 的 TreeViewItem，共 9 處），所以它維持擋著。
+#    ⚠ TreeViewItem 一度列在這裡，寫著「連探針都寫不出來」—— **第七輪量掉了，這句話已經是歷史**。
+#    它確實不能直接當 TreeView 的子元素（XamlCompiler 會失敗，實測），但寫在 ItemTemplate 裡
+#    就量得到，而語料那幾處本來就都是那樣寫的。九支探針在下面（P_Tvi*），已經接上判定、不再擋著。
+#    ⚠ 原本這裡寫「共 9 處」，那是數 grep 行數來的；真正是元素的只有 5 處、三個專案
+#    （nugetpe 2、powertoys 2、stylophone 1）。
 #
 # 7. ⚠ **P_ProgressRing 的名稱既不是內容也不是作者給的 —— 是框架自己的在地化字串**
 #    （這台機器顯示語言 zh-TW，所以是「忙碌」，而且**後面帶一個空格**）。
