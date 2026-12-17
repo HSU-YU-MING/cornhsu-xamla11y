@@ -27,9 +27,10 @@ public sealed partial class Project
     public IReadOnlyList<(string File, string Dialect)> Foreign { get; init; } = [];
 
     /// <summary>
-    /// WinUI／UWP 的檔：**只跑名稱那一組規則**，其餘十三種是對 WPF 實查出來的，不套。
+    /// WinUI／UWP 的檔：**只跑量過 WinUI 的那幾組**（名稱四組加 target-size，見 `WinUiRules.Ran`），
+    /// 其餘那幾種是對 WPF 實查出來的，不套。
     ///
-    /// ⚠ 這些檔**同時**還留在 <see cref="Foreign"/> 裡，是刻意的：那十三種規則真的沒跑，
+    /// ⚠ 這些檔**同時**還留在 <see cref="Foreign"/> 裡，是刻意的：那幾種規則真的沒跑，
     /// 所以「只有 X% 是 WPF」那道門與各報告的方言統計一個字都不會變。
     /// 要改那道門的語意是另一件事，要另外量（它會動到退出碼）。
     /// </summary>

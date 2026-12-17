@@ -10,6 +10,54 @@
     <ScrollViewer>
     <StackPanel x:Name="Root" Padding="12" Spacing="6">
 
+        <!-- ══ 第八輪：點擊範圍的大小（target-size）══════════════════════════
+             問的只有一件事：**明寫的 Width／Height 比主題的最小尺寸小的時候，排出來是哪一個。**
+             WinUI SDK 的 generic.xaml 裡 CheckBox 的 MinWidth 是 120、RadioButton 寫死 120、
+             TextBox／PasswordBox 是 64×32，而 **WPF 這幾種一個最小尺寸都沒有** ——
+             所以 WPF 那支規則（SizeRule）照搬過來，CheckBox／RadioButton／輸入框會是一批假紅燈。
+             讀 SDK 的原始碼算證據，但版面的交互作用要量過才算數（憲法第 3 條）。
+
+             ⚠⚠ **這一段一定要擺在最前面、而且要橫的。** 量的是 UIA 的 BoundingRectangle，
+                而捲出畫面的元素那個矩形是空的 —— 第一版把它擺在檔尾，12 支裡 10 支量到
+                `offscreen`。名稱在畫面外照樣讀得到（整張表本來就大半在畫面外），所以
+                **只有這一種列挑位置**。橫的是為了只往下推一列的高度，不要把別的探針擠出畫面。
+             ⚠ 每一個都要 `VerticalAlignment="Top"`：橫向 StackPanel 的子元素預設垂直拉滿，
+                沒設高度的那幾個會量到面板的高（= 最高的那個），而不是自己的高。
+             ⚠ 外層面板**刻意不叫 P_**：面板不在 control view 上，叫 P_ 會多一列 absent。 -->
+        <StackPanel x:Name="SzHost" Orientation="Horizontal" HorizontalAlignment="Left" Spacing="4">
+            <!-- 明寫 20×20：比 24 小，也比每一個主題最小值小 -->
+            <Button x:Name="P_SzButton" Width="20" Height="20" VerticalAlignment="Top" />
+            <ToggleButton x:Name="P_SzToggleButton" Width="20" Height="20" VerticalAlignment="Top" />
+            <RepeatButton x:Name="P_SzRepeatButton" Width="20" Height="20" VerticalAlignment="Top" />
+            <CheckBox x:Name="P_SzCheckBox" Width="20" Height="20" VerticalAlignment="Top" />
+            <RadioButton x:Name="P_SzRadioButton" Width="20" Height="20" VerticalAlignment="Top" />
+            <TextBox x:Name="P_SzTextBox" Width="20" Height="20" VerticalAlignment="Top" />
+            <PasswordBox x:Name="P_SzPasswordBox" Width="20" Height="20" VerticalAlignment="Top" />
+            <ComboBox x:Name="P_SzComboBox" Width="20" Height="20" VerticalAlignment="Top" />
+            <!-- 對照組：什麼都不設，看平台預設（規則本來就不判這一種，記下來是為了下次不用再查） -->
+            <Button x:Name="P_SzBareButton" Content="字" VerticalAlignment="Top" />
+            <CheckBox x:Name="P_SzBareCheckBox" Content="字" VerticalAlignment="Top" />
+            <TextBox x:Name="P_SzBareTextBox" VerticalAlignment="Top" />
+            <ComboBox x:Name="P_SzBareComboBox" VerticalAlignment="Top" />
+            <!-- ⚠ **明寫的 MinWidth／MinHeight 贏不贏得過佈景的 Setter。**
+                 依賴性屬性的優先序說「本地值 > 樣式 Setter」，所以這裡應該是 32x26 不是 120x32。
+                 語料裡真的有（nugetpe 的 TreeViewItem.xaml:124 寫 MinWidth="32"），
+                 而消費端如果無條件套下限，那一筆的數字就是錯的。**這是優先序的主張，要量。** -->
+            <CheckBox x:Name="P_SzMinCheckBox" Width="20" Height="20" MinWidth="32" MinHeight="26" VerticalAlignment="Top" />
+            <!-- 格子把寬度卡在 10，而主題的最小值是 120：**哪一個贏。**
+                 消費端的 SizeRule 裡，Grid 格子是上界（Math.Min）、主題最小值是下界，
+                 兩者矛盾的時候誰贏決定了「審核得出來嗎」。**這一組之前是推的，不是量的。**
+                 P_SzGridButton 是對照組（沒有下限），沒它的話分不出「格子沒卡住」跟「下限贏了」。 -->
+            <Grid VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="10" />
+                </Grid.ColumnDefinitions>
+                <CheckBox x:Name="P_SzGridCheckBox" Grid.Column="0" Width="20" Height="20" VerticalAlignment="Top" />
+                <Button x:Name="P_SzGridButton" Grid.Column="1" Width="20" Height="20" VerticalAlignment="Top" />
+            </Grid>
+        </StackPanel>
+
         <!-- 第一輪：控制項自己帶內容 -->
         <Button x:Name="P_Button" Content="按鈕的字" />
         <CheckBox x:Name="P_CheckBox" Content="核取方塊的字" />

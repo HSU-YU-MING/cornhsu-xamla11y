@@ -10,8 +10,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   `list-names`／`item-names`）在 WinUI 的檔上真的會跑，而且是對真的 WinUI 視窗量了七輪、
   143 支探針得來的。但 `--rules` 的框架那一節、兩份 README 都還把 WinUI 放在
   「找到、點名、不稽核」那一列 —— 照那句話讀的人會以為 WinUI 專案只會被點名跳過，
-  結果拿到一疊 finding。現在分成三列，WinUI 自己一列「讀，但只查名稱」，
-  並寫明其餘那幾組（焦點看得見、Tab 順序、點擊目標大小…）還是只對 WPF 查過、一條都不跑，
+  結果拿到一疊 finding。現在分成三列，WinUI 自己一列（這一版發出去是「讀，查名稱與點擊目標大小」
+  —— 見下面 Added 那一筆，`target-size` 是同一版加上去的），
+  並寫明其餘那幾組（焦點看得見、Tab 順序…）還是只對 WPF 查過、一條都不跑，
   所以整包都是 WinUI 的專案**照樣回 exit 3**：名稱那幾筆是真的，其餘那幾組的沉默不是通過。
   ⚠ **判定與輸出一個字都沒改**，改的只有它怎麼描述自己。憲法第 3 條擋的是「宣稱沒查過的
   支援」，這一筆是反過來的那一邊 —— **查了卻說沒查**，而那同樣會讓人誤判工具的結果。
@@ -25,6 +26,29 @@ This project follows [Semantic Versioning](https://semver.org/).
   也不會變。⚠ **判定一個字都沒改**：60 個專案的退出碼與 finding 數一筆都沒變，只動建議。
 
 ### Added
+- **WinUI 的檔現在也查點擊目標大小（`target-size`），這是名稱之外的第一組。**
+  WinUI 的預設樣式會把幾種控制項撐到最小尺寸，而 **WPF 一個都沒有** ——
+  `<CheckBox Width="20"/>` 在 WPF 上真的是 20 寬、該報；在 WinUI 上排出來是 **120** 寬。
+  所以把 WPF 那支規則直接套過來，會對 WinUI 的 `CheckBox`、`RadioButton`、`TextBox`
+  整批誤報。量到的（14 支探針，第八輪）：
+
+  | 預設樣式 | 最小寬 | 最小高 |
+  |---|---|---|
+  | `CheckBox` | 120 | 32 |
+  | `RadioButton` | 120 | （沒有） |
+  | `TextBox` | 64 | 32 |
+  | `Button`／`ToggleButton`／`RepeatButton`／`PasswordBox`／`ComboBox` | （沒有） | （沒有） |
+
+  ⚠ `PasswordBox` **跟 `TextBox` 不一樣**，`ComboBox` 雖然主題裡有 `ComboBoxThemeMinWidth`
+  與 `ComboBoxMinHeight` 兩個常數，樣式也沒拿它們當 Setter —— 兩格都是量出來的，不是推的。
+  ⚠ 量到的最小值全部 ≥ 24，所以後果不是「門檻變嚴」，是**有幾種永遠不可能太小**。
+  ⚠ 沒設大小的仍然不是候選（WCAG 2.5.8 的例外，也是這條規則的全部前提）。
+  ⚠ **專案自己寫了 `MinWidth`／`MinHeight` 就沒有下限**（本地值贏過樣式 Setter，也是量過的）。
+- **那句「幾組跑了、幾組沒跑」跟著變成 5／6，而且不再叫它們「名稱那幾組」。**
+  純 WinUI 專案的理由句以前寫「名稱那 4 組真的跑過了，但其餘 7 組…」，
+  `target-size` 不是名稱那一組，照原句印會說成「名稱那 5 組」。
+  ⚠ **那道 exit 3 的門沒有變鬆**：整包都是 WinUI 的專案照樣不可信 ——
+  五組跑過、六組一條都沒跑，修完那五組就發「通過」會是假綠燈。
 - **WinUI 的 `<TreeViewItem>` 沒有文字時，報告會講出它念起來是什麼。** 以前它走「還沒有探針
   量過」那條、整個被擋著。第七輪在真的 WinUI 視窗上量了九支探針，得到兩件它跟其他 Content
   控制項**不一樣**的事：

@@ -119,7 +119,7 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 | | |
 |---|---|
 | **讀** | WPF |
-| **讀，但只查名稱** | WinUI／UWP |
+| **讀，查名稱與點擊目標大小** | WinUI／UWP |
 | **找到、點名、不稽核** | Avalonia、.NET MAUI、Xamarin.Forms |
 
 `.xaml` 與 `.axaml` 都會掃。`.axaml` 是 Avalonia 的慣用副檔名，而這支工具讀的是 WPF ——
@@ -133,12 +133,15 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「哪些控制項型別會從內容自動得到名稱」
 的預設 `AutomationPeer` 不一樣 —— **WinUI 不會把巢狀內容攤平成一串字，WPF 會**，所以真實 WinUI
 專案裡到處都是的那種「圖示配一段字、包在 `StackPanel` 裡」的按鈕，**真的沒有無障礙名稱**。
-這是開一個真的 WinUI 視窗、從外面讀 UI Automation 樹量出來的：七輪、143 支探針，
+這是開一個真的 WinUI 視窗、從外面讀 UI Automation 樹量出來的：八輪、172 支探針，
 凍在 `prototype/WinUiOracle/facts/winui-names.txt`。
 
-**WinUI 的檔只跑名稱那四組。** 其餘那幾組（焦點看得見、Tab 順序、點擊目標大小…）還是只對 WPF
-查過、一條都不跑，所以整包都是 WinUI 的專案照樣回 exit 3 —— 名稱那幾筆是真的，
-其餘那幾組的沉默不是通過。
+**WinUI 的檔跑五組：名稱那四組，加點擊目標大小。** 大小那一組得自己量一輪，因為
+**WinUI 的默認樣式會把幾種控制項擐到最小尺寸，而 WPF 沒有這種東西** ——
+`<CheckBox Width="20"/>` 在 WPF 上真的是 20 寬，在 WinUI 上排出來是 **120** 寬，
+照 XAML 寫的數字報就是假紅燈，而且剛好只打在三種控制項上。
+其餘那幾組（焦點看得見、Tab 順序…）還是只對 WPF 查過、一條都不跑，
+所以整包都是 WinUI 的專案照樣回 exit 3 —— 報出來的是真的，其餘那幾組的沉默不是通過。
 
 Avalonia 有自己的 automation 層（Windows 上映射到 UIA、Linux 到 AT-SPI、macOS 到
 NSAccessibility），所以還要先決定判哪一個平台的映射。MAUI 則是 TalkBack 與 VoiceOver 各一套規則，

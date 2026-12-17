@@ -66,6 +66,17 @@ public sealed class WinUiTableTests
         probe.StartsWith("P_Tvi", StringComparison.Ordinal);
 
     /// <summary>
+    /// 第八輪：**默認樣式的最小尺寸會不會撞掉明寫的 Width／Height**（target-size）。
+    /// 每一支都寫 <c>Width="20" Height="20"</c>，量的是 <c>size|</c> 那幾列，不是名稱。
+    ///
+    /// ⚠ **排除不是「跳過」**：這 12 支由
+    /// <see cref="The_theme_minimum_beats_a_smaller_explicit_size"/> 逐列釘住。
+    /// 它們在 name| 那組裡大多是空名稱（沒給內容），而那是附帶的、不是要量的事。
+    /// </summary>
+    private static bool IsRoundEight(string probe) =>
+        probe.StartsWith("P_Sz", StringComparison.Ordinal);
+
+    /// <summary>
     /// 第四輪：ToolTip 會不會變成名稱。七個探針，答案是**不會，而且連 HelpText 都不會**。
     /// ⚠ 排除不是「跳過」：這七個由
     /// <see cref="WinUiNameTests.A_tooltip_never_becomes_the_name"/> 與
@@ -151,7 +162,7 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(78, measured.Count);                   // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9
+        Assert.Equal(93, measured.Count);                   // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
         // 第七輪加的 P_NestedGridOnly 也算第三輪那條事實（Button 只看一層），所以是 10 不是 9
@@ -162,6 +173,8 @@ public sealed class WinUiTableTests
         Assert.Equal(15, measured.Count(m => IsRoundFive(m.Probe)));
         Assert.Equal(8, measured.Count(m => IsRoundSix(m.Probe)));
         Assert.Equal(9, measured.Count(m => IsRoundSeven(m.Probe)));
+        // 第八輪的 15 支量的是尺寸，名稱是附帶的（見 IsRoundEight）
+        Assert.Equal(15, measured.Count(m => IsRoundEight(m.Probe)));
         // ⚠ 第七輪多九個，全部是 TreeView 宿主：TreeView 本來就不在 UIA 樹上（第五輪量過），
         //   而它長出來的 TreeViewItem **在**樹上 —— 這兩件事一起才是完整的答案。
         Assert.Equal(22, Absent().Count);                   // 7 ＋ 五 3 ＋ 六 3 ＋ 七 9
@@ -223,7 +236,7 @@ public sealed class WinUiTableTests
     public void Nothing_named_in_the_tree_is_nothing_the_table_promises()
     {
         var probes = Probes();
-        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe)).Select(m => m.Probe).ToList();
+        var nameless = Measured().Where(m => m.Name == "-" && !IsRoundThree(m.Probe) && !IsRoundFour(m.Probe) && !IsRoundEight(m.Probe)).Select(m => m.Probe).ToList();
         // 第五輪多一個：P_SplitButtonIconOnly（只有圖示的分割按鈕，量到的就是空的）
         // ＋第六輪四個：裸零件、宿主有名稱的零件、光禿呈現器的零件，以及沒設 Raw 的對照組
         // IconOnlyButton、IconButtonWithTooltip、PathOnlyButton、Image、ProgressBar、ComboBox、
@@ -561,5 +574,118 @@ public sealed class WinUiTableTests
         var names = Measured().ToDictionary(m => m.Probe, m => m.Name);
         Assert.Equal("格子裡的字", names["P_TviGridText"]);   // TreeViewItem：進得來
         Assert.Equal("-", names["P_NestedGridOnly"]);         // Button：一模一樣的形狀，空的
+    }
+    /// <summary>
+    /// `size|` 那幾列，照探針的組分開：`""` = 明寫 20×20 的八支、`"Bare"` = 平台預設的四支、
+    /// `"Grid"` = 擺在 10 寬格子裡的兩支。`P_SzButton` → `Button`。
+    /// </summary>
+    private static Dictionary<string, (double W, double H)> Sizes(string group)
+    {
+        var rows = new Dictionary<string, (double, double)>(StringComparer.Ordinal);
+        foreach (var line in File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt")))
+        {
+            if (!line.StartsWith("size|P_Sz", StringComparison.Ordinal)) continue;
+            var f = line.Split('|');
+            var probe = f[1]["P_Sz".Length..];
+            // ⚠ 分組靠前綴，而「沒有前綴」要靠**其他組一個都不中**來判，不是靠「不是 Bare」——
+            //   不然哪天多一組，它會默默落進第一組，而那一組有 Assert.Equal(8, …) 守著筆數、
+            //   卻不會說出那一支其實屬於別組。
+            var mine = group.Length > 0
+                ? probe.StartsWith(group, StringComparison.Ordinal)
+                : !probe.StartsWith("Bare", StringComparison.Ordinal) && !probe.StartsWith("Grid", StringComparison.Ordinal) && !probe.StartsWith("Min", StringComparison.Ordinal);
+            if (!mine) continue;
+            var wh = f[2].Split('x');
+            rows[probe[group.Length..]] =
+                (double.Parse(wh[0], System.Globalization.CultureInfo.InvariantCulture),
+                 double.Parse(wh[1], System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// **第八輪的那條事實：WinUI 的預設樣式會把大小撐到最小值，而明寫的 Width／Height 擋不住它。**
+    ///
+    /// 這一條是 <see cref="WinUi.ThemeMinimum"/> 跟真值之間唯一的把關。沒有它，那張表
+    /// 改錯一格不會有人紅 —— 而改錯的方向如果是「以為有下限其實沒有」，就是整批漏報；
+    /// 反過來是整批假紅燈。兩個方向都在下面釘著。
+    ///
+    /// ⚠ 每一支探針都寫 `Width="20" Height="20"`，所以排出來應該是
+    /// **max(20, 那一種的主題最小值)** —— 這就是「明寫的擋不擋得住」那句話的算式形式。
+    /// </summary>
+    [Fact]
+    public void The_theme_minimum_beats_a_smaller_explicit_size()
+    {
+        const double written = 20;
+        var sizes = Sizes("");
+
+        // 空的結果長得跟乾淨的結果一樣（坑 98）：先確認真的讀到了八支。
+        Assert.Equal(8, sizes.Count);
+        Assert.Contains("size|[count]|15 measured", File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt")));
+
+        foreach (var (control, measured) in sizes)
+        {
+            var min = WinUi.ThemeMinimum(control);
+            Assert.True(min is not null, $"{control} 有探針卻不在 ThemeMinimum 裡");
+            Assert.Equal(Math.Max(written, min!.Value.Width ?? 0), measured.W);
+            Assert.Equal(Math.Max(written, min.Value.Height ?? 0), measured.H);
+        }
+
+        // 反方向：表上說量過的，每一種都要有探針 —— 不然那張表就變成「想寫什麼就寫什麼」。
+        Assert.Equal(
+            WinUi.SizeMeasured.OrderBy(x => x, StringComparer.Ordinal),
+            sizes.Keys.OrderBy(x => x, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// ⚠ **量到的最小值全部 ≥ 24，所以後果不是「門檻變嚴」，是「有幾種永遠不可能太小」。**
+    /// 這一條把那個推論釘在真值上：哪天 WinUI 把某個最小值調到 24 以下，
+    /// 「CheckBox 不可能太小」這句話就不成立了，而規則與文件都在講那句話。
+    /// </summary>
+    [Fact]
+    public void Every_measured_minimum_is_at_least_the_wcag_target()
+    {
+        foreach (var (control, measured) in Sizes(""))
+            foreach (var (axis, value) in (ReadOnlySpan<(string, double)>)[("width", measured.W), ("height", measured.H)])
+                Assert.True(value >= 24 || value == 20,
+                    $"{control} 的 {axis} 量到 {value.ToString(System.Globalization.CultureInfo.InvariantCulture)}：既不是明寫的 20、也沒有到 24，那是第三種情形，要回去看量測");
+    }
+    /// <summary>
+    /// **10 寬的格子卡不住主題的最小尺寸。**
+    ///
+    /// 消費端的 `SizeRule` 裡，Grid 格子是上界（`Math.Min`）、主題最小值是下界，
+    /// 兩者矛盾的時候誰贏決定了「審核得出來嗎」—— 而那件事**在這一組探針之前是推的**。
+    ///
+    /// ⚠ `GridButton` 是對照組（那一種沒有下限）。沒有它，就分不出
+    /// 「格子本來就卡不住明寫的大小」跟「是下限贏了」——
+    /// 而量到的是**前者也成立**（20 寬的 Button 在 10 寬的格子裡排出來還是 20）。
+    /// 那一格是這條規則**刻意沒有**拿去改 `Slot` 的理由寫在 `SizeRule.AtLeast` 旁邊。
+    /// </summary>
+    [Fact]
+    public void A_narrow_grid_cell_does_not_cap_the_theme_minimum()
+    {
+        var grid = Sizes("Grid");
+        Assert.Equal(2, grid.Count);
+        Assert.Equal((120, 32), grid["CheckBox"]);   // 下限贏過 10 寬的格子
+        Assert.Equal((20, 20), grid["Button"]);      // 對照組：沒有下限，明寫的 20 也沒被卡成 10
+
+        // 同一種控制項在 StackPanel 裡量到的要一樣 —— 不然「贏的是下限」就說不通，
+        // 可能只是格子那一格剛好算出別的數字。
+        Assert.Equal(Sizes("")["CheckBox"], grid["CheckBox"]);
+        Assert.Equal(Sizes("")["Button"], grid["Button"]);
+    }
+    /// <summary>
+    /// **明寫的 `MinWidth`／`MinHeight` 贏過佈景的 Setter。**
+    ///
+    /// 這一支是 `SizeRule.Floor` 裡那道「專案自己寫了就不套下限」的唯一證據。
+    /// 沒有那一道，錯的方向是**假綠燈**（`MinWidth="16"` 的 CheckBox 會被算成 120 寬而 Pass）。
+    /// </summary>
+    [Fact]
+    public void An_explicit_minimum_beats_the_theme_setter()
+    {
+        var min = Sizes("Min");
+        Assert.Single(min);
+        Assert.Equal((32, 26), min["CheckBox"]);                 // 明寫的 32x26 贏
+        Assert.Equal((120, 32), Sizes("")["CheckBox"]);          // 對照組：沒明寫就是佈景的 120x32
     }
 }

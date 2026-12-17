@@ -21,13 +21,14 @@
 | 每一筆訊息的中文 | `Report/Zh.cs`（照英文句型翻） |
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
-| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（143 列：`P_` 是單一控制項，`C_` 是項目容器＋它的項目），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
-| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的 143 列實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（其餘幾組一條都不跑，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
+| WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（174 列：`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
+| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的 174 列實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，其餘幾組一條都不跑，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
 | 能不能信（exit 3） | `Report/Trust.cs` |
 | 第三方控制項與佈景 | `data/known-controls.json` |
 | 測試 | `tests/XamlA11y.Tests/`，一個主題一個檔；共用的在 `Kit.cs` |
+| WinUI 的預設樣式把哪些型別撐到最小尺寸 | `WinUi.ThemeMinimum`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），15 支探針凍在 `facts/winui-names.txt` 的 `size\|` 那幾列；`WinUiTableTests` 逐列對 |
 | 守「不是二次方」而不看時鐘 | `Kit.Growth`（比成長的次方；門檻與變異的數字見下面那一節） |
 | 跟真的 WPF、NVDA 比 | `prototype/UiaOracle/` |
 | 把真的專案匯出成共用畫面格式 | `prototype/UiaOracle/ScreenExport.cs`（`uiaoracle export-screen`：accessibility、鍵盤軌跡，加 `--focus` 還有焦點框，加 `--colours` 還有合成顏色，加 `--text` 還有文字量測，加 `--lookups` 還有資源查找，見 `docs/recordings.md`）。**第二支產出端是 XamlFit 的 `prototype/CorpusRender`**（只寫 `text` 那一段，2026-12-09 兩支逐筆對照過） |
@@ -328,14 +329,14 @@ WPF 那半邊答得出來的 —— 而永遠開火的閘門會被關掉。
 50% WPF → exit 0。只測會紅的那一側等於沒證明它不會亂紅。
 退回舊條件會讓前者紅（實際變異過）。
 
-## WinUI 的判定層：**只跑名稱**（2026-12-17 接上）
+## WinUI 的判定層：名稱四組 ＋ target-size（2026-12-17 接上）
 
 在這之前 WinUI 的檔整個不被分析，所以「這個 WinUI 按鈕沒有名稱」工具連看都沒看 ——
 憲法第 2 條的「工具沒看到」那一邊。三輪量測（69 個探針）把名稱從哪裡來量清楚之後，
 `WinUiNameRule` 把那張表接上判定。
 
-**跑的是名稱那四組**（`control-names`／`input-names`／`list-names`／`item-names`），
-**其餘十三種一條都不跑** —— 那些是對 WPF 實查出來的，套過去就是拿一個框架的事實去判另一個，
+**跑的是名稱那四組**（`control-names`／`input-names`／`list-names`／`item-names`）
+**加 target-size**（第八輪，見下面那節），**其餘九種一條都不跑** —— 那些是對 WPF 實查出來的，套過去就是拿一個框架的事實去判另一個，
 而那正是坑 106 那兩筆誤報的形狀。
 
 規則依序問四件事，前三件都是門：
@@ -800,6 +801,160 @@ part|AddButton|新增新的索引標籤
 聽起來像白做，但換掉的是**理由**：原本 30 處共用一句錯的話，現在分成四種各自成立的話。
 照舊那句去補救的人會去找「宿主為什麼沒把名稱傳下來」，而正確答案是「它從來不會傳」。
 
+## target-size 接上 WinUI（2026-12-17 第八輪）
+
+名稱那四組之後第五組。卡點跟前面幾輪一樣是**沒量過**，但量的東西換了一件事：
+名稱那張表回答「名稱從哪裡來」，這一輪回答**「明寫的 Width／Height 會不會被主題撞大」**。
+
+### 為什麼 WPF 那支規則不能直接套過來
+
+| 預設樣式 | WinUI 的最小尺寸 | WPF |
+|---|---|---|
+| CheckBox | **120 × 32** | 無 |
+| RadioButton | **120 ×（高沒有）** | 無 |
+| TextBox | **64 × 32** | 無 |
+| Button／ToggleButton／RepeatButton／PasswordBox／ComboBox | 無 | 無 |
+
+`<CheckBox Width="20"/>` 在 WPF 上真的是 20 寬、該報；在 WinUI 上排出來是 **120** 寬，
+照 XAML 寫的數字報就是**假紅燈**，而且剛好只打在那三種上。
+
+⚠ **讀 SDK 的 `generic.xaml` 算證據，但不夠。** 那份裡有 `ComboBoxThemeMinWidth`（64）與
+`ComboBoxMinHeight`（32）兩個常數 —— 看名字會以為 ComboBox 有下限，**量到的是明寫的 20 贏**
+（那兩個常數用在別處，樣式沒拿它們當 Setter）。`PasswordBox` 同理：直覺會抄 TextBox 的 64×32，
+量到的是 20×20。**那兩格是整張表最容易抄錯的，所以它們各有一行測試釘著。**
+
+### 15 支探針（`facts/winui-names.txt` 的 `size|` 那幾列）
+
+八支明寫 `Width="20" Height="20"`、四支什麼都不設（平台預設）、兩支擺在 10 寬的 Grid 格子裡、
+一支另外寫 `MinWidth`／`MinHeight`（優先序，見下面）。
+
+```
+P_SzButton        20x20     明寫的贏
+P_SzToggleButton  20x20     明寫的贏
+P_SzRepeatButton  20x20     明寫的贏
+P_SzPasswordBox   20x20     明寫的贏   ⚠ 跟 TextBox 不一樣
+P_SzComboBox      20x20     明寫的贏   ⚠ 雖然主題裡有那兩個常數
+P_SzCheckBox      120x32    兩個方向都被蓋掉
+P_SzRadioButton   120x20    ⚠ 只有寬被蓋掉
+P_SzTextBox       64x32     兩個方向都被蓋掉
+P_SzGridCheckBox  120x32    ⚠ 10 寬的格子卡不住下限
+P_SzGridButton    20x20     對照組：格子也卡不住明寫的 20
+```
+
+⚠⚠ **尺寸要從 App 裡面讀，不能從 UIA 讀。** 第一版拿 UIA 的 `BoundingRectangle` 量，
+12 支裡 **10 支回 `offscreen`** —— 這支 oracle 的視窗**刻意開在螢幕外**（y = −3953），
+而畫面外的元素 UIA 回報的矩形是空的（`IsOffscreen=True`、w/h 是 `-Infinity`）。
+**兩個 ComboBox 剛好讀得到**，所以第一眼看起來像「只有這兩種量得出來」——
+那個誤讀比全部失敗還危險。現在是 `MainWindow.xaml.cs` 的 `SzHost.Loaded` 讀
+`ActualWidth`／`ActualHeight`（版面排完的結果、本來就是 DIP、不管視窗在哪裡）寫進
+`%TEMP%\winuioracle-sizes.txt`，腳本開窗前先刪掉它 ——
+**檔案不在 = 那一段沒跑到**，不是「沒有探針」（坑 98 的形狀）。
+
+⚠ 第一個假設（「探針被擠到看不見的地方」）也是錯的：把它們搬到最前面、面板改橫的，
+**10 支照樣 offscreen**。是印出原始值（`w=-Infinity x=Infinity y=-3953`）才找到真正的原因。
+
+### 判定層：下限只抬高「已經有」的那個數字
+
+`SizeRule` 加一個 `winUi` 旗標（不寫第二份 —— 181 行裡真正跟框架有關的只有型別名的來源與這個下限）。
+
+| 改動 | 為什麼 |
+|---|---|
+| 型別從 `e.Name.LocalName` 讀，不走 `Project.BaseOf` | 那條走的是 WPF 的類別階層 |
+| `Bound` 最後套下限 | — |
+| `AtLeast` 的下限到位就直接回 true | 格子卡不住它（量到的） |
+
+⚠⚠ **下限要擺在 `Slot` 之後。** 格子是上界（`Math.Min`）、主題最小值是下界，
+而量到的是**下限贏**（`P_SzGridCheckBox` = 120×32，格子只有 10 寬）。
+先套下限再套上界的話這種位置會算回 10，就是假紅燈。
+
+⚠⚠ **沒設大小的仍然不是候選。** 下限是「有寫大小的時候把它撐上去」，不是「沒寫就當 120」——
+填進去的話每一個光禿的 CheckBox 都會變成候選，而「沒設 = 平台預設」正是 WCAG 2.5.8 的例外，
+也是這條規則的全部前提。`An_unset_size_is_still_not_a_candidate` 守著。
+
+⚠ **順手量到、刻意沒拿來改 `Slot` 的一件事**：同一個格子裡 `Width="20"` 的 Button 排出來**也是 20**，
+所以「格子會把明寫的大小卡成上界」這句話在 WinUI 上本身就站不住。那是 `Slot` 全域的行為、
+WPF 那條路也在用，動它會搬整份語料基準，而 WPF 那邊沒有量過 ——
+**一支探針不夠改兩個框架共用的那一段。** 寫進「沒做的、知道的」。
+
+### ⚠⚠ 專案自己寫了 `MinWidth` 就沒有下限，而漏掉這一道是**假綠燈**
+
+量到的：`<CheckBox Width="20" Height="20" MinWidth="32" MinHeight="26"/>` 排出來是 **32×26**，
+不是 120×32（`size|P_SzMinCheckBox`）。**本地值贏過樣式 Setter**，而主題的最小尺寸
+就是預設樣式的一個 Setter。
+
+⚠ **錯的方向是假綠燈**：無條件套下限的話，`<CheckBox Width="20" MinWidth="16"/>`
+會被算成 120 寬然後 **Pass** —— 實際排出來是 20，該進候選的反而拿到通過證明。
+
+⚠ **這個錯語料抓不到，而且差一點就混過去了。** 全語料唯一寫 `MinWidth` 的
+是 nugetpe 的 `TreeViewItem.xaml:124`（`MinWidth="32"`），32 ≥ 24，**兩種算法都 Pass** ——
+退出碼、finding 數、每一項計數器全部一樣。是插探針印出「下限算出來的」跟「原值」
+兩欄並排才看到 `floor=120x|raw=32x` 這一行對不起來。
+**語料全綠不是證據，兩個數字並排才是。**
+
+### 那一輪探針印出來的全部候選（74 筆，`PROBE|<型別>|floor=|raw=`）
+
+| 位置 | 原值 | 套下限之後 |
+|---|---|---|
+| nugetpe `TreeViewItem.xaml:124` | CheckBox 32 寬 | 120（**而且是錯的**，見上面） |
+| powertoys `ExplorerItem.xaml:40` | CheckBox 28 寬 | 120（這一筆沒寫 MinWidth，對的） |
+| stylophone `LibraryPage.xaml:20` | TextBox 高 30 | 32（對的） |
+| 其餘 71 筆 | 28～480 | 一模一樣（下限沒碰到） |
+
+⚠ 語料上**最小的真實目標是 28**，所以下限一筆假紅燈都沒擋到 ——
+它擋的是量得出來、語料剛好沒有的那一種。`<CheckBox Width="20"/>` 在 WinUI 上是 120 寬
+是量到的事實，照 XAML 的 20 報就是一句假話，只是在等一份有那種寫法的專案。
+
+⚠ **還有一筆值得看**：powertoys `SelectorControl.xaml:31` 的 `<RepeatButton Width="0">`
+—— 寬度真的是 **0**，而且 RepeatButton 沒有下限。它沒有變成 finding，因為它在
+`ControlTemplate` 裡（`NotJudged`「a template part」），那是對的：
+那是 ScrollBar 範本裡的大段減量區，不是使用者按得到的目標。
+
+### ⚠ 量到的最小值全部 ≥ 24，所以後果不是「門檻變嚴」
+
+是**有幾種永遠不可能太小**：CheckBox 與 TextBox 兩個方向都保證 ≥24、RadioButton 的寬保證 ≥120
+（高還是可能太小）。`Every_measured_minimum_is_at_least_the_wcag_target` 把這個推論釘在真值上 ——
+哪天 WinUI 把某個最小值調到 24 以下，「CheckBox 不可能太小」這句話就不成立，而規則與這份文件都在講那句話。
+
+### ⚠ RadioButton 那個不對稱走進判定的樣子，我兩格都寫錯過
+
+規則只沿著**面板自己的軸**報（`size = horizontal ? w : h`），因為 WCAG 2.5.8 的間距例外
+看的是「鄰居往哪個方向擠」：
+
+```
+橫著  寬 20 → 120（下限撐的）→ 沿軸那邊 ≥24 → 不報，但高 20 讓它進不了 Pass → NotJudged
+直著  高 20（沒有下限）→ 沿軸那邊 <24 → 鄰居貼著 → small-target
+```
+
+**同一份標記在 WPF 上兩格都是 small-target**，而那正是這一輪在擋的那一批假紅燈 ——
+所以那條測試旁邊有一條 WPF 的對照組（`The_same_markup_really_does_report_twice_on_wpf`）。
+沒有它，上面那個 `NotJudged` 看起來只像規則判不出來。
+
+### 那句「N 組跑了、M 組沒跑」從 4／7 變 5／6
+
+`WinUiNameRule.Reports` 換成 `WinUiRules.Ran`（名稱四組 ＋ target-size），**而且句子也要改**：
+原本寫「**名稱**那 4 組真的跑過了」，target-size 不是名稱那一組，照原句印就會說成
+「名稱那 5 組」。現在是「量過 WinUI 的那 5 組」。
+
+⚠ **那道 exit 3 的門還是不動。** 分母 2026-12-17 量過、決定是不動，理由在上面那節：
+名稱四組修完就發「通過」而其餘規則一條沒跑，是假綠燈（坑 98／99）。
+**不要為了讓那道門不開火而往 `WinUiRules.Ran` 加東西** —— 這個清單變長只會讓那句話更準確。
+
+### 變異驗過（五個，三個程式碼、兩個腳本）
+
+| 變異 | 抓到的 |
+|---|---|
+| 拿掉 `Bound` 裡套下限那一行 | 4 條 |
+| 拿掉 `Floor` 裡「專案自己寫了 MinWidth 就不套」那一道 | 2 條 |
+| `PasswordBox` 抄成跟 `TextBox` 一樣（64, 32） | 2 條 |
+| 拿掉 `AtLeast` 裡「下限到位就贏」那兩行 | 1 條 |
+| 弄壞一列凍結的尺寸 | `read-names.ps1` exit 1，逐列指出來 |
+| 把 `size|*` 從比對過濾器拿掉 | **不是靜音，是永遠紅**（見下面） |
+
+⚠ 最後那個我原本以為是「漂移被靜靜忽略」（坑 98 的形狀），**量出來是相反的**：
+凍結的 size 列不再被載入，於是 14 列全部變成「measured only」、每一次都紅。
+方向不同但結論一樣 —— **一個永遠開火的閘門會被關掉**（憲法第 4 條），所以新的列種類
+還是得加進那個過濾器。理由已經照量到的改寫在腳本的註解裡。
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
@@ -936,6 +1091,11 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
+| 126 | **語料全綠，而那個綠燈底下藏著一個假綠燈** | 第八輪的 `Floor` 第一版**無條件**套主題的最小尺寸，所以 `<CheckBox Width="20" MinWidth="16"/>` 會被算成 120 寬然後 **Pass**。量過才知道錯：`MinWidth="32" MinHeight="26"` 的 CheckBox 排出來是 **32×26**（`size|P_SzMinCheckBox`）—— **本地值贏過樣式 Setter**，而主題的最小尺寸就是預設樣式的一個 Setter。⚠⚠ **語料一個數字都沒動**：全 55 個專案裡唯一寫 `MinWidth` 的是 nugetpe `TreeViewItem.xaml:124`（32），32 ≥ 24，兩種算法都 Pass —— 退出碼、finding、每一項計數器與理由全部相同，`corpus-diff.mjs` 說 `no change`。⚠ 抓到它的是**把「算出來的」跟「原值」兩欄並排印**（`floor=120x|raw=32x`），不是語料、不是測試。⚠ 這跟坑 98／99 是同一句話的另一面：那兩條是「空的結果長得跟乾淨的結果一樣」，這一條是**「正確的結果底下可以藏一個錯的中間值」** —— 而錯的方向是假綠燈，沒有人會來查。**語料全綠不是證據，兩個數字並排才是。** | 第八輪實查（74 筆候選逐筆印出來） |
+| 125 | **拿 UIA 的 `BoundingRectangle` 量尺寸，而這支 oracle 的視窗開在螢幕外** | 12 支探針裡 **10 支回 `offscreen`**（`IsOffscreen=True`、w/h 是 `-Infinity`、y = −3953），而**兩個 ComboBox 剛好讀得到** —— 所以第一眼看起來像「只有 ComboBox 這一種量得出來」。⚠ **那個誤讀比全部失敗危險**：全部失敗會逼人去查儀器，兩格有數字會讓人下一個型別結論。⚠ 第一個假設（探針被擠到畫面外）也是錯的，把它們搬到最前面、面板改橫的之後照樣 10 支 offscreen；是**印出原始值**才找到真正的原因。要量版面排出來的大小就從 App 裡面讀 `ActualWidth`／`ActualHeight`（本來就是 DIP、不管視窗在哪裡） | 第八輪量 target-size |
+| 124 | **讀 SDK 的 `generic.xaml` 算證據，但常數的名字會騙人** | 裡面有 `ComboBoxThemeMinWidth`（64）與 `ComboBoxMinHeight`（32），看名字會以為 ComboBox 有下限 —— 樣式根本沒拿它們當 Setter，**量到的是明寫的 20 贏**。`PasswordBox` 反過來：直覺會抄 TextBox 的 64×32（同一家族、同一份主題），量到的是 20×20。⚠ **常數存在 ≠ 樣式用了它**，而這兩格剛好是整張表最容易抄錯的，所以各有一行測試釘著 | 同上 |
+| 123 | **我推薦給使用者的兩組規則，實查之後語料證據是零** | 說 `same-names` 與 `visible-text` 是「最便宜、不用新的量測」，接著把 `WinUiNameRule` 插了探針跑全語料：`name-differs` 的候選 **4 筆、沒有一筆有畫面文字可比**；`same-names` 的 56 個具名元素湊不出**一組**同容器同型別同名的。⚠ 根因是一個數字：那四個 WinUI 專案裡 `x:Uid` 出現 **2526** 次，`AutomationProperties.Name` 只有 **171** 次、其中 **150 次是繫結** —— **兩條規則都要「兩個讀得到的字串」**，而 WinUI 把名字放在 `.resw`。⚠ 這正是 XamlFit 坑 158 那句話（路線圖上的規則要先有語料證明它卡住了），只是這次是我自己先給了建議才去量。**建議也要先量過再出口。** | 第八輪開工前 |
+| 122 | **`node -e` 的字串裡有單引號，就會被 shell 吃掉，而且它寫不出東西來也不報錯** | `'facts/winui-names.txt'` 這種字面值讓整段變成 `Unterminated template` 加一串 `command not found`，**檔案一個字都沒改**。坑 15（heredoc 吃反斜線）的同一家族。做法：把腳本寫進 `.cjs` 檔再 `node "$S/x.cjs"`（**`.mjs` 是 ESM，`require` 是 undefined**），需要單引號就 `String.fromCharCode(39)`。⚠ 同一輪還踩到**反引號在 JS 樣板字面值裡**（中文註解裡的 `` `Width="20"` ``）會直接 `SyntaxError` —— 那一種要把替換文字寫進 `<<'EOF'` 的 heredoc 檔，再用 `.cjs` 讀進來拼 | 第八輪 |
 | 120 | **判一段標記之前沒看它周圍** | 把 powertoys 的 `<ListView AccessibilityView="Raw">` 寫成「很可能是個真問題」，還列進待辦。它正上方就有一個 `LiveSetting="Assertive"` 的朗讀元素，code-behind 真的在 `RaiseNotificationEvent` —— 人家是刻意自己接管朗讀。**要寫一條規則之前，先把它會開火的每一處連同上下文讀過**；189 處讀完之後，能站的語料是 0 處。 |
 | 119 | **量「有多少是假的」卻拿錯尺** | 拿 `WinUi.Measured` 去掃全部 60 個專案，算出「2073 處是假的」。WPF 專案裡的 `AppBarButton` 是**它們自己定義的類別**（modernwpf 真的有 `AppBarButton.cs`），跟 WinUI 同名而已，建議其實是對的。正確的是看改動實際碰到哪些專案（四個，1351 → 7）。**跨框架同名會把兩件事混成一件。** |
 | 118 | **引數的意思藏在呼叫端看不到的地方** | `ctx.Blocked(…, control)` 的第四個引數等於「列為不認得的控制項」，但從呼叫端完全看不出來，所以 11 處裡有 10 處傳錯，叫人家把 Button 宣告成 Button（語料 1351 處）。`Judgement.Control` 全程式只有那一個消費者，等於那個引數**就是**那份清單。 |
@@ -980,6 +1140,12 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
   （4061）而不是開標籤（4325）；命中用「區塊內**任何地方**出現資源元素」數（4）而不是**直接子元素**（0）——
   那 4 筆其實是 `ControlTemplate` 裡的 `<Border.Resources>` 別名，是定義不是查找。
   **「在這個區塊裡」跟「是這個屬性的值」是兩件事**，而寬鬆的那種數法會讓需求看起來比實際大。
+- **`Slot` 的「格子會把明寫的大小卡成上界」在 WinUI 上站不住，刻意沒改。**
+  第八輪的對照組量到：10 寬的 Grid 格子裡 `Width="20"` 的 Button 排出來**還是 20**
+  （`size|P_SzGridButton`），不是被卡成 10。但 `Slot` 是 WPF 那條路也在用的那一段，
+  **WPF 那邊沒有量過**，而動它會搬整份語料基準。一支探針不夠改兩個框架共用的那一段。
+  ⚠ 現在只在「下限到位（≥24）」的時候跳過它（那一格量過了），其餘照舊。
+  要真的修，先在 `prototype/UiaOracle` 加 WPF 的同形狀案例。
 - **`prototype/UiaOracle` 不在 `XamlA11y.slnx` 裡，所以 `format` 那一關檢查不到它**（2026-12-10 實查：
   `UiaOracle.cs` 51 筆、`WindowCheck.cs` 38 筆、`Check.cs` 7 筆、`LookupCapture.cs` 4 筆既有抱怨）。
   改這個資料夾的時候自己跑 `dotnet format prototype/UiaOracle/UiaOracle.csproj`，並且**只看自己動過的檔**。

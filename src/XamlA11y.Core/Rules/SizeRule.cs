@@ -16,20 +16,29 @@ internal static class SizeRule
 {
     private const double Min = 24;
 
-    private static readonly HashSet<string> Targets = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> Targets = new(StringComparer.Ordinal)
     { "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "ComboBox", "TextBox", "PasswordBox" };
 
-    public static void Check(Context ctx, XamlDoc doc, XElement e)
+    public static void Check(Context ctx, XamlDoc doc, XElement e, bool winUi = false)
     {
-        if (ctx.Project.BaseOf(e) is not { } control || !Targets.Contains(control) || e.Parent is null) return;
+        if (ControlOf(ctx, e, winUi) is not { } control || !Targets.Contains(control) || e.Parent is null) return;
 
-        var w = Bound(ctx, e, horizontal: true);
-        var h = Bound(ctx, e, horizontal: false);
+        // ⚠ WinUI：**只判量過默認最小尺寸的那幾種。** 這一道跟名稱那支的
+        //   WinUi.Measured 是同一個理由（憲法第 3 條），但量的是另一件事：
+        //   名稱那張表回答「名稱從哪來」，這張回答「明寫的尺寸會不會被主題撞大」。
+        if (winUi && !WinUi.SizeMeasured.Contains(control))
+        {
+            ctx.Blocked(Checks.TargetSize, e, "a WinUI control whose default minimum size no oracle probe has measured yet", control);
+            return;
+        }
+
+        var w = Bound(ctx, e, horizontal: true, winUi);
+        var h = Bound(ctx, e, horizontal: false, winUi);
         if (w is null && h is null) return;                    // 大小沒設：平台預設，不是候選
         if (!(w < Min) && !(h < Min))
         {
             // 上界夠大不等於真的夠大：兩個方向都確定至少 24 才算沒問題
-            if (AtLeast(ctx, e, true) && AtLeast(ctx, e, false)) ctx.Pass(Checks.TargetSize, e);
+            if (AtLeast(ctx, e, true, winUi) && AtLeast(ctx, e, false, winUi)) ctx.Pass(Checks.TargetSize, e);
             else ctx.NotJudged(Checks.TargetSize, e, "only part of its size is set in the XAML");
             return;
         }
@@ -45,14 +54,14 @@ internal static class SizeRule
 
         foreach (var (neighbour, before) in Neighbours(e))
         {
-            if (ctx.Project.BaseOf(neighbour) is not { } nc || !(Targets.Contains(nc) || nc is "Hyperlink" or "Slider")) continue;
+            if (ControlOf(ctx, neighbour, winUi) is not { } nc || !(Targets.Contains(nc) || nc is "Hyperlink" or "Slider")) continue;
             if (Margin(ctx, e) is not { } mine || Margin(ctx, neighbour) is not { } theirs) continue;
             var gap = horizontal
                 ? before ? mine.Left + theirs.Right : mine.Right + theirs.Left
                 : before ? mine.Top + theirs.Bottom : mine.Bottom + theirs.Top;
 
-            var nw = Bound(ctx, neighbour, true);
-            var nh = Bound(ctx, neighbour, false);
+            var nw = Bound(ctx, neighbour, true, winUi);
+            var nh = Bound(ctx, neighbour, false, winUi);
             var nAlong = horizontal ? nw : nh;
             var small = nw < Min || nh < Min;
 
@@ -70,7 +79,7 @@ internal static class SizeRule
     }
 
     /// <summary>這個方向確定至少 24：明寫的大小（沒被 Max 夾小）或 Min，而且不在更小的固定格子裡。</summary>
-    private static bool AtLeast(Context ctx, XElement e, bool horizontal)
+    private static bool AtLeast(Context ctx, XElement e, bool horizontal, bool winUi = false)
     {
         var styles = ctx.Project.Styles;
         double? Read(string p) => styles.Resolve(e, p) is { IsValue: true, Value: { } v } && Number(v) is { } n ? n : null;
@@ -78,6 +87,21 @@ internal static class SizeRule
         var (sizeName, minName, maxName) = horizontal ? ("Width", "MinWidth", "MaxWidth") : ("Height", "MinHeight", "MaxHeight");
         var low = Read(minName) ?? 0;
         if (Read(sizeName) is { } size && !Unreadable(maxName)) low = Math.Max(low, Math.Min(size, Read(maxName) ?? double.PositiveInfinity));
+        // ⚠⚠ **下限越過 24 的時候，格子卡不住它。** 量過：10 寬的格子裡寫
+        //   `Width="20"` 的 CheckBox，排出來是 **120x32**（`size|P_SzGridCheckBox`）—— 它溢出格子，
+        //   不是被格子壓回去。所以下限到位的時候要把 Slot 那一項跳掉，
+        //   不然會回「它的尺寸只有一半寫在 XAML 裡」—— 而我們兩個方向都知道。
+        // ⚠ 順手量到、**刻意沒有拿來改 `Slot`** 的一件事：同一個格子裡
+        //   `Width="20"` 的 Button 排出來也是 **20**（`size|P_SzGridButton`），
+        //   所以「格子會把明寫的大小卡成上界」這句話在 WinUI 上本身就站不住。
+        //   那是 `Slot` 全域的行為、WPF 那條路也在用，動它會搬整份語料基準，
+        //   而且 WPF 那邊沒有量過 —— 一支探針不夠改兩個框架共用的那一段。見「沒做的、知道的」。
+        if (Floor(ctx, e, horizontal, winUi) is { } floor)
+        {
+            low = Math.Max(low, floor);
+            if (low >= Min) return true;
+        }
+
         return low >= Min && !(Slot(ctx, e, horizontal) < Min);
     }
 
@@ -87,7 +111,7 @@ internal static class SizeRule
     /// 這個方向上的大小上界：明寫的 Width／Height（被 Min 撐大、被 Max 夾住），以及放進固定大小的 Grid 格子。
     /// 沒有明寫、也不在固定格子裡 → null。讀不出來 → null（不猜）。
     /// </summary>
-    internal static double? Bound(Context ctx, XElement e, bool horizontal)
+    internal static double? Bound(Context ctx, XElement e, bool horizontal, bool winUi = false)
     {
         var styles = ctx.Project.Styles;
         double? Read(string p) => styles.Resolve(e, p) is { IsValue: true, Value: { } v } && Number(v) is { } n ? n : null;
@@ -101,8 +125,44 @@ internal static class SizeRule
         if (bound is { } v2) bound = Math.Max(v2, min);
 
         if (Slot(ctx, e, horizontal) is { } slot) bound = bound is { } b2 ? Math.Min(b2, slot) : slot;
+
+        // ⚠⚠ **下限要擺在 Slot 之後。** 格子是上界（Math.Min），主題的最小尺寸是下界；
+        //   Grid 預設不裁切，所以被撞到 120 寬的 CheckBox 會溢出 10 寬的格子，
+        //   而不是被格子壓回去。先做下限再做上界的話，這種位置會回到 10，就是假紅燈。
+        // ⚠ **沒設大小的仍然不是候選**：bound 是 null 就留 null。把下限填進去的話，
+        //   每一個沒寫尺寸的 CheckBox 都會變成候選，而「沒設 = 平台預設」正是
+        //   WCAG 2.5.8 的例外（這条規則的全部前提）。
+        if (bound is { } b3 && Floor(ctx, e, horizontal, winUi) is { } floor) bound = Math.Max(b3, floor);
         return bound;
     }
+
+    /// <summary>
+    /// WinUI 預設樣式撐大的下限（實量，見 <see cref="WinUi.ThemeMinimum"/>）。WPF 沒有這種東西。
+    ///
+    /// ⚠⚠ **專案自己寫了 `MinWidth`／`MinHeight` 就沒有下限。** 那是**本地值贏過樣式 Setter**，
+    /// 而主題的最小尺寸就是預設樣式的一個 Setter。量過：
+    /// `<CheckBox Width="20" Height="20" MinWidth="32" MinHeight="26"/>` 排出來是
+    /// **32x26**，不是 120x32（`size|P_SzMinCheckBox`）。
+    ///
+    /// ⚠ **沒有這一道的話錯的方向是假綠燈**：`<CheckBox Width="20" MinWidth="16"/>` 會被算成
+    /// 120 寬而 Pass，實際上排出來是 20 —— 該進候選的反而拿到通過證明。
+    /// 語料裡真的有寫 `MinWidth` 的（nugetpe 的 `TreeViewItem.xaml:124` 寫 `MinWidth="32"`），
+    /// 只是它 32 ≥ 24，兩種算法都 Pass，所以**那一筆看不出這個錯**。
+    ///
+    /// ⚠ 讀不出來（`Unreadable`）的時候照樣套下限：`Bound` 碰到讀不出來的 `MinWidth` 早就回 null 了，
+    /// 走不到這裡；`AtLeast` 那條路讀不出來就是 0，而下限只會把它往上抬 —— 抬過頭的風險
+    /// 由上面那一道擋著（專案真的寫了就看得到）。
+    /// </summary>
+    private static double? Floor(Context ctx, XElement e, bool horizontal, bool winUi)
+    {
+        if (!winUi || WinUi.ThemeMinimum(e.Name.LocalName) is not { } m) return null;
+        var minName = horizontal ? "MinWidth" : "MinHeight";
+        if (ctx.Project.Styles.Resolve(e, minName) is { IsValue: true, Value: { } v } && Number(v) is not null) return null;
+        return horizontal ? m.Width : m.Height;
+    }
+
+    private static string? ControlOf(Context ctx, XElement e, bool winUi) =>
+        winUi ? e.Name.LocalName : ctx.Project.BaseOf(e);
 
     /// <summary>放在固定大小的 Grid 格子裡（單格）：那一格的大小扣掉自己的 Margin。</summary>
     private static double? Slot(Context ctx, XElement e, bool horizontal)
