@@ -107,15 +107,18 @@ public static class Auditor
                 SameNameRule.Check(ctx, e);
                 LabelRule.Check(ctx, e);
             }
-        // ⚠ WinUI／UWP：**只跑名稱**。其餘十三種規則是對 WPF 實查出來的，套過去就是拿
+        // ⚠ WinUI／UWP：**只跑量過 WinUI 的那幾組**。其餘的是對 WPF 實查出來的，套過去就是拿
         //   一個框架的事實去判另一個框架 —— powertoys 的 NewPlusPage.xaml 被當成 WPF 判的
         //   那兩筆誤報（坑 106）就是那個形狀。
-        ctx.RanOn(WinUiNameRule.Reports, project.NamesOnlyDocs.Count);
+        //   名稱那四組是第二至第七輪量的；target-size 是第八輪（主題的最小尺寸，
+        //   facts/winui-names.txt 的 size| 那 12 列）。
+        ctx.RanOn(WinUiRules.Ran, project.NamesOnlyDocs.Count);
         foreach (var doc in project.NamesOnlyDocs)
             foreach (var e in doc.Root.DescendantsAndSelf())
             {
                 if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
                 WinUiNameRule.Check(ctx, e);
+                SizeRule.Check(ctx, doc, e, winUi: true);
             }
 
         FocusRule.Check(ctx);

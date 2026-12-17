@@ -53,7 +53,7 @@ public static class Trust
         //   問題是：WinUI 的檔現在會跑名稱那幾組，要不要讓它們算進「分析得到的」那一邊？
         //   拿 60 個語料專案量過，會改變答案的**只有兩個**（autodarkmode、stylophone，兩個純 WinUI）：
         //   它們會從 exit 3 變成 exit 1。而在那兩個專案上，11 組規則裡**只有 4 組有候選**，
-        //   其餘 7 組是對 WPF 實查出來的、一條都沒跑。
+        //   其餘那幾組是對 WPF 實查出來的、一條都沒跑。兩個數字都從 WinUiRules.Ran 算，不是寫死的。
         //   所以讓它們進分母 = 使用者修完那 47 筆就會拿到 **exit 0「通過」**，
         //   而七成的規則從頭到尾沒跑過 —— 那是假綠燈，比假紅燈壞得多（坑 98／99）。
         //   這道門本來就是在擋「我只看到三成，卻告訴你沒事」。所以分母維持 Foreign。
@@ -65,15 +65,15 @@ public static class Trust
         //   這是憲法第 2 條那條線，跟第六輪範本零件那句錯的理由同一類。
         var namesOnly = r.NamesOnly.Count;
         string Only(string en, string zh) => namesOnly == 0 ? "" : lang.T($" ({namesOnly} checked for names only)", $"（其中 {namesOnly} 個只查了名稱）");
-        var ranOnNamesOnly = r.On.Count(c => Rules.WinUiNameRule.Reports.Contains(c.Check));
+        var ranOnNamesOnly = r.On.Count(c => Rules.WinUiRules.Ran.Contains(c.Check));
         var didNotRun = r.On.Count() - ranOnNamesOnly;
         if (r.Foreign.Count > 0 && 100.0 * (r.Files - r.Foreign.Count) / r.Files < MinAnalysedShare)
         {
             // 外來檔全部都是「只查了名稱」的檔 —— 名稱那幾組真的跑過，別講得像什麼都沒查
             if (namesOnly > 0 && namesOnly == r.Foreign.Count)
                 return Say(
-                    string.Create(inv, $"all {r.Files} XAML file(s) are WinUI/UWP: the {ranOnNamesOnly} name rule group(s) did run on them, but the other {didNotRun} group(s) were measured on WPF and did not run at all"),
-                    string.Create(inv, $"{r.Files} 個 XAML 檔全是 WinUI／UWP：名稱那 {ranOnNamesOnly} 組真的跑過了，但其餘 {didNotRun} 組是對 WPF 實查出來的、一條都沒跑"));
+                    string.Create(inv, $"all {r.Files} XAML file(s) are WinUI/UWP: the {ranOnNamesOnly} rule group(s) measured on WinUI did run on them, but the other {didNotRun} group(s) were measured on WPF and did not run at all"),
+                    string.Create(inv, $"{r.Files} 個 XAML 檔全是 WinUI／UWP：量過 WinUI 的那 {ranOnNamesOnly} 組真的跑過了，但其餘 {didNotRun} 組是對 WPF 實查出來的、一條都沒跑"));
             return r.Foreign.Count + r.ParseErrors.Count == r.Files
                 ? Say($"none of the {r.Files} XAML file(s) is WPF{Only("", "")}", $"{r.Files} 個 XAML 檔都不是 WPF{Only("", "")}")
                 : Say(string.Create(inv, $"only {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% of the {r.Files} XAML file(s) is WPF{Only("", "")}"),

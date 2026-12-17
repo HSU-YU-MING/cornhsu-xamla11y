@@ -80,7 +80,8 @@
 #   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
 help|[count]|1 with help text
 part|[count]|4 framework-named
-peer|[count]|112 declared|22 absent
+peer|[count]|127 declared|22 absent
+size|[count]|15 measured
 part|AddButton|新增新的索引標籤
 item|C_BoundDisplayMember[0]|ListItem|顯示成員一
 item|C_BoundDisplayMember[1]|ListItem|顯示成員二
@@ -175,6 +176,36 @@ name|P_Slider|Slider|滑桿的標頭
 name|P_SpaceName|Button| 
 name|P_SplitButton|SplitButton|分割按鈕的字
 name|P_SplitButtonIconOnly|SplitButton|-
+name|P_SzBareButton|Button|字
+size|P_SzBareButton|38x32
+name|P_SzBareCheckBox|CheckBox|字
+size|P_SzBareCheckBox|120x32
+name|P_SzBareComboBox|ComboBox|-
+size|P_SzBareComboBox|64x32
+name|P_SzBareTextBox|Edit|-
+size|P_SzBareTextBox|64x32
+name|P_SzButton|Button|-
+size|P_SzButton|20x20
+name|P_SzCheckBox|CheckBox|-
+size|P_SzCheckBox|120x32
+name|P_SzComboBox|ComboBox|-
+size|P_SzComboBox|20x20
+name|P_SzGridButton|Button|-
+size|P_SzGridButton|20x20
+name|P_SzGridCheckBox|CheckBox|-
+size|P_SzGridCheckBox|120x32
+name|P_SzMinCheckBox|CheckBox|-
+size|P_SzMinCheckBox|32x26
+name|P_SzPasswordBox|Edit|-
+size|P_SzPasswordBox|20x20
+name|P_SzRadioButton|RadioButton|-
+size|P_SzRadioButton|120x20
+name|P_SzRepeatButton|Button|-
+size|P_SzRepeatButton|20x20
+name|P_SzTextBox|Edit|-
+size|P_SzTextBox|64x32
+name|P_SzToggleButton|Button|-
+size|P_SzToggleButton|20x20
 name|P_TabItem|TabItem|分頁的標頭
 name|P_TemplatedButton|Button|範本按鈕的字
 name|P_TemplateWithoutPresenter|Button|沒有呈現器的字

@@ -202,7 +202,7 @@ public sealed class ResolutionTests
     /// 純 WinUI 的專案現在名稱那幾組真的會跑（而且會報），所以「要不要讓這些檔算進
     /// 『分析得到的』那一邊、讓這道門不開火」是個真問題。**答案是不要**，而且是量過才定的：
     /// 60 個語料專案裡只有兩個會改變答案（autodarkmode、stylophone），而在那兩個專案上
-    /// 11 組規則裡**只有 4 組有候選、其餘 7 組一條都沒跑**。讓它們進分母等於使用者修完
+    /// 11 組規則裡**只有少數幾組有候選（量過的那幾組，規則接上一組就多一組）、其餘一條都沒跑**。讓它們進分母等於使用者修完
     /// 名稱那幾筆就拿到 exit 0「通過」，而七成的規則從頭到尾沒跑過 —— 假綠燈（坑 98／99）。
     ///
     /// 所以 exit 3 是**對的**，這條測試就是守住它不要哪天被「順手改善」掉。
@@ -231,7 +231,11 @@ public sealed class ResolutionTests
         for (var i = 0; i < 6; i++) winui.Add($"P{i}.xaml", WinUiFile);
         var w = winui.Run("audit", winui.Root).Out + winui.Run("audit", winui.Root).Err;
         Assert.Contains("all 6 XAML file(s) are WinUI/UWP", w, StringComparison.Ordinal);
-        Assert.Contains("the other 7 group(s) were measured on WPF and did not run at all", w, StringComparison.Ordinal);
+        // ⚠ 這兩個數字是算出來的（WinUiRules.Ran），不是寫死的：第八輪把 target-size
+        //   接上去之後就從 4／7 變成 5／6。釘死它是因為**假的數字跟真的數字長得一模一樣**，
+        //   而這句話是使用者判斷「這份報告涵蓋了什麼」的唯一依據。
+        Assert.Contains("the 5 rule group(s) measured on WinUI did run on them", w, StringComparison.Ordinal);
+        Assert.Contains("the other 6 group(s) were measured on WPF and did not run at all", w, StringComparison.Ordinal);
 
         using var av = new Folder();
         for (var i = 0; i < 6; i++) av.Add($"Av{i}.axaml", AvaloniaFile);

@@ -396,6 +396,50 @@ public static class WinUi
         "TreeViewItem",
     };
 
+    /// <summary>
+    /// **WinUI 預設樣式把哪些型別的大小撐到最小值** —— 第八輪實量（`facts/winui-names.txt` 的
+    /// `size|` 那 12 列，每一支探針都寫 `Width="20" Height="20"`，比 24 小、也比每個最小值小）。
+    ///
+    /// <code>
+    /// P_SzButton        20x20     明寫的贏
+    /// P_SzToggleButton  20x20     明寫的贏
+    /// P_SzRepeatButton  20x20     明寫的贏
+    /// P_SzPasswordBox   20x20     明寫的贏   ⚠ 跟 TextBox 不一樣
+    /// P_SzComboBox      20x20     明寫的贏   ⚠ 雖然主題裡有 ComboBoxMinHeight／ComboBoxThemeMinWidth
+    /// P_SzCheckBox      120x32    兩個方向都被蓋掉
+    /// P_SzRadioButton   120x20    ⚠ 只有寬被蓋掉
+    /// P_SzTextBox       64x32     兩個方向都被蓋掉
+    /// </code>
+    ///
+    /// ⚠⚠ **這張表是 WPF 沒有的東西**，而且它就是 WPF 那支規則不能直接套過來的原因：
+    /// WPF 的 CheckBox／RadioButton／TextBox 一個最小尺寸都沒有，所以
+    /// <c>&lt;CheckBox Width="20"/&gt;</c> 在 WPF 上真的是 20 寬、該報；在 WinUI 上排出來是 120 寬，
+    /// 照 XAML 寫的數字報就是**假紅燈**，而且剛好只打在這三種上。
+    ///
+    /// ⚠ 量到的最小值**全部 ≥ 24**，所以後果不是「門檻變嚴」而是「有幾種永遠不可能太小」：
+    /// CheckBox 與 TextBox 兩個方向都保證 ≥24、RadioButton 的寬保證 ≥120（高還是可能太小）。
+    ///
+    /// ⚠ 量的是**預設樣式**。專案如果整個換掉樣式又沒寫 BasedOn，這個下限就不成立（坑 10 的形狀），
+    /// 而這支工具分不出來。所以這裡的方向是**照樣套用下限** —— 漏報一筆，不要捏造一筆。
+    ///
+    /// 回 <c>null</c> = 這一種還沒量過，不是「沒有最小值」。
+    /// </summary>
+    public static (double? Width, double? Height)? ThemeMinimum(string control) => control switch
+    {
+        "CheckBox" => (120, 32),
+        "RadioButton" => (120, null),
+        "TextBox" => (64, 32),
+        "Button" or "ToggleButton" or "RepeatButton" or "PasswordBox" or "ComboBox" => (null, null),
+        _ => null,
+    };
+
+    /// <summary>`ThemeMinimum` 量過的那幾種 —— target-size 的候選就是這個集合。</summary>
+    public static readonly HashSet<string> SizeMeasured = new(StringComparer.Ordinal)
+    {
+        "Button", "ToggleButton", "RepeatButton", "PasswordBox", "ComboBox",
+        "CheckBox", "RadioButton", "TextBox",
+    };
+
     public const int ContentNameDepth = 1;
 
     /// <summary>

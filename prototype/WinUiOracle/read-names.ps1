@@ -7,6 +7,7 @@
 #   peer|<id>|absent|-                    declared in MainWindow.xaml, NO node in the view
 #   help|<id>|<HelpText>                  only when it is not empty; see the count row
 #   part|<AutomationId>|<Name>            a template part the FRAMEWORK named in its own code
+#   size|<id>|<W>x<H>                     rendered size in DIPs (P_Sz* probes only)
 #   peer|[count]|N declared|M absent      so that "found nothing" cannot read as "nothing absent"
 #
 # Keep this file ASCII: Windows PowerShell 5.1 reads BOM-less files as the ANSI code page, so a
@@ -32,6 +33,7 @@ function Fail([string]$message) { [Console]::Error.WriteLine($message); exit 2 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $exe  = Join-Path $here 'bin/Release/net10.0-windows10.0.19041.0/win-x64/winuioracle.exe'
 $factsPath = Join-Path $here 'facts/winui-names.txt'
+$sizesPath = Join-Path ([System.IO.Path]::GetTempPath()) "winuioracle-sizes.txt"
 
 if (-not $NoBuild) {
     Write-Host 'building (MSB4062 at the end is expected -- see the csproj)...'
@@ -41,6 +43,10 @@ if (-not (Test-Path $exe)) { Fail "no exe at $exe -- the build failed for a real
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
+
+# Delete it first: a stale file from the last run would read exactly like a fresh measurement,
+# and pit 102 (-NoBuild reading the previous exe) is the same shape.
+Remove-Item $sizesPath -ErrorAction SilentlyContinue
 $proc = Start-Process -FilePath $exe -PassThru
 try {
     $hwnd = [IntPtr]::Zero
@@ -58,6 +64,7 @@ try {
     $rows = @()
     $seen = @{}
     $helpCount = 0
+    $sizeCount = 0
     # NOTE -- FindAll walks the CONTROL view, not the raw view (that is what the separate
     # RawViewWalker is for). So a probe that is "absent" below is absent from the very view a
     # screen reader walks. Measured with it: AutomationProperties.AccessibilityView="Raw"
@@ -150,7 +157,24 @@ try {
     foreach ($id in $absent) { $rows += "peer|$id|absent|-" }
     # The count row keeps "the walk found nothing" from reading as "nothing is absent".
     $rows += "peer|[count]|$($declared.Count) declared|$($absent.Count) absent"
+    # The sizes are measured INSIDE the app (MainWindow.xaml.cs) and left in this file.
+    # WARNING: do not go back to UIA's BoundingRectangle for this. The oracle window is opened
+    # off the screen on purpose, and UIA reports an empty rectangle (IsOffscreen=True, width
+    # -Infinity) for everything that is not on screen -- 10 of the 12 probes came back empty,
+    # while two ComboBoxes happened to read, so the first run looked like "only ComboBox can be
+    # measured" rather than "the instrument is wrong". ActualWidth/ActualHeight is the layout
+    # result, is already in DIPs, and does not care where the window sits.
+    if (-not (Test-Path $sizesPath)) { Fail "the app wrote no sizes file at $sizesPath -- MainWindow's SzHost.Loaded never ran" }
+    $sizeLines = @(Get-Content $sizesPath | Where-Object { $_ -match '\S' })
+    foreach ($line in $sizeLines) {
+        $parts = $line -split '\|', 2
+        $rows += "size|$($parts[0])|$($parts[1])"
+        $sizeCount++
+    }
     $rows += "help|[count]|$helpCount with help text"
+    # Same reason as the help and peer counts: with no row of its own, "the walk never reached
+    # the size probes" would look exactly like "there are no size probes".
+    $rows += "size|[count]|$sizeCount measured"
 
     # Sort by the id first so a container and its items stay together, then by the whole row.
     $rows = $rows | Sort-Object @{Expression={$_.Split("|")[1] -replace "\[.*",""}}, @{Expression={$_}}
@@ -173,7 +197,12 @@ if ($Update) {
     exit 0
 }
 
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' })
+# The filter below must list EVERY row kind the walk emits. Measured (2026-12-17) by dropping
+# size|* from it: the gate does not go quiet, it goes PERMANENTLY RED -- the frozen size rows
+# stop being loaded, so all 14 measured ones show up as "measured only" on every run.
+# That is the shape the constitution forbids for the opposite reason (a gate that always
+# fires gets switched off), so a new row kind still has to be added here, not left out.
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { $_ -like 'name|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' })
 # WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
 # from content and not from the author, and it is localized. Frozen here on a zh-TW display
 # language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "

@@ -127,7 +127,7 @@ public sealed class AuditResult
 
     /// <summary>
     /// 只查了名稱的檔（WinUI／UWP）。⚠ 這些檔**也在** <see cref="Foreign"/> 裡 ——
-    /// 其餘十三種規則真的沒跑，所以方言統計與「只有 X% 是 WPF」那道門不變。
+    /// 其餘那幾種規則真的沒跑，所以方言統計與「只有 X% 是 WPF」那道門不變。
     /// 報告要把這兩件事分開講，不然「沒有檢查 278 個 WinUI 檔」會變成假話。
     /// </summary>
     public IReadOnlyList<string> NamesOnly { get; init; } = [];
