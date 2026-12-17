@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **WinUI／UWP 的檔最後兩組也跑了：名稱含畫面的字（`name-differs`，warn 級）與名稱一樣（`same-name`，info 級）。**
+  十一組現在都在 WinUI 上跑。兩組都**不改預設的退出碼**（`--fail-on` 預設只擋 fail）。
+  純 WinUI 的專案**照舊 exit 3**：WinUI 的檔還是不算進「分析得到的」那一份（要不要改是另一個決定），
+  訊息改成講這件事，不再說「其餘 0 組沒跑」。語料多 5 筆 `name-differs`（全在 powertoys）、退出碼一個都沒變。
 - **WinUI／UWP 的 `x:Uid` 會去讀 `.resw` 了。** 以前有 `x:Uid` 的元素一律「讀不出來」，
   現在照 WinUI 的規則找到那一份 `.resw` 的值再判（第十一輪量測）。純 WinUI 的專案**可解析率會大幅上升**
   （語料 powertoys 32.6% → 87.7%），而 finding 會換一批：以前被誤報的（名稱其實在 `.resw` 裡）消失，
@@ -21,6 +25,17 @@ This project follows [Semantic Versioning](https://semver.org/).
   與一個 0×0 的焦點收集器，那一種不判）。
 
 ### Added
+- **名稱含畫面的字、名稱一樣接上 WinUI**，靠第十二輪量測（`facts/winui-names.txt` 的 `P_Vt*` 三支）：
+  明寫的 `AutomationProperties.Name`（XAML 或 `.resw`）贏過 `LabeledBy`，`LabeledBy` 贏過內容。
+  - **`.resw` 每一種語言各比一次。** WPF 那支遇到資源就不比（只看得到其中一份）；WinUI 每一份 `.resw` 都讀得到，
+    所以名稱與畫面的字只在同一種語言裡比，任何一種對不上就報，並說是哪一份（`(in the de .resw)`）。
+    名稱一樣也是：每一種語言都同名才算。
+  - 比法跟 WPF 共用（要包含整個字、括號裡的補充不算、至少兩個字母、最長 60 字），
+    只有底線不拿掉 —— WinUI 沒有 WPF 那種 `_` 存取鍵，畫面上就是那個底線。
+  - 會輪流出現的看 `VisualState` 的 `Setter Target="名字.屬性"`、動畫與 code-behind（WinUI 沒有樣式觸發器）。
+  - 範本或 `ContentTemplate` 換掉的、樣式在專案外的不比；隱含樣式只算同一個專案的
+    （別的 App 的 `App.xaml` 換掉 Button 範本不關這個專案的事）。
+
 - **鍵盤三組接上 WinUI**，靠第九輪量測：在真的 WinUI 視窗裡按 Tab、Enter 與空白鍵，
   記焦點停在哪、按下去哪個處理器有跑（`prototype/WinUiOracle/facts/winui-names.txt` 的 `tab|`／`act|` 列）。
   **規則不是從 WPF 搬過去的**，因為有兩條答案相反：

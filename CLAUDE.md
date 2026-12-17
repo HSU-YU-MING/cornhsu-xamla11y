@@ -22,7 +22,7 @@
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
 | WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小，`tab|`／`act|` 是第九輪真的按鍵，`focus|` 是第十輪焦點移進來前後比像素，`inner|` 是第十一輪 Group 型探針裡面那個文字框；列數 `xamla11y --rules` 會印，有測試對帳），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
-| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，鍵盤三組走 `WinUiKeyboardRule` 與 `WinUi.TabStops` 那幾張表，焦點走 `WinUiFocusRule` 與 `WinUi.FocusOffHides` 那幾張表；名稱一樣、名稱含畫面的字一條都不跑，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
+| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，鍵盤三組走 `WinUiKeyboardRule` 與 `WinUi.TabStops` 那幾張表，焦點走 `WinUiFocusRule` 與 `WinUi.FocusOffHides` 那幾張表；名稱含畫面的字走 `WinUiVisibleTextRule`、名稱一樣走 `WinUiSameNameRule`（第十二輪）。十一組都跑，但 WinUI 的檔不算進分母，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
 | 能不能信（exit 3） | `Report/Trust.cs` |
@@ -1179,6 +1179,72 @@ code-behind 只在 WPF 的檔裡找、範本零件也判 —— 每一個都至�
 沒有專案檔的 `.resw` 不收（坑 139）、外層專案贏、裡面那段字的 `x:Uid` 不看、關著改讀 OnContent、
 不看開關兩邊、預留字只給 TextBox、AutoSuggestBox 不算、鍵盤不認 `.resw` 的名稱、`.resw` 的 ToolTip 不提、
 沒有專案檔照樣猜 —— 每一個都至少紅 1 條。
+
+## 名稱含畫面的字、名稱一樣接上 WinUI（2026-12-17 第十二輪）
+
+最後兩組。規則在 `Rules/WinUiVisibleTextRule.cs` 與 `Rules/WinUiSameNameRule.cs`，**兩段字怎麼比跟 WPF 共用**
+（`LabelRule.Covers`／`Normalize`／`WithoutParentheses`、`LongestLabel`、「至少兩個字母」那道門）——
+那是語音操作與螢幕閱讀器的事，不是框架的事。不同的只有「兩段字從哪裡讀」。
+跑完之後 `WinUiRules.Ran` 是 **11 組**，`Trust` 那句「N 組跑了、M 組沒跑」在 M=0 時改講機制本身
+（WinUI 的檔不算進分析得到的那一份）。**那道 exit 3 的門照舊不動** —— 要不要動是使用者的決定，見下面。
+
+### 量到的（`facts/winui-names.txt` 的 `P_Vt*`，3 支）
+
+| 探針 | 名稱 |
+|---|---|
+| `P_VtNameAndLabeled`（Name ＋ LabeledBy ＋ Content） | 明寫的名稱勝 —— **Name 贏過 LabeledBy** |
+| `P_VtUidNameAndLabeled`（`.resw` 的 Name ＋ LabeledBy） | 資源給的名稱勝 —— `.resw` 的也贏 |
+| `P_VtContentAndLabeled`（LabeledBy ＋ Content） | 被指的那段字 —— **LabeledBy 贏過內容** |
+
+所以名稱規則那張順序表是量過的，而「只有 LabeledBy」的不比（被指元素的字這支不解析）。
+
+### ⚠⚠ 跟 WPF 不一樣的一條：`.resw` 每一種語言各比一次
+
+WPF 那支遇到資源就不比（坑 74：「好幾種語言的資源，看到的只是其中一份」）。**照抄那道門，這組在 WinUI 上等於沒跑**
+—— 語料上的候選 12 個全部來自 `.resw`。WinUI 每一份 `.resw` 都讀得到（`Resw.Entry.Languages`），
+所以那個理由不成立。做法：
+- 名稱含畫面的字：**同一種語言裡**比名稱與畫面的字；任何一種對不上就報，多於一種語言時說是哪一份。
+  拿英文名稱去比德文按鈕字會是假紅燈，所以絕不跨語言配對。
+- 名稱一樣：每一種語言的名稱接起來當鍵，**每一種都同名**才落在同一組。
+- 裡面那段字有自己的 `x:Uid`、又有好幾種語言的：不比（那段字只照挑中的那一份讀，配不成同一種語言的一對）。
+
+### 其餘的門
+
+| 門 | 為什麼 |
+|---|---|
+| 只看按鈕家族與輸入框（`CheckOf` 是 control-names／input-names） | 跟 WPF 那支同一個範圍 |
+| 範本、`ContentTemplate` 換掉（本地或樣式）、樣式在專案外 | 畫面上那段字不一定是 Content |
+| 程式碼會改 Content／Header／Label／Name | 比的是一直畫在那裡的字 |
+| ⚠ **底線不拿掉** | WPF 的 AccessText 把 `_File` 畫成 File；WinUI 沒有這回事，畫面上就是 `_File` |
+| 名稱一樣：會輪流出現的看 `VisualState` 的 `Setter Target="名字.屬性"`、動畫、code-behind | WinUI 沒有樣式觸發器 |
+| 名稱一樣：`IsTabStop="False"` | 停不到就不會被念到（WPF 那支看 Focusable） |
+
+### ⚠ 隱含樣式只算同一個專案（`WinUiStyles.Find(…, sameProject: true)`）
+
+第一次跑語料只出 4 筆，**而且剛好是那 4 個見仁見智的**：PowerRename 自己的 `App.xaml` 有一份換掉範本的隱含 Button 樣式，
+而 `Find` 不分專案，於是整個 powertoys 的 Button 都被當成「範本換了、不比」，EnvironmentVariables 那個真問題被藏掉。
+⚠ 這是**漏報**的方向，語料不會紅、測試也不會紅 —— 是拿第十一輪之後的探針清單（`$S/probe.tsv`）對才看出「應該有的那一筆不在」。
+**只給這兩支新規則開**：鍵盤與焦點兩支是用不分專案的版本凍過語料的，順手改會搬它們的基準，那是另一件事。
+
+### 語料：powertoys +5 筆 `name-differs`，退出碼一個都沒變
+
+| 位置 | 畫面 | 名稱 | 判斷 |
+|---|---|---|---|
+| EnvironmentVariablesMainPage.xaml:484 | Remove duplicates | Remove duplicate PATH entries | **真問題**（語音說「Remove duplicates」不一定對得上） |
+| PowerRename MainWindow.xaml:594／602／610／618 | aa／AA／Aa／Aa Aa | Lowercase／Uppercase／Title case／Capitalize each word | 見仁見智：畫面是大小寫的樣本、不是字 |
+
+⚠ 那 4 顆大小寫鈕**跟 WPF 那支會報的一樣**（`Case_samples_follow_the_same_gate_as_wpf` 用同一份標記跑 WPF 做對照）。
+四支站在同一個位子：要放過它們就兩邊一起改那道「至少兩個字母」的門，不要只改 WinUI。warn 級，預設不改退出碼。
+⚠ ImageResizerPage:47（畫面 Add new size、名稱 Add a new preset）**沒有報**：它寫了 `Style="{ThemeResource AccentButtonStyle}"`，
+那是系統的樣式、不在專案裡，讀不準範本有沒有換。保守的方向，知道就好。
+名稱一樣：**0 組**（讀得到 `.resw` 之後量的 0；做它的理由跟第十輪焦點那組一樣，這一組在 WinUI 上原本根本不跑）。
+
+### 變異驗過（十八個）
+
+比對永遠通過、只比第一種語言、不說是哪一份、裡面那段字的 `x:Uid` 不看、底線照 WPF 拿掉、code-behind 不看、
+兩個字母那道門拿掉、樣式讀不準照比、樣式換範本不看、隱含樣式不分專案；名稱一樣只比第一種語言、空的 Name 也算名稱、
+LabeledBy 照比、VisualState 不看、code-behind 不看、`IsTabStop` 不看、做的事一樣也報、GroupName 不分 —— 每一個都至少紅 1 條。
+⚠ 一開始還有一個「本地的 Template 屬性不看」沒紅：`WinUiStyles.Find` 本來就先看本地值，那半句是多餘的，拿掉了。
 
 ## 不要「修正」的設計
 

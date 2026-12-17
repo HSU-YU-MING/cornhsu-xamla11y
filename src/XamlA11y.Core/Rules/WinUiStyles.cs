@@ -60,7 +60,12 @@ internal static class WinUiStyles
     /// 跟 <see cref="ValueOf"/> 一樣，另外回**是哪一行設的**：本地值是元素自己，樣式的是那個 Setter。
     /// 焦點規則要報在那一行 —— 修的地方只有一個（跟 WPF 那支 FocusRule 同一條設計）。
     /// </summary>
-    public static (string? Value, bool Unreadable, XElement? From) Find(Context ctx, XElement e, string property)
+    /// <param name="sameProject">
+    /// 隱含樣式只算**同一個專案**（往上最近的專案檔）裡的。⚠ 預設關：鍵盤與焦點兩支是用整個資料夾凍過語料的。
+    /// 第十二輪「名稱含畫面的字」要它 —— powertoys 的 PowerRename 在自己的 App.xaml 換掉了 Button 的範本，
+    /// 不分專案的話整個 repo 的 Button 都被當成「範本換了、不比」，EnvironmentVariables 那個真問題就被藏掉。
+    /// </param>
+    public static (string? Value, bool Unreadable, XElement? From) Find(Context ctx, XElement e, string property, bool sameProject = false)
     {
         if ((string?)e.Attribute(property) is { } local) return (local, false, e);
         var styles = Of(ctx.Project);
@@ -74,7 +79,9 @@ internal static class WinUiStyles
         }
         // 隱含樣式：哪一份套得到它，這裡不算範圍 —— 只要有任何一份同型別的隱含樣式設了就照它，說法不一就讀不準。
         // ⚠ 隱含樣式常常只寫 BasedOn，Setter 在具名的那一份（powertoys 的 TransientSurface 就是）—— 一定要跟著走
-        var implicits = styles.Where(s => s.Key is null && s.Target == e.Name.LocalName).ToList();
+        var owner = sameProject ? ctx.Project.Resw.ProjectOf(StyleIndex.FileOf(e)) : null;
+        var implicits = styles.Where(s => s.Key is null && s.Target == e.Name.LocalName
+            && (!sameProject || string.Equals(ctx.Project.Resw.ProjectOf(StyleIndex.FileOf(s.Element)), owner, StringComparison.OrdinalIgnoreCase))).ToList();
         return implicits.Count == 0 ? (null, false, null) : Chain(styles, implicits, property);
     }
 

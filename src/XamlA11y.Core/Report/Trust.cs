@@ -70,6 +70,13 @@ public static class Trust
         if (r.Foreign.Count > 0 && 100.0 * (r.Files - r.Foreign.Count) / r.Files < MinAnalysedShare)
         {
             // 外來檔全部都是「只查了名稱」的檔 —— 名稱那幾組真的跑過，別講得像什麼都沒查
+            // ⚠ 第十二輪之後十一組都在 WinUI 上跑了，「其餘 0 組沒跑」是一句不通的話 —— 而這道門照舊開火
+            //   （分母還是 Foreign，要不要改是使用者的決定，見 CLAUDE.md「那道門的分母」）。所以講機制本身：
+            //   每一組都跑了，只是 WinUI 的檔不算進「分析得到的」那一邊。
+            if (namesOnly > 0 && namesOnly == r.Foreign.Count && didNotRun == 0)
+                return Say(
+                    string.Create(inv, $"all {r.Files} XAML file(s) are WinUI/UWP: all {ranOnNamesOnly} rule groups ran on them, but WinUI files do not count toward the share of the project this tool analyses"),
+                    string.Create(inv, $"{r.Files} 個 XAML 檔全是 WinUI／UWP：{ranOnNamesOnly} 組規則都跑過了，但 WinUI 的檔不算進這支工具分析得到的那一份"));
             if (namesOnly > 0 && namesOnly == r.Foreign.Count)
                 return Say(
                     string.Create(inv, $"all {r.Files} XAML file(s) are WinUI/UWP: the {ranOnNamesOnly} rule group(s) measured on WinUI did run on them, but the other {didNotRun} group(s) were measured on WPF and did not run at all"),

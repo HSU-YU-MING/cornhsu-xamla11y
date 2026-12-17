@@ -38,4 +38,12 @@ internal static class WinUiUid
         };
         return (found.Values, why);
     }
+
+    /// <summary>每一種語言各給了什麼（見 <see cref="Resw.Entry.Languages"/>）。沒有 x:Uid 或讀不到回 null。</summary>
+    public static IReadOnlyList<(string Language, IReadOnlyDictionary<string, string> Values)>? Languages(Context ctx, XElement e)
+    {
+        if ((string?)e.Attribute(Uid) is not { } uid) return null;
+        var found = ctx.Project.Resw.Find(StyleIndex.FileOf(e), uid);
+        return found.Status == Resw.Status.Found ? found.Languages : null;
+    }
 }

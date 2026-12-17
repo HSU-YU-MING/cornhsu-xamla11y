@@ -657,6 +657,11 @@
             <ToggleSwitch x:Name="P_TsEmptyOnOff" OnContent="" OffContent="" />
             <!-- IsOn 不寫＝關著：只寫 OnContent 的話，顯示的是（沒寫的）OffContent。分得開「讀關的那邊」與「讀開的那邊」 -->
             <ToggleSwitch x:Name="P_TsOnOnly" OnContent="只寫了開" />
+            <!-- 名稱含畫面的字（第十二輪）：Name 與 LabeledBy 都寫的時候誰贏、LabeledBy 蓋不蓋得過內容。powertoys 的 ImageResizer 按鈕兩個都寫 -->
+            <TextBlock x:Name="VtLabel" Text="被指的那段字" />
+            <Button x:Name="P_VtNameAndLabeled" AutomationProperties.Name="明寫的名稱勝" AutomationProperties.LabeledBy="{x:Bind VtLabel}" Content="按鈕上的字" />
+            <Button x:Name="P_VtContentAndLabeled" AutomationProperties.LabeledBy="{x:Bind VtLabel}" Content="按鈕上的字二" />
+            <Button x:Name="P_VtUidNameAndLabeled" x:Uid="VtUidNameAndLabeled" AutomationProperties.LabeledBy="{x:Bind VtLabel}" />
             <!-- PlaceholderText 在 TextBox 上是名稱、在 ComboBox 上不是：其他輸入框各量一支（powertoys 有 AutoSuggestBox 只從 x:Uid 拿到它） -->
             <AutoSuggestBox x:Name="P_TsPhAutoSuggest" PlaceholderText="建議框的預留字" />
             <AutoSuggestBox x:Name="P_UidPhAutoSuggest" x:Uid="UidPhAutoSuggest" />

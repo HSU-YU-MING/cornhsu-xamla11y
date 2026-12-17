@@ -122,6 +122,8 @@ public static class Auditor
                 SizeRule.Check(ctx, doc, e, winUi: true);
                 WinUiKeyboardRule.Check(ctx, e);
                 WinUiFocusRule.Check(ctx, e, focusReported);
+                WinUiVisibleTextRule.Check(ctx, e);
+                WinUiSameNameRule.Check(ctx, e);
             }
 
         FocusRule.Check(ctx);
