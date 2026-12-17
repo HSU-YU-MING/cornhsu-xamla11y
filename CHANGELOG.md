@@ -8,8 +8,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Upgrading
 - **WinUI／UWP 的檔最後兩組也跑了：名稱含畫面的字（`name-differs`，warn 級）與名稱一樣（`same-name`，info 級）。**
   十一組現在都在 WinUI 上跑。兩組都**不改預設的退出碼**（`--fail-on` 預設只擋 fail）。
-  純 WinUI 的專案**照舊 exit 3**：WinUI 的檔還是不算進「分析得到的」那一份（要不要改是另一個決定），
-  訊息改成講這件事，不再說「其餘 0 組沒跑」。語料多 5 筆 `name-differs`（全在 powertoys）、退出碼一個都沒變。
+  語料多 5 筆 `name-differs`（全在 powertoys）、退出碼一個都沒變。
+- **WinUI／UWP 的檔算進「分析得到的」那一份了。** 以前整包都是 WinUI 的專案一律 exit 3（理由是「其餘幾組沒跑」），
+  十一組都跑之後那個理由不成立。現在跟 WPF 一樣由可解析率決定：判得出來的低於 `--min-coverage`（預設 60%）照樣 exit 3，
+  理由寫的是那一條。語料上 autodarkmode（53.8%）與 stylophone（50.0%）用預設值還是 exit 3、理由換了；
+  用 `--min-coverage 0` 的話從 3 變 1。其餘 53 個專案一個數字都沒變。
+  console 那行「names only: … the other checks are measured on WPF」改成「checked with WinUI's own measurements」。
 - **WinUI／UWP 的 `x:Uid` 會去讀 `.resw` 了。** 以前有 `x:Uid` 的元素一律「讀不出來」，
   現在照 WinUI 的規則找到那一份 `.resw` 的值再判（第十一輪量測）。純 WinUI 的專案**可解析率會大幅上升**
   （語料 powertoys 32.6% → 87.7%），而 finding 會換一批：以前被誤報的（名稱其實在 `.resw` 裡）消失，

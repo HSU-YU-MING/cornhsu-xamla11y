@@ -22,7 +22,7 @@
 | 報告 | `Report/`，一種格式一個檔；共用的句子在 `Summary.cs`、語言在 `Lang.cs` |
 | 指令列 | `src/XamlA11y.Cli/`：`Options`（旗標）、`Setup`（設定檔、標準、語言）、`Target`（看哪裡、`--only`）、`AuditCommand`／`FixCommand`／`WalkCommand`、`Usage`（說明） |
 | WinUI 的預設 AutomationPeer 給不給名稱 | `prototype/WinUiOracle`（真的開一個 WinUI 視窗、從外面讀 UIA 樹）；凍在 `facts/winui-names.txt`（`P_` 是單一控制項，`C_` 是項目容器＋它的項目，`size|` 是排出來的大小，`tab|`／`act|` 是第九輪真的按鍵，`focus|` 是第十輪焦點移進來前後比像素，`inner|` 是第十一輪 Group 型探針裡面那個文字框；列數 `xamla11y --rules` 會印，有測試對帳），`powershell -File prototype/WinUiOracle/read-names.ps1` 比對、`-Update` 重貼。⚠ 跟 `UiaOracle` 不同支：那一支是 WPF（`UseWPF`、4768 行），這一支只有五個檔 |
-| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，鍵盤三組走 `WinUiKeyboardRule` 與 `WinUi.TabStops` 那幾張表，焦點走 `WinUiFocusRule` 與 `WinUi.FocusOffHides` 那幾張表；名稱含畫面的字走 `WinUiVisibleTextRule`、名稱一樣走 `WinUiSameNameRule`（第十二輪）。十一組都跑，但 WinUI 的檔不算進分母，所以純 WinUI 的專案照樣 exit 3 —— 見下面那幾節） |
+| WinUI 的名稱來源（哪個屬性變成 UIA 的名稱） | `WinUi`（`src/XamlA11y.Core/Analysis/KnownControls.cs`），每一列都來自 `prototype/WinUiOracle` 的實測；`WinUiTableTests` 直接讀 `facts/winui-names.txt` 與 `MainWindow.xaml` 逐列對，所以表跟真值不會漂開。⚠ **`WinUiNameRule` 用它判名稱那四組**（target-size 走 `WinUi.ThemeMinimum`，鍵盤三組走 `WinUiKeyboardRule` 與 `WinUi.TabStops` 那幾張表，焦點走 `WinUiFocusRule` 與 `WinUi.FocusOffHides` 那幾張表；名稱含畫面的字走 `WinUiVisibleTextRule`、名稱一樣走 `WinUiSameNameRule`（第十二輪）。十一組都跑，WinUI 的檔也算進分母（第十二輪之後，見「那道門的分母」那節） |
 | 自動修 | `src/XamlA11y.Core/Fix/`：`Fixer`（修什麼、改完重新稽核）、`XamlSource`（只插屬性，其他位元組不動） |
 | Tab 走訪 | `src/XamlA11y.Core/Walk/TabWalk.cs`，真值在 `facts/walk.txt` |
 | 能不能信（exit 3） | `Report/Trust.cs` |
@@ -653,7 +653,7 @@ JSON 也多一個 `files` 欄位，消費端才分得出來。
 
 60 個語料專案重跑，退出碼與 finding 筆數沒有任何一個變。這一輪只動報告的說法。
 
-## 那道門的分母：量過了，決定是**不動**（2026-12-17）
+## 那道門的分母：量過了，決定是**不動**（2026-12-17）—— ⚠ 第十二輪之後**改了**，見這一節最後
 
 問題：WinUI 的檔現在名稱那幾組真的會跑、而且會報，那它們要不要算進「分析得到的」那一邊，
 讓「只有 X% 是 WPF」那道門不開火？
@@ -711,6 +711,34 @@ JSON 也多一個 `files` 欄位，消費端才分得出來。
 ### 判定一個字都沒改
 
 60 個語料專案重跑，**退出碼與 finding 筆數沒有任何一個變**。這一輪只動訊息。
+
+### ⚠⚠ 第十二輪之後改了：WinUI 的檔算進分母（2026-12-17，使用者定的）
+
+上面「為什麼不動」的理由是**七成的規則從頭到尾沒跑過**。第十二輪把最後兩組接上之後十一組都跑，那個理由不成立了 ——
+留著這道門，它就變成一個看檔案種類、不看分析了什麼的門。
+
+**改法**：`Trust.Why` 的分母改成「這支工具**真的分析的檔**」，跟 XamlFit 的 `AnalysedShare` 同一條
+（XamlFit 不分析 WinUI，所以 WinUI 在那邊照舊是外來檔 —— 兩支站在同一個位子，是同一條原則，不是同一個數字）。
+⚠ **只在每一組都跑的時候算進去**（`winUiAnalysed = didNotRun == 0`）。哪天拿掉一組，純 WinUI 的專案會自己退回 exit 3、
+印回「N 組跑了、M 組沒跑」—— 所以 `WinUiRules.Ran` 現在**就是**這道門的開關。
+
+**假綠燈那個疑慮由可解析率那道門接**，而這是量過的：
+
+| 專案 | 可解析率 | 語料（`--min-coverage 0`） | 預設（60%） |
+|---|---|---|---|
+| autodarkmode | 53.8% | exit 3 → **1** | **3**：「resolution 53.8% is below --min-coverage 60%」 |
+| stylophone | 50.0% | exit 3 → **1** | **3**：「resolution 50.0% is below --min-coverage 60%」 |
+
+用預設值的人拿到的還是 exit 3，**但理由從「這是 WinUI」換成「一半判不出來」**—— 後者是真的、指得到該補哪裡。
+其餘 53 個專案一個數字都沒變（finding、計數器、理由全部相同）；avalonia 的那句變成
+「only 1.2% of the 592 XAML file(s) is WPF or WinUI/UWP」（它的 WinUIEmbedSample 那幾個檔算進去了）。
+
+順手改掉的兩句假話：console 的「names only: N WinUI/UWP file(s) — the other checks are measured on WPF」
+（第十二輪之後就不對了）換成「checked with WinUI's own measurements」；「（其中 N 個只查了名稱）」那段在每一組都跑時不印。
+⚠ JSON 的 `namesOnlyFiles` 欄位名**照舊**：那是消費端看得到的介面，名字是歷史。
+
+⚠ 變異驗過五個，四個紅；沒紅的是 `notAnalysed` 的退路（有一組不跑時用舊分母）—— 現在每一組都跑，那條路走不到，
+跟 `WinUiNameRule` 那張「沒量過的型別」安全網同一類。**不要因此拿掉它**：它就是上面那句「自己退回」。
 
 ## 範本零件與 `AccessibilityView`（2026-12-17 第六輪量過）
 
@@ -1186,7 +1214,7 @@ code-behind 只在 WPF 的檔裡找、範本零件也判 —— 每一個都至�
 （`LabelRule.Covers`／`Normalize`／`WithoutParentheses`、`LongestLabel`、「至少兩個字母」那道門）——
 那是語音操作與螢幕閱讀器的事，不是框架的事。不同的只有「兩段字從哪裡讀」。
 跑完之後 `WinUiRules.Ran` 是 **11 組**，`Trust` 那句「N 組跑了、M 組沒跑」在 M=0 時改講機制本身
-（WinUI 的檔不算進分析得到的那一份）。**那道 exit 3 的門照舊不動** —— 要不要動是使用者的決定，見下面。
+（WinUI 的檔不算進分析得到的那一份）。那道 exit 3 的門**在這一輪之後改了**（使用者定的），見「那道門的分母」那一節最後。
 
 ### 量到的（`facts/winui-names.txt` 的 `P_Vt*`，3 支）
 

@@ -149,8 +149,8 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
   讓它消失的是 `UseSystemFocusVisuals="False"`，或把外圈（`FocusVisualPrimaryBrush`）弄成透明、0 粗 ——
   `TextBox`、`PasswordBox`、`ComboBox` 例外，它們自己就看得出焦點。
 
-每一組規則在 WinUI 的檔上都會跑了。這些檔還是不算進這支工具分析得到的那一份，
-所以整包都是 WinUI 的專案照樣回 exit 3 —— 報出來的是真的，沒有 finding 不是通過。
+每一組規則在 WinUI 的檔上都會跑了，而且跟 WPF 的檔一樣算進這支工具分析得到的那一份。
+判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
 
 Avalonia 有自己的 automation 層（Windows 上映射到 UIA、Linux 到 AT-SPI、macOS 到
 NSAccessibility），所以還要先決定判哪一個平台的映射。MAUI 則是 TalkBack 與 VoiceOver 各一套規則，

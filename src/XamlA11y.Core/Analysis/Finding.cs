@@ -126,9 +126,9 @@ public sealed class AuditResult
     public required IReadOnlyList<(string File, string Dialect)> Foreign { get; init; }
 
     /// <summary>
-    /// 只查了名稱的檔（WinUI／UWP）。⚠ 這些檔**也在** <see cref="Foreign"/> 裡 ——
-    /// 其餘那幾種規則真的沒跑，所以方言統計與「只有 X% 是 WPF」那道門不變。
-    /// 報告要把這兩件事分開講，不然「沒有檢查 278 個 WinUI 檔」會變成假話。
+    /// WinUI／UWP 的檔（名字是歷史：第一輪只查名稱）。⚠ 這些檔**也在** <see cref="Foreign"/> 裡（方言統計照舊）。
+    /// 第十二輪之後十一組都跑，<c>Trust</c> 把它們算進分析得到的那一份；有任何一組不跑時才退回當外來檔。
+    /// ⚠ JSON 的 <c>namesOnlyFiles</c> 欄位名照舊，那是消費端看得到的介面。
     /// </summary>
     public IReadOnlyList<string> NamesOnly { get; init; } = [];
     public required IReadOnlyList<ThemeUse> Themes { get; init; }

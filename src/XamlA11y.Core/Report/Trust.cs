@@ -49,7 +49,7 @@ public static class Trust
         //   不可信的是**其他那幾種**：它們是對 WPF 實查出來的，在這些檔上一條都沒跑。
         //   ⚠ 這道門的**分母沒動**（還是 Foreign），所以退出碼跟四支工具的位子都不變。
         //   要不要讓「只查了名稱」算進分母，是另一個決定，要另外量。
-        // ⚠⚠ **分母刻意不動**（2026-12-17 量過才定的案，不是沒想過）。
+        // ⚠⚠ **分母刻意不動**（2026-12-17 量過才定的案，不是沒想過）—— ⚠ 第十二輪之後改了，見下面。
         //   問題是：WinUI 的檔現在會跑名稱那幾組，要不要讓它們算進「分析得到的」那一邊？
         //   拿 60 個語料專案量過，會改變答案的**只有兩個**（autodarkmode、stylophone，兩個純 WinUI）：
         //   它們會從 exit 3 變成 exit 1。而在那兩個專案上，11 組規則裡**只有 4 組有候選**，
@@ -63,31 +63,38 @@ public static class Trust
         //   （二）純 WinUI：19 個檔的名稱**全查過了、而且報了 47 筆**，不可信的是其餘那幾組。
         //   兩者以前都印「都不是 WPF……結果不可信」，於是（二）看起來像什麼都沒查。
         //   這是憲法第 2 條那條線，跟第六輪範本零件那句錯的理由同一類。
+        // ⚠⚠ **2026-12-17 第十二輪之後改了：WinUI 的檔算進分析得到的那一邊。** 上面那段「分母刻意不動」的理由是
+        //   「其餘那幾組一條都沒跑」—— 十一組都在 WinUI 上跑了之後，那個理由不成立，而留著這道門就變成
+        //   一個看檔案種類、不看分析了什麼的門。分母改成「這支工具**真的分析的檔**」，跟 XamlFit 同一條
+        //   （它的 AnalysedShare 也是：不分析的才算外來；它不分析 WinUI，所以 WinUI 在那邊照舊是外來檔）。
+        //   ⚠ 假綠燈那個疑慮由下一道門接住：純 WinUI 的兩個語料專案可解析率 53.8％／50.0％，
+        //   預設 --min-coverage 60 照樣 exit 3 —— 而那句「可解析率 X％ 低於 60％」是真話，指得到該補哪裡。
+        //   ⚠ 只在**每一組都跑**的時候才算進去（winUiAnalysed）：哪天又有一組只對 WPF 量過，
+        //   這一行會自己退回舊的分母，那句「N 組跑了、M 組沒跑」也還在。
         var namesOnly = r.NamesOnly.Count;
-        string Only(string en, string zh) => namesOnly == 0 ? "" : lang.T($" ({namesOnly} checked for names only)", $"（其中 {namesOnly} 個只查了名稱）");
         var ranOnNamesOnly = r.On.Count(c => Rules.WinUiRules.Ran.Contains(c.Check));
         var didNotRun = r.On.Count() - ranOnNamesOnly;
-        if (r.Foreign.Count > 0 && 100.0 * (r.Files - r.Foreign.Count) / r.Files < MinAnalysedShare)
+        var winUiAnalysed = didNotRun == 0;
+        var notAnalysed = winUiAnalysed ? r.Foreign.Count - namesOnly : r.Foreign.Count;
+        var analysed = r.Files - notAnalysed;
+        var what = winUiAnalysed && namesOnly > 0 ? lang.T("WPF or WinUI/UWP", "WPF 或 WinUI／UWP") : "WPF";
+        string Only(string en, string zh) => namesOnly == 0 || winUiAnalysed ? "" : lang.T($" ({namesOnly} checked for names only)", $"（其中 {namesOnly} 個只查了名稱）");
+        if (notAnalysed > 0 && 100.0 * analysed / r.Files < MinAnalysedShare)
         {
-            // 外來檔全部都是「只查了名稱」的檔 —— 名稱那幾組真的跑過，別講得像什麼都沒查
-            // ⚠ 第十二輪之後十一組都在 WinUI 上跑了，「其餘 0 組沒跑」是一句不通的話 —— 而這道門照舊開火
-            //   （分母還是 Foreign，要不要改是使用者的決定，見 CLAUDE.md「那道門的分母」）。所以講機制本身：
-            //   每一組都跑了，只是 WinUI 的檔不算進「分析得到的」那一邊。
-            if (namesOnly > 0 && namesOnly == r.Foreign.Count && didNotRun == 0)
-                return Say(
-                    string.Create(inv, $"all {r.Files} XAML file(s) are WinUI/UWP: all {ranOnNamesOnly} rule groups ran on them, but WinUI files do not count toward the share of the project this tool analyses"),
-                    string.Create(inv, $"{r.Files} 個 XAML 檔全是 WinUI／UWP：{ranOnNamesOnly} 組規則都跑過了，但 WinUI 的檔不算進這支工具分析得到的那一份"));
+            // 外來檔全部都是「只查了部分組」的檔 —— 那幾組真的跑過，別講得像什麼都沒查（winUiAnalysed 時進不來）
             if (namesOnly > 0 && namesOnly == r.Foreign.Count)
                 return Say(
                     string.Create(inv, $"all {r.Files} XAML file(s) are WinUI/UWP: the {ranOnNamesOnly} rule group(s) measured on WinUI did run on them, but the other {didNotRun} group(s) were measured on WPF and did not run at all"),
                     string.Create(inv, $"{r.Files} 個 XAML 檔全是 WinUI／UWP：量過 WinUI 的那 {ranOnNamesOnly} 組真的跑過了，但其餘 {didNotRun} 組是對 WPF 實查出來的、一條都沒跑"));
-            return r.Foreign.Count + r.ParseErrors.Count == r.Files
-                ? Say($"none of the {r.Files} XAML file(s) is WPF{Only("", "")}", $"{r.Files} 個 XAML 檔都不是 WPF{Only("", "")}")
-                : Say(string.Create(inv, $"only {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% of the {r.Files} XAML file(s) is WPF{Only("", "")}"),
-                      string.Create(inv, $"{r.Files} 個 XAML 檔只有 {100.0 * (r.Files - r.Foreign.Count) / r.Files:F1}% 是 WPF{Only("", "")}"));
+            // ⚠ 純 Avalonia 這句不准出現「WinUI/UWP」（ResolutionTests 守著：兩種情形不能混成一句），所以只寫「WinUI」
+            var none = winUiAnalysed ? lang.T("WPF or WinUI", "WPF 或 WinUI") : "WPF";
+            return notAnalysed + r.ParseErrors.Count == r.Files
+                ? Say($"none of the {r.Files} XAML file(s) is {none}{Only("", "")}", $"{r.Files} 個 XAML 檔都不是 {none}{Only("", "")}")
+                : Say(string.Create(inv, $"only {100.0 * analysed / r.Files:F1}% of the {r.Files} XAML file(s) is {what}{Only("", "")}"),
+                      string.Create(inv, $"{r.Files} 個 XAML 檔只有 {100.0 * analysed / r.Files:F1}% 是 {what}{Only("", "")}"));
         }
         if (r.ParseErrors.Count == r.Files) return Say("no XAML file could be parsed", "XAML 檔都讀不懂");
-        var wpf = r.Files - r.Foreign.Count;
+        var wpf = analysed;
         if (minCoverage > 0 && 100.0 * (wpf - r.ParseErrors.Count) / wpf < minCoverage)
             return Say(string.Create(inv, $"{r.ParseErrors.Count} of {wpf} XAML file(s) could not be parsed, above what --min-coverage {minCoverage:0.#}% allows"), string.Create(inv, $"{wpf} 個 XAML 檔有 {r.ParseErrors.Count} 個讀不懂，超過 --min-coverage {minCoverage:0.#}% 容許的"));
         // 全部關掉：沒有東西被檢查，不是通過
