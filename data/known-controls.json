@@ -89,6 +89,8 @@
         "AppBarButton": { "as": "Button" },
         "AppBarToggleButton": { "as": "ToggleButton" },
         "ToggleSwitch": { "as": "(state toggle)" },
+        "NumberBox": { "as": "(headered input)" },
+        "RadioMenuItem": { "as": "MenuItem" },
         "ListView": { "as": "ListView" },
         "ListViewItem": { "as": "ListViewItem" },
         "GridView": { "as": "ListView" },

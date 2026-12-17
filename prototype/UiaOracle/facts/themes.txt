@@ -146,6 +146,15 @@ modernwpf | GridViewItem text | <mw:GridView><mw:GridViewItem x:Name='p' Content
 modernwpf | PersonPicture bare | <mw:PersonPicture x:Name='p'/>
 modernwpf | PersonPicture display name | <mw:PersonPicture x:Name='p' DisplayName='Ada Lovelace'/>
 modernwpf | RadioMenuItem | <Menu><MenuItem Header='View'><mw:RadioMenuItem x:Name='p' Header='Large'/></MenuItem></Menu>
+# 子選單關著的時候項目不實體化（上一列量不到），所以直接放在 Menu 上量（2026-12-17）
+modernwpf | RadioMenuItem top header | <Menu><mw:RadioMenuItem x:Name='p' Header='Large'/></Menu>
+modernwpf | RadioMenuItem top bare | <Menu><mw:RadioMenuItem x:Name='p'/></Menu>
+modernwpf | RadioMenuItem top icon | <Menu><mw:RadioMenuItem x:Name='p'>[ICON]</mw:RadioMenuItem></Menu>
+modernwpf | RadioMenuItem top named | <Menu><mw:RadioMenuItem x:Name='p' AutomationProperties.Name='Large'/></Menu>
+modernwpf | NumberBox named | <mw:NumberBox x:Name='p' AutomationProperties.Name='Age'/>
+modernwpf | NumberBox header and placeholder | <mw:NumberBox x:Name='p' Header='Age' PlaceholderText='Years'/>
+# bililive 的寫法：只有 Description（單位說明），名稱看不看它
+modernwpf | NumberBox description | <mw:NumberBox x:Name='p' Description='Milliseconds'/>
 modernwpf | ListView bare | <mw:ListView x:Name='p'><mw:ListViewItem Content='One'/></mw:ListView>
 modernwpf | Button text | <Button x:Name='p' Content='Save'/>
 modernwpf | AppBarButton in CommandBar | <mw:CommandBar><mw:AppBarButton x:Name='p' Label='Save' Icon='Save'/></mw:CommandBar>

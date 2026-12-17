@@ -1361,7 +1361,7 @@ bililive、modernflyouts、modernwpf 自己都用，`data/known-controls.json` �
 | `ToggleSwitch`：有 Header 是「Header 目前那一邊」（"Dark Off"），沒有是目前那一邊（關著 OffContent、`IsOn="True"` 是 OnContent），兩邊都沒寫是它自己的 "Off" | 新的 `Wpf.StateToggle`／`NameSource.StateContent`（`NameResolver.StateName`） |
 | `GridView`、`ListView` 容器要自己的名稱；`GridViewItem`、`ListViewItem` 看 Content | 照 ListView／ListViewItem |
 | `SimpleStackPanel`、圖示（`FontIcon`、`SymbolIcon`、`PathIcon`）不給名稱 | 照 StackPanel／Image |
-| `NumberBox`：Header 是名稱、PlaceholderText 不是 | **沒接** —— WPF 沒有一種控制項是這樣，照舊請人用 treatAs |
+| `NumberBox`：Header 是名稱、PlaceholderText 不是 | 新的 `Wpf.HeaderedInput`（下一輪接上的，見「小洞收掉的那一輪」） |
 
 ⚠ 圖示那三列**不承重**：名字以 `Icon` 結尾的元素本來就被當成圖示（`NameResolver` 那一條），拿掉對應一條測試都不紅（變異驗過）。
 留著是因為量過、而且寫明它是什麼。`SimpleStackPanel` 那一列是承重的。
@@ -1405,6 +1405,33 @@ powertoys 另外兩個 `GridView` 用 `LabeledBy` 指到專案自己的 `Heading
 `xamla11y`、不會先建置 —— json 是內嵌資源，所以那次語料跑的是沒有版本門的版本，結果跟還沒加門的時候**一模一樣**。
 是「加了門、語料卻一個數字都沒動」這件事不合理才去查（`grep -c namesNeedVersion` 那個 dll 是 0）。
 **變異測試之後、跑語料之前，`dotnet build src/XamlA11y.Cli -c Release` 一次，並確認輸出有 `xamla11y.dll` 那一行。**
+
+### 小洞收掉的那一輪（2026-12-17）
+
+| 洞 | 量到的 | 怎麼接 |
+|---|---|---|
+| `NumberBox` | `Header` 是名稱；`PlaceholderText`、`Description` 都不是（`Description` 是照 bililive 的寫法補量的） | 新的 `Wpf.HeaderedInput`（`(headered input)`）：在 `Inputs` 與 `Headers`。WPF 內建的輸入框沒有一種看 Header，所以另開一種，不借 TextBox |
+| `RadioMenuItem` | 子選單關著量不到（`(not in tree)`），**直接放在 `Menu` 上量**：看 Header，跟 MenuItem 一樣 | 照 MenuItem |
+| `AutoSuggestBox` | 沒接 | 語料上只出現在 modernwpf 自己的 repo，而那裡版本門本來就擋著 —— 接了一筆都不會變 |
+
+⚠ **oracle 的 `Check.Audit` 寫的暫存 csproj 要帶 `ModernWpfUI` 0.9.6**：上一輪加了版本門之後沒帶，`check-themes` 的 ModernWpf 那一組
+**全部變成工具 Blocked、0 WRONG** —— 看起來是過了，其實一案都沒比到（坑 98 的形狀）。是 `ok` 從 101 掉到 81 才注意到。
+
+語料：bililive 92.1% → **98.0%**、+7 筆 `input-no-name`（設定頁的 NumberBox 包在專案自己的 `SettingWithDefault` 裡，那個容器的 Header 是另一個元素，
+跟 WinUI 的 `SettingsCard` 同一個形狀）；modernflyouts 88.5% → **98.4%**、+2 筆（旁邊一個「X:」「Y:」的 `TextBlock` 當標籤、沒有 `LabeledBy`）。退出碼都沒變。
+
+## `{x:Static}` 的「看起來像圖示」只看類別名（2026-12-17）
+
+以前內容是 `{x:Static …}`、整串含 `Symbol`／`Icon`／`Glyph` 就擋著「看起來像圖示」。語料上會開火的 23 種寫法逐一看過：
+**真的圖示，字樣都在類別上**（WPF-UI 的 `SymbolRegular.CaretUp24`、`CommonGlyphs.ChevronUp`）；只在成員上的，類別都是字串資源
+（`Strings.Settings_TrayIconEnabled` =「Show icon on system tray area」，從 modernflyouts 釘的那個 commit 讀過 `.resx`）。
+還有一筆是巧合：a11yinsights 的 `Resources.mniContentAutomationPropertiesName` —— `mn`**`iCon`**`tent`。
+
+現在：類別有字樣 → 擋著；只有成員有、**類別名以 `Resources`／`Resource`／`Strings`／`ResUI` 結尾** → 當文字；
+只有成員有、類別不像資源（`Constants.SaveIcon`）→ 照舊擋著（可能真的是一個圖示字元的常數）。
+`NameResolver.StaticLooksLikeIcon`。語料：a11yinsights、dnspy、eartrumpet、modernflyouts、networkmanager 共 16 處從擋著變通過，0 筆新 finding。
+⚠ 這是**命名的推論**，跟既有的 `LocalizationRegex`（`{l:Loc …}` 這類標記延伸當文字）同一級；資源裡真的放了一個圖示字元的話會漏，
+但那種寫法語料上一處都沒有。
 
 ## 不要「修正」的設計
 

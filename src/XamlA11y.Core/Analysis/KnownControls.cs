@@ -111,13 +111,19 @@ public static class Wpf
     /// </summary>
     public const string StateToggle = "(state toggle)";
 
+    /// <summary>
+    /// 名稱看 Header 的輸入框（ModernWpf 的 NumberBox；實測 Header 是名稱、PlaceholderText 不是）。只在 known-controls.json 裡用。
+    /// WPF 內建的輸入框沒有一種是這樣（TextBox 沒有 Header），所以另開一種，不借 TextBox。
+    /// </summary>
+    public const string HeaderedInput = "(headered input)";
+
     /// <summary>項目容器：沒有文字時 UIA 的名稱是 ToString()（型別名）。</summary>
     public static readonly HashSet<string> Items = new(StringComparer.Ordinal)
     { "TabItem", "TreeViewItem", "ListBoxItem", "ListViewItem", "ComboBoxItem" };
 
     /// <summary>要有名稱的輸入元件。</summary>
     public static readonly HashSet<string> Inputs = new(StringComparer.Ordinal)
-    { "TextBox", "PasswordBox", "RichTextBox", "ComboBox", "Slider", "DatePicker" };
+    { "TextBox", "PasswordBox", "RichTextBox", "ComboBox", "Slider", "DatePicker", HeaderedInput };
 
     /// <summary>要有名稱的清單、表格、樹（Axe-Windows 也報；TabControl、StatusBar 它不報，ItemsControl 多半只是排版）。</summary>
     public static readonly HashSet<string> Lists = new(StringComparer.Ordinal) { "ListBox", "ListView", "TreeView", "DataGrid" };
@@ -136,7 +142,7 @@ public static class Wpf
     };
 
     private static readonly HashSet<string> Headers = new(StringComparer.Ordinal)
-    { "MenuItem", "TabItem", "Expander", "TreeViewItem", "GroupBox", "HeaderedContentControl", "HeaderedItemsControl", "ToolBar", HeaderedToggle };
+    { "MenuItem", "TabItem", "Expander", "TreeViewItem", "GroupBox", "HeaderedContentControl", "HeaderedItemsControl", "ToolBar", HeaderedToggle, HeaderedInput };
 
     private static readonly HashSet<string> NoTexts = new(StringComparer.Ordinal)
     {

@@ -40,7 +40,7 @@ internal static class Check
                 File.WriteAllText(Path.Combine(dir, "App.xaml"),
                     $"<Application {Host.Ns}><Application.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>{Parts.Themes[theme].Replace('\'', '"')}</ResourceDictionary.MergedDictionaries></ResourceDictionary></Application.Resources></Application>");
                 File.WriteAllText(Path.Combine(dir, "App.csproj"),
-                    "<Project><ItemGroup><PackageReference Include=\"MahApps.Metro\" Version=\"2.4.11\"/><PackageReference Include=\"MaterialDesignThemes\" Version=\"5.3.0\"/><PackageReference Include=\"HandyControl\" Version=\"3.5.1\"/><PackageReference Include=\"WPF-UI\" Version=\"4.3.0\"/></ItemGroup></Project>");
+                    "<Project><ItemGroup><PackageReference Include=\"MahApps.Metro\" Version=\"2.4.11\"/><PackageReference Include=\"MaterialDesignThemes\" Version=\"5.3.0\"/><PackageReference Include=\"HandyControl\" Version=\"3.5.1\"/><PackageReference Include=\"WPF-UI\" Version=\"4.3.0\"/><PackageReference Include=\"ModernWpfUI\" Version=\"0.9.6\"/></ItemGroup></Project>");
             }
             if (code is not null) File.WriteAllText(Path.Combine(dir, "Code.cs"), code);
             return Auditor.Run(Project.Load(dir, []));

@@ -102,6 +102,22 @@ public sealed class ControlNameTests
         Assert.Equal("Blocked", Kit.Verdicts(Kit.Audit("<Button><Button.Style><Style TargetType=\"Button\"><Style.Triggers><DataTrigger Binding=\"{Binding P}\" Value=\"True\"><Setter Property=\"Content\" Value=\"Pause\"/></DataTrigger></Style.Triggers></Style></Button.Style></Button>"), "control-names"));
 
     [Theory]
+    // 語料上真的圖示，字樣在類別上（wpfui 的 SymbolRegular、CommonGlyphs）
+    [InlineData("{x:Static c:SymbolRegular.CaretUp24}", "Blocked")]
+    [InlineData("{x:Static c:CommonGlyphs.ChevronUp}", "Blocked")]
+    [InlineData("{x:Static c:Icons.Save}", "Blocked")]
+    // 只在成員上、類別是字串資源：那是一段講圖示的字（modernflyouts、dnSpy、v2rayN 的設定頁）
+    [InlineData("{x:Static c:Strings.Settings_TrayIconEnabled}", "Pass")]
+    [InlineData("{x:Static c:dnSpy_Resources.TextEditorGlyphMargin}", "Pass")]
+    [InlineData("{x:Static c:ResUI.LvCustomIcon}", "Pass")]
+    [InlineData("{x:Static Member=c:Resources.SettingsShowTrayIcon}", "Pass")]
+    // 只在成員上、類別不像資源：照舊擋著（可能真的是一個圖示字元的常數）
+    [InlineData("{x:Static c:Constants.SaveIcon}", "Blocked")]
+    [InlineData("{x:Static c:Strings.Settings}", "Pass")]
+    public void A_static_value_looks_like_an_icon_only_when_its_class_says_so(string content, string expected) =>
+        Assert.Equal(expected, Kit.VerdictNs("xmlns:c=\"clr-namespace:C\"", "control-names", $"<CheckBox Content=\"{content}\"/>"));
+
+    [Theory]
     [InlineData("{x:Static local:ApplicationCommands.SaveCommand}", "Blocked")]
     [InlineData("{x:Static ApplicationCommands.Save}", "Pass")]
     [InlineData("ApplicationCommands.Save", "Pass")]
