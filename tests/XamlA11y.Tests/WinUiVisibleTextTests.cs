@@ -124,6 +124,36 @@ public class WinUiVisibleTextTests
     }
 
     /// <summary>
+    /// 第十三輪：量過的系統樣式（AccentButtonStyle…）換了範本，但量到畫出來的字就是 Content（<c>sys|P_SysAccent</c>），
+    /// 所以照比。語料原形：powertoys ImageResizerPage:47（畫面 Add new size、名稱 Add a new preset）。
+    /// </summary>
+    [Fact]
+    public void A_measured_system_style_is_compared()
+    {
+        Assert.Equal(Verdict.Finding, One("<Button Style=\"{ThemeResource AccentButtonStyle}\" AutomationProperties.Name=\"Keep\" Content=\"Save\"/>"));
+        Assert.Equal(Verdict.Finding, One("<Button Style=\"{StaticResource DefaultButtonStyle}\" AutomationProperties.Name=\"Keep\" Content=\"Save\"/>"));
+        // 專案自己的樣式 BasedOn 它、自己沒換範本：一樣照比
+        Assert.Equal(Verdict.Finding, One("<StackPanel.Resources><Style x:Key=\"S\" TargetType=\"Button\" BasedOn=\"{StaticResource AccentButtonStyle}\"><Setter Property=\"Foreground\" Value=\"Red\"/></Style></StackPanel.Resources>"
+            + "<Button Style=\"{StaticResource S}\" AutomationProperties.Name=\"Keep\" Content=\"Save\"/>"));
+    }
+
+    /// <summary>不在表上的系統鍵、套錯型別的、專案自己同名定義的：都不靠那張表。</summary>
+    [Fact]
+    public void Only_the_measured_system_styles_on_their_own_type_count()
+    {
+        // TabViewCloseButtonStyle 量不了（放在 TabView 外面視窗會崩潰），不在表上 → 讀不準，不比
+        None("<Button Style=\"{StaticResource TabViewCloseButtonStyle}\" AutomationProperties.Name=\"Keep\" Content=\"Save\"/>");
+        // 量的是 Button：套在別的型別上不算量過
+        None("<RepeatButton Style=\"{ThemeResource AccentButtonStyle}\" AutomationProperties.Name=\"Keep\" Content=\"Save\"/>");
+        // 專案的樣式 BasedOn 它、但 TargetType 是別的型別：一樣不算量過（鏈走到系統樣式那一格也要問型別）
+        None("<StackPanel.Resources><Style x:Key=\"S\" TargetType=\"RepeatButton\" BasedOn=\"{StaticResource AccentButtonStyle}\"/></StackPanel.Resources>"
+            + "<RepeatButton Style=\"{StaticResource S}\" AutomationProperties.Name=\"Keep\" Content=\"Save\"/>");
+        // 專案自己定義了同名的鍵、而且換了範本：專案的贏
+        None("<StackPanel.Resources><Style x:Key=\"AccentButtonStyle\" TargetType=\"Button\"><Setter Property=\"Template\" Value=\"{StaticResource T}\"/></Style></StackPanel.Resources>"
+            + "<Button Style=\"{ThemeResource AccentButtonStyle}\" AutomationProperties.Name=\"Keep\" Content=\"Save\"/>");
+    }
+
+    /// <summary>
     /// ⚠ 隱含樣式只管自己那個專案：別的 App 的 App.xaml 換掉 Button 的範本，不關這個專案的事。
     /// 語料原形：powertoys 的 PowerRename 換了範本，第一版因此把 EnvironmentVariables 那個真問題藏掉了。
     /// </summary>

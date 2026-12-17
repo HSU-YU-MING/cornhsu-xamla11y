@@ -74,7 +74,7 @@ internal static class WinUiStyles
             var key = KeyOf(style);
             if (key is null) return (null, true, null);
             var found = styles.Where(s => s.Key == key).ToList();
-            if (found.Count == 0) return (null, true, null);               // 樣式在專案外（函式庫、系統主題）
+            if (found.Count == 0) return FromSystem(key, e.Name.LocalName, property);   // 樣式在專案外：量過的系統樣式照量到的答，其餘讀不準
             return Chain(styles, found, property);
         }
         // 隱含樣式：哪一份套得到它，這裡不算範圍 —— 只要有任何一份同型別的隱含樣式設了就照它，說法不一就讀不準。
@@ -97,12 +97,33 @@ internal static class WinUiStyles
                 if (cur.Setters.TryGetValue(property, out var setter)) { values.TryAdd(ValueOfSetter(setter), setter); break; }
                 if (cur.BasedOn is not { } b) break;
                 var next = styles.Where(s => s.Key == b).ToList();
-                if (next.Count == 0) break;
+                if (next.Count == 0)
+                {
+                    // ⚠ BasedOn 指到量過的系統樣式：照量到的答（範本那一格不能當成「沒人設」）。其餘專案外的鍵照舊到此為止
+                    if (WinUi.SystemStyles.ContainsKey(b) && cur.Target is { } target)
+                    {
+                        var sys = FromSystem(b, target, property);
+                        if (sys.Unreadable) return sys;
+                        if (sys.Value is { } v) values.TryAdd(v, cur.Element);
+                    }
+                    break;
+                }
                 if (next.Select(s => s.Setters.TryGetValue(property, out var x) ? ValueOfSetter(x) : null).Distinct().Count() > 1) return (null, true, null);
                 cur = next[0];
             }
         }
         return values.Count switch { 0 => (null, false, null), 1 => (values.First().Key, false, values.First().Value), _ => (null, true, null) };
+    }
+
+    /// <summary>
+    /// 量過的系統樣式（<see cref="WinUi.SystemStyles"/>）上這個屬性是什麼。不在表上、套錯型別、或這個屬性沒量過 → 讀不準。
+    /// </summary>
+    public static (string? Value, bool Unreadable, XElement? From) FromSystem(string key, string control, string property)
+    {
+        if (!WinUi.SystemStyles.TryGetValue(key, out var style) || style.Target != control) return (null, true, null);
+        if (property == "Template") return (WinUi.SystemTemplate, false, null);
+        if (property == "Content") return (style.Content, false, null);
+        return WinUi.SystemStyleDefaults.Contains(property) ? (null, false, null) : (null, true, null);
     }
 
     /// <summary>Setter 的值；寫成 <c>&lt;Setter.Value&gt;</c> 元素的回 <c>{}</c>（讀不準，當標記處理）。</summary>

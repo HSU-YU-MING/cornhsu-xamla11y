@@ -25,6 +25,26 @@
              ⚠ 每一個都要 `VerticalAlignment="Top"`：橫向 StackPanel 的子元素預設垂直拉滿，
                 沒設高度的那幾個會量到面板的高（= 最高的那個），而不是自己的高。
              ⚠ 外層面板**刻意不叫 P_**：面板不在 control view 上，叫 P_ 會多一列 absent。 -->
+        <!-- ══ 系統樣式（2026-12-17 第十三輪）══════════════════════════════════════════════
+             `Style="{ThemeResource AccentButtonStyle}"` 這種鍵不在專案裡，工具以前一律說「樣式在專案外，讀不準」。
+             語料上 WinUI 檔用到的、會套在控制項上的系統樣式就這幾份（AccentButtonStyle 68 處）。
+             這裡從 App **裡面**讀樣式套上去之後屬性的實際值（跟 SzHost 同一個做法），
+             加上範本畫出來的每一段字 —— 「範本換了」不等於「畫面上的字換了」，要的是後者。
+             ⚠ 外層面板刻意不叫 P_（不在 control view 上，叫 P_ 會多一列 absent）。 -->
+        <StackPanel x:Name="SysHost" Orientation="Horizontal" HorizontalAlignment="Left" Spacing="4">
+            <Button x:Name="P_SysAccent" Style="{ThemeResource AccentButtonStyle}" Content="強調的按鈕" VerticalAlignment="Top" />
+            <Button x:Name="P_SysAccentStatic" Style="{StaticResource AccentButtonStyle}" Content="強調靜態" VerticalAlignment="Top" />
+            <Button x:Name="P_SysDefault" Style="{StaticResource DefaultButtonStyle}" Content="預設樣式" VerticalAlignment="Top" />
+            <Button x:Name="P_SysReveal" Style="{StaticResource ButtonRevealStyle}" Content="顯露樣式" VerticalAlignment="Top" />
+            <!-- ⚠ TabViewCloseButtonStyle 量不了：放在 TabView 外面視窗一開就以 0xC000027B 結束（它的 ThemeResource 只在 TabView 自己的資源裡）。
+                 語料上用到它的都在 TabViewItem 的範本裡（範本零件那幾道門管），所以不進表。 -->
+            <!-- 這兩份自己在 Setter 裡給了 Content（一個圖示字元）：專案沒寫內容時畫面上是那個字元 -->
+            <Button x:Name="P_SysAltClose" Style="{ThemeResource AlternateCloseButtonStyle}" VerticalAlignment="Top" />
+            <Button x:Name="P_SysPaneSearch" Style="{ThemeResource NavigationViewPaneSearchButtonStyle}" VerticalAlignment="Top" />
+            <ListView x:Name="SysList" Height="60" Width="120" VerticalAlignment="Top">
+                <ListViewItem x:Name="P_SysListItem" Style="{ThemeResource DefaultListViewItemStyle}" Content="清單項目" />
+            </ListView>
+        </StackPanel>
         <StackPanel x:Name="SzHost" Orientation="Horizontal" HorizontalAlignment="Left" Spacing="4">
             <!-- 明寫 20×20：比 24 小，也比每一個主題最小值小 -->
             <Button x:Name="P_SzButton" Width="20" Height="20" VerticalAlignment="Top" />
@@ -727,6 +747,9 @@
             <VariableSizedWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="5" ItemWidth="180" ItemHeight="60">
                 <Button x:Name="FcNeutral" Content="焦點中立" Width="140" Height="32" />
                 <Border Padding="10"><Button x:Name="P_FcButton" Content="預設按鈕" Width="140" Height="32" /></Border>
+                <!-- 第十三輪：系統樣式的焦點框（AccentButtonStyle 沒寫 UseSystemFocusVisuals，DefaultButtonStyle 寫了） -->
+                <Border Padding="10"><Button x:Name="P_FcAccent" Style="{ThemeResource AccentButtonStyle}" Content="強調的按鈕" Width="140" Height="32" /></Border>
+                <Border Padding="10"><Button x:Name="P_FcDefaultStyle" Style="{StaticResource DefaultButtonStyle}" Content="預設樣式" Width="140" Height="32" /></Border>
                 <Border Padding="10"><Button x:Name="P_FcButtonNoSys" UseSystemFocusVisuals="False" Content="關掉系統焦點框" Width="140" Height="32" /></Border>
                 <Border Padding="10"><Button x:Name="P_FcButtonClear" FocusVisualPrimaryBrush="Transparent" FocusVisualSecondaryBrush="Transparent" Content="兩色透明" Width="140" Height="32" /></Border>
                 <Border Padding="10"><Button x:Name="P_FcButtonPrimaryClear" FocusVisualPrimaryBrush="Transparent" Content="外圈透明" Width="140" Height="32" /></Border>

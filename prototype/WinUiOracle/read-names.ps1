@@ -9,6 +9,7 @@
 #   inner|<id>|<type>|<name>              a Group probe's first text box (focus lands there, not on the Group)
 #   part|<AutomationId>|<Name>            a template part the FRAMEWORK named in its own code
 #   size|<id>|<W>x<H>                     rendered size in DIPs (P_Sz* probes only)
+#   sys|<id>|tab=|sfv=|vis=|ring=|template=|drawn=   a system style's effective values, read in the app (P_Sys*)
 #   tab|<NN>|<id>                         the NN-th REAL Tab press from KbStart lands here
 #   act|<id>|enter or space|tapped=|pointer=|click=   handler hits after that key on a focused probe
 #   focus|<id>|visible or none            does keyboard focus change ANY pixel of the probe's cell
@@ -42,6 +43,7 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $exe  = Join-Path $here 'bin/Release/net10.0-windows10.0.19041.0/win-x64/winuioracle.exe'
 $factsPath = Join-Path $here 'facts/winui-names.txt'
 $sizesPath = Join-Path ([System.IO.Path]::GetTempPath()) "winuioracle-sizes.txt"
+$sysPath = Join-Path ([System.IO.Path]::GetTempPath()) "winuioracle-sys.txt"
 $keysPath = Join-Path ([System.IO.Path]::GetTempPath()) "winuioracle-keys.txt"
 $keysGoPath = Join-Path ([System.IO.Path]::GetTempPath()) "winuioracle-keys-go.txt"
 
@@ -75,6 +77,7 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 # Delete it first: a stale file from the last run would read exactly like a fresh measurement,
 # and pit 102 (-NoBuild reading the previous exe) is the same shape.
 Remove-Item $sizesPath -ErrorAction SilentlyContinue
+Remove-Item $sysPath -ErrorAction SilentlyContinue
 Remove-Item $keysPath -ErrorAction SilentlyContinue
 Remove-Item $keysGoPath -ErrorAction SilentlyContinue
 $proc = Start-Process -FilePath $exe -PassThru
@@ -216,6 +219,11 @@ try {
         $rows += "size|$($parts[0])|$($parts[1])"
         $sizeCount++
     }
+    # Round thirteen: system styles. Same rule as the sizes: no file = SysHost.Loaded never ran, not "no probes".
+    if (-not (Test-Path $sysPath)) { Fail "the app wrote no system-style file at $sysPath -- MainWindow's SysHost.Loaded never ran" }
+    $sysCount = 0
+    foreach ($line in @(Get-Content $sysPath -Encoding UTF8 | Where-Object { $_ -match '\S' })) { $rows += "sys|$line"; $sysCount++ }
+    $rows += "sys|[count]|$sysCount measured"
     # Round nine: the keyboard. The app moves focus itself (REAL Tab presses, then Enter/Space on the probes that carry mouse handlers) and leaves the answers in a file.
     # It waits for this signal so that scrolling to the focused element cannot move which list
     # items are realized while the UIA walk above is still reading them.
@@ -299,7 +307,7 @@ if ($Update) {
 # stop being loaded, so all 14 measured ones show up as "measured only" on every run.
 # That is the shape the constitution forbids for the opposite reason (a gate that always
 # fires gets switched off), so a new row kind still has to be added here, not left out.
-$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { -not ($NamesOnly -and ($_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*')) } | Where-Object { $_ -like 'name|*' -or $_ -like 'inner|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' -or $_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*' })
+$want = @(Get-Content $factsPath -Encoding UTF8 | Where-Object { -not ($NamesOnly -and ($_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*')) } | Where-Object { $_ -like 'name|*' -or $_ -like 'inner|*' -or $_ -like 'item|*' -or $_ -like 'peer|*' -or $_ -like 'help|*' -or $_ -like 'part|*' -or $_ -like 'size|*' -or $_ -like 'sys|*' -or $_ -like 'tab|*' -or $_ -like 'act|*' -or $_ -like 'focus|*' })
 # WARNING -- the one row that is not portable: P_ProgressRing's name comes from the FRAMEWORK, not
 # from content and not from the author, and it is localized. Frozen here on a zh-TW display
 # language as the Chinese for "Busy", with a trailing space. On an English machine expect "Busy "

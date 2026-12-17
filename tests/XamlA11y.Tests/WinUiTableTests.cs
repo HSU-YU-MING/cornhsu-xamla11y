@@ -288,8 +288,8 @@ public sealed class WinUiTableTests
             .Where(l => l.StartsWith("focus|P_", StringComparison.Ordinal))
             .Select(l => l.Split('|'))
             .ToDictionary(p => p[1], p => p[2] is "none" or "trace" ? false : p[2] == "visible" ? true : (bool?)null, StringComparer.Ordinal);
-        Assert.Equal(44, rows.Count);   // 空的結果長得跟乾淨的結果一樣
-        Assert.Contains("focus|[count]|44 probes", File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt")));
+        Assert.Equal(46, rows.Count);   // 空的結果長得跟乾淨的結果一樣（第十三輪多兩支系統樣式）
+        Assert.Contains("focus|[count]|46 probes", File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt")));
         Assert.True(rows["P_FcButton"] == true, "正向對照：預設 Button 要看得見");
 
         var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -372,7 +372,7 @@ public sealed class WinUiTableTests
     public void The_oracle_facts_are_actually_there()
     {
         var measured = Measured();
-        Assert.Equal(201, measured.Count);                  // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15 ＋ 九 38 ＋ 十 39 ＋ 十一 28 ＋ 十二 3
+        Assert.Equal(210, measured.Count);                  // 29 ＋ 三 10 ＋ 四 7 ＋ 五 15 ＋ 六 8 ＋ 七 9 ＋ 八 15 ＋ 九 38 ＋ 十 41 ＋ 十一 28 ＋ 十二 3 ＋ 十三 7（十三輪的兩支焦點探針也叫 P_Fc，算在十那一格）
         // ⚠ 第三輪有 16 個探針，但只有 9 個在 name| 那組 —— 另外 7 個**不在 UIA 樹上**，
         //   所以它們一列 name| 都沒有，只有 peer| 那組（那正是要量的答案）。
         // 第七輪加的 P_NestedGridOnly 也算第三輪那條事實（Button 只看一層），所以是 10 不是 9
@@ -389,7 +389,8 @@ public sealed class WinUiTableTests
         //   而它長出來的 TreeViewItem **在**樹上 —— 這兩件事一起才是完整的答案。
         Assert.Equal(22, Absent().Count(a => !IsRoundNine(a) && !IsRoundTen(a)));   // 7 ＋ 五 3 ＋ 六 3 ＋ 七 9
         // 第十輪：44 支裡 39 支在樹上；不在的 5 支全是 ContentControl／UserControl／自己的 Control（第九輪就量到它們不在樹上）
-        Assert.Equal(39, measured.Count(m => IsRoundTen(m.Probe)));
+        // ＋第十三輪兩支系統樣式的焦點探針（P_FcAccent、P_FcDefaultStyle，都在樹上）
+        Assert.Equal(41, measured.Count(m => IsRoundTen(m.Probe)));
         Assert.Equal(5, Absent().Count(IsRoundTen));
         // 第十一輪：28 支全在樹上（x:Uid 17 支 ＋ ToggleSwitch 開／關 5 支 ＋ 輸入框的預留字 5 支 ＋ Description 1 支）
         Assert.Equal(28, measured.Count(m => IsRoundEleven(m.Probe)));
@@ -436,7 +437,9 @@ public sealed class WinUiTableTests
                 NameSource.Text => (string?)e.Attribute("Text"),
                 // TextBox 沒有 Header 的時候，PlaceholderText 就是名稱（量到的）
                 _ => null,
-            } ?? (WinUi.PlaceholderNames(control) ? (string?)e.Attribute("PlaceholderText") : null);
+            } ?? (WinUi.PlaceholderNames(control) ? (string?)e.Attribute("PlaceholderText") : null)
+              // 第十三輪：系統樣式自己給的 Content（AlternateCloseButtonStyle 那種圖示字元）
+              ?? (XamlA11y.Core.Rules.WinUiStyles.KeyOf((string?)e.Attribute("Style")) is { } sk && WinUi.SystemStyles.TryGetValue(sk, out var ss) ? ss.Content : null);
 
             Assert.True(from == name,
                 $"{probe}（<{control}>）：UIA 回報的名稱是「{name}」，而表說來源是 {source}，" +
@@ -910,5 +913,45 @@ public sealed class WinUiTableTests
         Assert.Single(min);
         Assert.Equal((32, 26), min["CheckBox"]);                 // 明寫的 32x26 贏
         Assert.Equal((120, 32), Sizes("")["CheckBox"]);          // 對照組：沒明寫就是佈景的 120x32
+    }
+
+    /// <summary>
+    /// 第十三輪：<see cref="WinUi.SystemStyles"/> 每一份都有探針，而且量到的就是那張表講的 ——
+    /// 停得到、系統焦點框開著、看得見、外圈 2（全是預設值），範本換了但畫出來的字是 Content（或樣式自己給的那個字元）。
+    /// 反方向也釘：每一支系統樣式探針的鍵都在表上，表上沒有沒量過的鍵。
+    /// </summary>
+    [Fact]
+    public void Every_system_style_on_the_table_was_measured()
+    {
+        var lines = File.ReadAllLines(Path.Combine(OracleDir(), "facts", "winui-names.txt"));
+        var rows = lines.Where(l => l.StartsWith("sys|P_", StringComparison.Ordinal)).Select(l => l.Split('|'))
+            .ToDictionary(p => p[1], p => p.Skip(2).Select(kv => kv.Split('=', 2)).ToDictionary(kv => kv[0], kv => kv[1]), StringComparer.Ordinal);
+        Assert.Contains($"sys|[count]|{rows.Count} measured", lines);
+        Assert.True(rows.Count >= 7, $"只讀到 {rows.Count} 列");   // 空的結果長得跟乾淨的結果一樣
+
+        var probes = Probes();
+        var covered = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (probe, m) in rows)
+        {
+            var e = probes[probe];
+            var key = XamlA11y.Core.Rules.WinUiStyles.KeyOf((string?)e.Attribute("Style"));
+            Assert.True(key is not null && WinUi.SystemStyles.TryGetValue(key, out _), $"{probe} 的樣式 {key} 不在 WinUi.SystemStyles 上");
+            var style = WinUi.SystemStyles[key!];
+            covered.Add(key!);
+            Assert.Equal(style.Target, e.Name.LocalName);
+            // 這幾格就是 SystemStyleDefaults 那句「沒改」的證據
+            Assert.Equal(("True", "True", "Visible", "2,2,2,2", "set"), (m["tab"], m["sfv"], m["vis"], m["ring"], m["template"]));
+            var content = (string?)e.Attribute("Content") ?? style.Content;
+            var drawn = content is null ? "-" : string.Concat(content.Select(c => c >= 0xE000 && c <= 0xF8FF ? $"U+{(int)c:X4}" : c.ToString()));
+            Assert.True(drawn == m["drawn"], $"{probe}：畫出來的是「{m["drawn"]}」，表說會是「{drawn}」");
+        }
+        Assert.Equal(WinUi.SystemStyles.Keys.Order(StringComparer.Ordinal), covered.Order(StringComparer.Ordinal));
+        Assert.Contains("IsTabStop", WinUi.SystemStyleDefaults);
+        // ⚠ 沒量過的屬性不能變成「沒設」：Foreground 這些份樣式真的改了，問它要說讀不準
+        Assert.True(XamlA11y.Core.Rules.WinUiStyles.FromSystem("AccentButtonStyle", "Button", "Foreground").Unreadable);
+        Assert.Equal((null, false), (XamlA11y.Core.Rules.WinUiStyles.FromSystem("AccentButtonStyle", "Button", "IsTabStop") is var t ? (t.Value, t.Unreadable) : default));
+        // 焦點框用像素量過的那兩份
+        Assert.Contains("focus|P_FcAccent|visible", lines);
+        Assert.Contains("focus|P_FcDefaultStyle|visible", lines);
     }
 }

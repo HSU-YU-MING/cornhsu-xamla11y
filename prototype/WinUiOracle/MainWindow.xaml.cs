@@ -97,6 +97,8 @@ public sealed partial class MainWindow : Window
         //   那個誤讀比全部失敗還危險。
         //   `ActualWidth`／`ActualHeight` 是版面排完的結果、**本來就是 DIP**，不必換算縮放，
         //   也不管視窗在哪裡 —— 而 target-size 要比的正是版面排出來的大小。
+        // ⚠ Loaded 裡丟的例外會讓整個 App 以 0xC000027B 結束、什麼都看不出來：寫進檔案，讓腳本照實印
+        SysHost.Loaded += (_, _) => { try { WriteSystemStyles(); } catch (Exception ex) { File.WriteAllText(SysPath, "error|" + ex.GetType().Name + ": " + ex.Message.ReplaceLineEndings(" ")); } };
         SzHost.Loaded += (_, _) =>
         {
             SzHost.UpdateLayout();
@@ -110,6 +112,38 @@ public sealed partial class MainWindow : Window
             File.WriteAllLines(SizesPath, lines);
         };
     }
+    // ══ 第十三輪：系統樣式 ══════════════════════════════════════════════════════════
+    /// <summary>跟 SizesPath 同一個規矩：腳本先刪掉它，「檔案不在」= SysHost.Loaded 沒跑到。</summary>
+    public static string SysPath { get; } = Path.Combine(Path.GetTempPath(), "winuioracle-sys.txt");
+
+    /// <summary>範本畫出來的每一段字（視覺樹裡的 TextBlock，照順序）。⚠ 讀的是畫面上那一層，不是 Content 屬性。</summary>
+    private static IEnumerable<string> DrawnTexts(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock { Text: { Length: > 0 } t } tb && tb.Visibility == Visibility.Visible) yield return t;
+            foreach (var g in DrawnTexts(child)) yield return g;
+        }
+    }
+
+    private void WriteSystemStyles()
+    {
+        SysHost.UpdateLayout();
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var lines = new List<string>();
+        foreach (var c in Descendants(SysHost).Concat(SysList.Items.OfType<FrameworkElement>()).OfType<Control>())
+        {
+            if (c.Name is not { Length: > 0 } id || !id.StartsWith("P_Sys", StringComparison.Ordinal)) continue;
+            c.ApplyTemplate();
+            c.UpdateLayout();
+            var t = c.FocusVisualPrimaryThickness;
+            var drawn = string.Join("/", DrawnTexts(c).Select(s => string.Concat(s.Select(ch => ch < 0x20 || (ch >= 0xE000 && ch <= 0xF8FF) ? $"U+{(int)ch:X4}" : ch.ToString()))));
+            lines.Add(string.Create(inv, $"{id}|tab={c.IsTabStop}|sfv={c.UseSystemFocusVisuals}|vis={c.Visibility}|ring={t.Left:0.#},{t.Top:0.#},{t.Right:0.#},{t.Bottom:0.#}|template={(c.Template is null ? "none" : "set")}|drawn={(drawn.Length == 0 ? "-" : drawn)}"));
+        }
+        File.WriteAllLines(SysPath, lines);
+    }
+
     // ══ 第九輪：鍵盤 ══════════════════════════════════════════════════════════════
     /// <summary>read-names.ps1 讀完 UIA 樹之後建這個檔，App 看到它才開始動鍵盤。
     /// ⚠ 先動鍵盤的話，外層 ScrollViewer 會跟著焦點捲，清單項目實體化的位置一變，上面的 item| 列就漂了。</summary>

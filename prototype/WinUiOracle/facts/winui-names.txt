@@ -80,11 +80,12 @@
 #   ItemsSource 綁物件（不是 x:String）時項目的名稱從哪來。
 
 act|[count]|13
-focus|[count]|44 probes
+focus|[count]|46 probes
 help|[count]|1 with help text
 part|[count]|4 framework-named
-peer|[count]|264 declared|51 absent
+peer|[count]|273 declared|51 absent
 size|[count]|15 measured
+sys|[count]|7 measured
 tab|[count]|35 presses
 tab|00|P_KbButton
 tab|01|P_KbHyperlinkButton
@@ -179,6 +180,8 @@ name|P_EmptyName|Button|空字串旁的內容
 name|P_EmptyNameTextBlock|Text|空字串旁的文字
 inner|P_Expander|[none]|-
 name|P_Expander|Group|展開器的標頭
+focus|P_FcAccent|visible
+name|P_FcAccent|Button|強調的按鈕
 focus|P_FcAppBarButtonNoSys|none
 name|P_FcAppBarButtonNoSys|Button|工具列關掉
 focus|P_FcButton|visible
@@ -225,6 +228,8 @@ focus|P_FcDarkPrimaryThin|none
 name|P_FcDarkPrimaryThin|Button|深色外圈零
 focus|P_FcDarkSecondaryClear|visible
 name|P_FcDarkSecondaryClear|Button|深色內圈透明
+focus|P_FcDefaultStyle|visible
+name|P_FcDefaultStyle|Button|預設樣式
 focus|P_FcHyperlinkButton|visible
 name|P_FcHyperlinkButton|Hyperlink|連結按鈕
 focus|P_FcHyperlinkButtonNoSys|none
@@ -383,6 +388,20 @@ name|P_Slider|Slider|滑桿的標頭
 name|P_SpaceName|Button| 
 name|P_SplitButton|SplitButton|分割按鈕的字
 name|P_SplitButtonIconOnly|SplitButton|-
+name|P_SysAccent|Button|強調的按鈕
+sys|P_SysAccent|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=強調的按鈕
+name|P_SysAccentStatic|Button|強調靜態
+sys|P_SysAccentStatic|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=強調靜態
+name|P_SysAltClose|Button|
+sys|P_SysAltClose|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=U+E711
+name|P_SysDefault|Button|預設樣式
+sys|P_SysDefault|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=預設樣式
+name|P_SysListItem|ListItem|清單項目
+sys|P_SysListItem|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=清單項目
+name|P_SysPaneSearch|Button|
+sys|P_SysPaneSearch|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=U+E721
+name|P_SysReveal|Button|顯露樣式
+sys|P_SysReveal|tab=True|sfv=True|vis=Visible|ring=2,2,2,2|template=set|drawn=顯露樣式
 name|P_SzBareButton|Button|字
 size|P_SzBareButton|38x32
 name|P_SzBareCheckBox|CheckBox|字
