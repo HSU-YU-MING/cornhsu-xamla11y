@@ -312,7 +312,7 @@ internal static partial class WindowCheck
                 foreach (var s in doc.Root.DescendantsAndSelf().Where(s => s.Name.LocalName == "Style"))
                     if ((string?)s.Attribute("TargetType") is { } tt && XamlMarkup.TypeId(s, tt) is { } id && id.Contains('#')) _failedTypes.Add("?#" + XamlMarkup.TypeName(tt));
             if (app is null) return;
-            foreach (var assembly in (string[])["MahApps.Metro", "MaterialDesignThemes.Wpf", "HandyControl", "Wpf.Ui", "Wpf.Ui.Abstractions"])
+            foreach (var assembly in (string[])["MahApps.Metro", "MaterialDesignThemes.Wpf", "HandyControl", "Wpf.Ui", "Wpf.Ui.Abstractions", "ModernWpf", "ModernWpf.Controls"])
                 try { Assembly.Load(assembly); } catch (IOException) { }
             if (app.Root.Elements().FirstOrDefault(c => c.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)) is { } res)
                 Load(app, res, target, [], verbose);

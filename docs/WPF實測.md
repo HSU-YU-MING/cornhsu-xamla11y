@@ -196,3 +196,8 @@
 | MaterialDesign `SplitButton`、`AutoSuggestBox` | 照 Button、TextBox |
 | HandyControl `hc:TextBox`、`SearchBar`、`ComboBox` | 照 TextBox／ComboBox（`Title`、`Placeholder` 不算） |
 | MaterialDesign `PackIcon`（內容） | 不給名稱 |
+| ModernWpf `HyperlinkButton`、`DropDownButton`、`SplitButton`、`AppBarButton`、`AppBarToggleButton` | 照 Button／ToggleButton（看 Content；⚠ **`Label` 不算**，在 `CommandBar` 裡也不算 —— 跟 WinUI 相反） |
+| ModernWpf `ToggleSwitch` | 有 `Header`：「Header 目前那一邊」；沒有：目前那一邊（關著 `OffContent`、`IsOn="True"` 是 `OnContent`）；兩邊都沒寫：它自己在地化的「Off」 |
+| ModernWpf `GridView`、`ListView`、`GridViewItem`、`ListViewItem` | 照 ListView／ListViewItem（容器要自己的名稱） |
+| ModernWpf `SimpleStackPanel`、`FontIcon`、`SymbolIcon`、`PathIcon`（內容） | 照 StackPanel／圖片（不給名稱） |
+| ModernWpf `NumberBox` | `Header` 是名稱、`PlaceholderText` 不是 —— WPF 沒有這樣的控制項，**沒接**（照舊請人用 treatAs） |

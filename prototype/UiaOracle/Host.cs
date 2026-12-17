@@ -48,6 +48,8 @@ internal static class Host
         "xmlns:materialDesign=\"http://materialdesigninxaml.net/winfx/xaml/themes\" " +
         "xmlns:hc=\"https://handyorg.github.io/handycontrol\" " +
         "xmlns:ui=\"http://schemas.lepo.co/wpfui/2022/xaml\" " +
+        // ModernWpf：前綴刻意不是 ui（那個已經給了 WPF-UI）；工具認的是命名空間，前綴是什麼不影響
+        "xmlns:mw=\"http://schemas.modernwpf.com/2019\" " +
         "";
 
     /// <summary>等 Dispatcher 把排隊的工作跑完（版面、DataGrid 欄寬、繫結）。</summary>

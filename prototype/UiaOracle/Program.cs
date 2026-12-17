@@ -25,6 +25,7 @@ internal static class Program
                 case "check": return Check.Run();
                 case "check-names" when args.Length > 1: Check.NameFiles = args[1..]; Check.Show = true; return Check.Facts();
                 case "check-names": return Check.Facts() + Check.Themes() + Check.Generated();
+                case "check-themes": Check.Show = true; return Check.Themes();
                 case "check-keys": return Check.Tabs() + Check.FocusCases("focus.txt", null) + Check.Sizes();
                 case "focus-themes": ThemeFocus.Run(); break;
                 case "check-theme-focus": return Check.ThemeFocusCases();
@@ -43,7 +44,7 @@ internal static class Program
                 case "check-hostile": return SafeMarkup.SelfTest();
                 case "axe-pid": Diag.AxePid(int.Parse(args[1])); break;
                 case "label": Diag.LabelTarget(); break;
-                default: Console.Error.WriteLine("modes: check | check-names [facts file] | check-keys | check-corpus <dirs> | check-windows [--axe] <dirs> | export-screen <dir> <manifest.json> <out dir> [--focus] [--colours] | check-export [case…] | check-mouse | check-hostile | axe-pid <pid> | record <json> | names [--axe] | templates | themes | tabs | focus | label"); return 2;
+                default: Console.Error.WriteLine("modes: check | check-names [facts file] | check-themes | check-keys | check-corpus <dirs> | check-windows [--axe] <dirs> | export-screen <dir> <manifest.json> <out dir> [--focus] [--colours] | check-export [case…] | check-mouse | check-hostile | axe-pid <pid> | record <json> | names [--axe] | templates | themes | tabs | focus | label"); return 2;
             }
         }
         finally { app.Shutdown(); }

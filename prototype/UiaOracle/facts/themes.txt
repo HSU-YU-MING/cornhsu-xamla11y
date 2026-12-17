@@ -120,3 +120,41 @@ wpfui | Anchor command | <ui:Anchor x:Name='p' Command='ApplicationCommands.Copy
 wpfui | CardExpander no header | <ui:CardExpander x:Name='p'/>
 hc | DatePicker title | <hc:DatePicker x:Name='p' hc:InfoElement.Title='When' hc:InfoElement.Placeholder='When'/>
 hc | CheckComboBox title | <hc:CheckComboBox x:Name='p' hc:InfoElement.Title='When' hc:InfoElement.Placeholder='When'/>
+# ModernWpf（ModernWpfUI 0.9.6，2026-12-17）：語料上 bililive、modernflyouts、powertoys 的 FancyZonesEditor、modernwpf 自己
+modernwpf | ToggleSwitch header | <mw:ToggleSwitch x:Name='p' Header='Dark'/>
+modernwpf | ToggleSwitch OnContent | <mw:ToggleSwitch x:Name='p' OnContent='On' OffContent='Off'/>
+modernwpf | ToggleSwitch bare | <mw:ToggleSwitch x:Name='p'/>
+modernwpf | ToggleSwitch named | <mw:ToggleSwitch x:Name='p' AutomationProperties.Name='Dark'/>
+modernwpf | NumberBox header | <mw:NumberBox x:Name='p' Header='Age'/>
+modernwpf | NumberBox placeholder | <mw:NumberBox x:Name='p' PlaceholderText='Age'/>
+modernwpf | NumberBox bare | <mw:NumberBox x:Name='p'/>
+modernwpf | HyperlinkButton text | <mw:HyperlinkButton x:Name='p' Content='Docs'/>
+modernwpf | HyperlinkButton icon | <mw:HyperlinkButton x:Name='p'>[ICON]</mw:HyperlinkButton>
+modernwpf | AppBarButton label | <mw:AppBarButton x:Name='p' Label='Save' Icon='Save'/>
+modernwpf | AppBarButton icon only | <mw:AppBarButton x:Name='p' Icon='Save'/>
+modernwpf | AppBarButton content | <mw:AppBarButton x:Name='p' Content='Save'/>
+modernwpf | AppBarToggleButton label | <mw:AppBarToggleButton x:Name='p' Label='Bold' Icon='Bold'/>
+modernwpf | AppBarToggleButton icon only | <mw:AppBarToggleButton x:Name='p' Icon='Bold'/>
+modernwpf | AutoSuggestBox placeholder | <mw:AutoSuggestBox x:Name='p' PlaceholderText='Search'/>
+modernwpf | AutoSuggestBox header | <mw:AutoSuggestBox x:Name='p' Header='Search'/>
+modernwpf | AutoSuggestBox bare | <mw:AutoSuggestBox x:Name='p'/>
+modernwpf | DropDownButton text | <mw:DropDownButton x:Name='p' Content='More'/>
+modernwpf | SplitButton text | <mw:SplitButton x:Name='p' Content='More'/>
+modernwpf | GridView bare | <mw:GridView x:Name='p'><mw:GridViewItem Content='One'/></mw:GridView>
+modernwpf | GridView named | <mw:GridView x:Name='p' AutomationProperties.Name='Layouts'><mw:GridViewItem Content='One'/></mw:GridView>
+modernwpf | GridViewItem text | <mw:GridView><mw:GridViewItem x:Name='p' Content='One'/></mw:GridView>
+modernwpf | PersonPicture bare | <mw:PersonPicture x:Name='p'/>
+modernwpf | PersonPicture display name | <mw:PersonPicture x:Name='p' DisplayName='Ada Lovelace'/>
+modernwpf | RadioMenuItem | <Menu><MenuItem Header='View'><mw:RadioMenuItem x:Name='p' Header='Large'/></MenuItem></Menu>
+modernwpf | ListView bare | <mw:ListView x:Name='p'><mw:ListViewItem Content='One'/></mw:ListView>
+modernwpf | Button text | <Button x:Name='p' Content='Save'/>
+modernwpf | AppBarButton in CommandBar | <mw:CommandBar><mw:AppBarButton x:Name='p' Label='Save' Icon='Save'/></mw:CommandBar>
+modernwpf | AppBarToggleButton in CommandBar | <mw:CommandBar><mw:AppBarToggleButton x:Name='p' Label='Bold' Icon='Bold'/></mw:CommandBar>
+modernwpf | ToggleSwitch IsOn | <mw:ToggleSwitch x:Name='p' IsOn='True' OnContent='Lights on' OffContent='Lights off'/>
+modernwpf | ToggleSwitch header + OffContent | <mw:ToggleSwitch x:Name='p' Header='Dark' OffContent='Light'/>
+modernwpf | Button FontIcon | <Button x:Name='p'><mw:FontIcon Glyph='&#xE74E;'/></Button>
+modernwpf | Button SymbolIcon | <Button x:Name='p'><mw:SymbolIcon Symbol='Save'/></Button>
+modernwpf | Button PathIcon | <Button x:Name='p'><mw:PathIcon Data='M0,0 L10,10'/></Button>
+modernwpf | Button FontIcon + text | <Button x:Name='p'><StackPanel Orientation='Horizontal'><mw:FontIcon Glyph='&#xE74E;'/><TextBlock Text='Save'/></StackPanel></Button>
+modernwpf | Button SimpleStackPanel text | <Button x:Name='p'><mw:SimpleStackPanel><TextBlock Text='Save'/></mw:SimpleStackPanel></Button>
+modernwpf | Button SimpleStackPanel icon + text | <Button x:Name='p'><mw:SimpleStackPanel Orientation='Horizontal'><mw:FontIcon Glyph='&#xE74E;'/><TextBlock Text='Save'/></mw:SimpleStackPanel></Button>

@@ -33,6 +33,7 @@ internal static class Parts
         ["materialdesign"] = "<materialDesign:BundledTheme BaseTheme='Light' PrimaryColor='DeepPurple' SecondaryColor='Lime'/><ResourceDictionary Source='pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml'/>",
         ["hc"] = "<ResourceDictionary Source='pack://application:,,,/HandyControl;component/Themes/SkinDefault.xaml'/><ResourceDictionary Source='pack://application:,,,/HandyControl;component/Themes/Theme.xaml'/>",
         ["wpfui"] = "<ui:ThemesDictionary Theme='Light'/><ui:ControlsDictionary/>",
+        ["modernwpf"] = "<mw:ThemeResources RequestedTheme='Light'/><mw:XamlControlsResources/>",
         ["fluent"] = "<ResourceDictionary Source='pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Light.xaml'/>",
     };
 
@@ -42,7 +43,7 @@ internal static class Parts
         app.Resources.MergedDictionaries.Clear();
         if (theme is null) return;
         // XamlReader 只找已經載入的組件：先碰一下型別
-        foreach (var assembly in (string[])["MahApps.Metro", "MaterialDesignThemes.Wpf", "HandyControl", "Wpf.Ui", "Wpf.Ui.Abstractions"])
+        foreach (var assembly in (string[])["MahApps.Metro", "MaterialDesignThemes.Wpf", "HandyControl", "Wpf.Ui", "Wpf.Ui.Abstractions", "ModernWpf", "ModernWpf.Controls"])
             try { System.Reflection.Assembly.Load(assembly); } catch (System.IO.IOException) { }
         app.Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
             $"<ResourceDictionary {Host.Ns}><ResourceDictionary.MergedDictionaries>{Themes[theme].Replace('\'', '"')}</ResourceDictionary.MergedDictionaries></ResourceDictionary>"));
