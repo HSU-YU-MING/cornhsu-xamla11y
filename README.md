@@ -219,8 +219,10 @@ UIA, AT-SPI or NSAccessibility was not. Names, sizes and mouse-only controls are
 *not judged*, not guessed. Visible focus compares the pixels before and after focus arrives:
 `FocusAdorner="{x:Null}"` leaves a `Button`, `CheckBox` or `Slider` with no visible focus, while a `TextBox`,
 `ComboBox`, `NumericUpDown` or `ListBox` still recolours its own border, and `FocusAdorner` is not
-inherited from a container. Avalonia files still do not count toward the share of the project this tool
-analyses, so a project that is entirely Avalonia still gives exit 3.
+inherited from a container. Avalonia files under `FluentTheme` count toward the share of the project this
+tool analyses, the same as WPF and WinUI files; files under another theme, or with no `App.axaml` above them,
+do not, so a project that is entirely Semi or SukiUI still gives exit 3. A project whose judged share is
+below `--min-coverage` (default 60%) still gives exit 3, with that as the reason.
 
 MAUI means TalkBack and VoiceOver: two more sets of rules, not a port.
 

@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **套 FluentTheme 的 Avalonia 檔算進「這支工具分析得到的那一份」了**（跟 WinUI 第十二輪同一條；XamlFit 也是分析了才不算外來）。
+  只算 FluentTheme 底下的：套 Semi、SukiUI 這類（或上面沒有 `App.axaml`）的檔幾乎每一組都不判，可解析率會是 0／0 = 100% ——
+  全部算進去的話，一個套 Semi 的純 Avalonia 專案會拿到 **exit 0 的假綠燈**（實測過）。那種專案照樣 exit 3，理由換成講主題那一句。
+  語料（`--min-coverage 0`）：avalonia、avsamples、imageglass **exit 3 → 1**（各自的 finding 本來就有，現在不再被檔案種類那道門蓋掉），其餘不變；
+  預設 60% 底下 avalonia（4.0%）、imageglass（27.0%）照樣 exit 3，理由換成可解析率那一句，avsamples（91.8%）exit 1。
+  順手修 #87 留下的一句假話：console 把 Avalonia 的檔說成「照 WinUI 自己的量測檢查」，現在是「照 Avalonia 自己的量測檢查」。
 - **Avalonia 的檔也判焦點看得見（`focus`）了，十一組都在 Avalonia 上跑**：照對 Avalonia 12.2.2（FluentTheme、headless Skia）實量的第六輪探針
   （`prototype/AvaloniaOracle/facts/avalonia-focus.txt`：52 支，焦點從中性按鈕移進來前後比那一格的像素，預設 Button 是正向對照，
   另有一支真的按 Tab 走進來的）。只判有人寫了「關掉」的：`FocusAdorner="{x:Null}"`（本地、或確定套得到的樣式），
@@ -13,8 +19,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   **TextBox、ComboBox、NumericUpDown、ListBox 自己的框還會變色**（Pass）；換掉範本或 Theme 照樣看得見；**`FocusAdorner` 不會從容器往下傳**；
   換成一個看得見的框、或另寫 `:focus-visible` 樣式自己畫，都看得見（前者不是候選、後者擋著）。
   沒量過的型別、讀不懂的值、可能套得到的樣式、程式碼改外觀的都不判或擋著；主題不是 FluentTheme 的不判。
-  「N 組跑了、M 組沒跑」那句在十一組都跑時改講機制：**Avalonia 的檔照舊不算進分析得到的那一份，整包都是 Avalonia 的專案照樣 exit 3**
-  （WinUI 走到同一步時改不改分母是使用者定的，這裡沒有動）。
+  「N 組跑了、M 組沒跑」那句在十一組都跑時改講機制（分母的事見上一條）。
   語料：**0 筆新 finding、退出碼與可解析率一個都沒變、兩張凍結表 0 列漂移**。候選 538 個（avalonia 299、semi-avalonia 182、fluentavalonia 36、
   ursa 12、sukiui 9）全部不判：幾乎都是主題不是 FluentTheme，其次是專案樣式可能關掉焦點框、範本零件。語料上沒有一處本地寫 `FocusAdorner`，
   寫在樣式裡的都在主題函式庫，imageglass 那幾份是換成一個看得見的雙層框。

@@ -41,12 +41,14 @@ public static class ConsoleReport
             //   說「檢查過了」更是假話。
             var named = g.Count(f => namesOnly.Contains(f.File));
             // ⚠ 第十二輪之後十一組都在 WinUI 上跑：「只查了名稱、其他幾種沒套」那句從那時起就是假話
-            // ⚠ Avalonia 只跑量過的那幾組（名稱四組 ＋ target-size），所以永遠走「只查了 N 組」那一句 —— 不准借 WinUI 那句「照自己的量測檢查」
-            var ran = g.Key == Xaml.XamlFiles.AvaloniaDialect ? Rules.AvaloniaRules.Ran : Rules.WinUiRules.Ran;
+            // ⚠ Avalonia 第六輪之後也十一組都跑，走同一句 —— 但框架的名字要照實講（#87 剛接上時印成「WinUI 自己的量測」，那是假話）
+            var avalonia = g.Key == Xaml.XamlFiles.AvaloniaDialect;
+            var ran = avalonia ? Rules.AvaloniaRules.Ran : Rules.WinUiRules.Ran;
+            var own = avalonia ? "Avalonia" : "WinUI";
             if (named > 0 && Kinds.StaticChecks.All(c => ran.Contains(c.Id)))
                 o.WriteLine(named == g.Count()
-                    ? lang.T($"  checked with WinUI's own measurements: {named} {g.Key} file(s)", $"  照 WinUI 自己的量測檢查：{named} 個 {g.Key} 檔")
-                    : lang.T($"  checked with WinUI's own measurements: {named} of {g.Count()} {g.Key} file(s); {g.Count() - named} not checked", $"  {g.Count()} 個 {g.Key} 檔有 {named} 個照 WinUI 自己的量測檢查，其餘 {g.Count() - named} 個沒有檢查"));
+                    ? lang.T($"  checked with {own}'s own measurements: {named} {g.Key} file(s)", $"  照 {own} 自己的量測檢查：{named} 個 {g.Key} 檔")
+                    : lang.T($"  checked with {own}'s own measurements: {named} of {g.Count()} {g.Key} file(s); {g.Count() - named} not checked", $"  {g.Count()} 個 {g.Key} 檔有 {named} 個照 {own} 自己的量測檢查，其餘 {g.Count() - named} 個沒有檢查"));
             else if (named == 0) o.WriteLine(lang.T($"  not checked: {g.Count()} {g.Key} file(s) (WPF only)", $"  沒有檢查：{g.Count()} 個 {g.Key} 檔（只看 WPF）"));
             else if (named == g.Count()) o.WriteLine(lang.T($"  {ran.Length} group(s) only: {named} {g.Key} file(s) — the other checks are measured on WPF", $"  只查了 {ran.Length} 組：{named} 個 {g.Key} 檔（其他幾種是對 WPF 實查出來的，沒套）"));
             else o.WriteLine(lang.T($"  {ran.Length} group(s) only: {named} of {g.Count()} {g.Key} file(s); {g.Count() - named} not checked", $"  {g.Count()} 個 {g.Key} 檔有 {named} 個只查了 {ran.Length} 組，其餘 {g.Count() - named} 個沒有檢查"));

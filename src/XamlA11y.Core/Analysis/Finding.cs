@@ -133,6 +133,12 @@ public sealed class AuditResult
     public IReadOnlyList<string> NamesOnly { get; init; } = [];
     /// <summary>Avalonia 的檔：只跑了量過的那幾組（<c>AvaloniaRules.Ran</c>，名稱四組 ＋ target-size ＋ 名稱含畫面的字 ＋ 名稱一樣；欄位名是歷史）。是 Foreign 的子集。</summary>
     public IReadOnlyList<string> AvaloniaNamed { get; init; } = [];
+    /// <summary>
+    /// <see cref="AvaloniaNamed"/> 裡往上最近的 App.axaml 套 FluentTheme 的那些：規則是在 FluentTheme 底下量的，
+    /// 套別的主題或上面沒有 App.axaml 的幾乎每一組都不判。<c>Trust</c> 只把這些算進分析得到的那一份
+    /// （跟 XamlFit 同一條：分析了才不算外來；它的 Avalonia 要設了字型才分析）。
+    /// </summary>
+    public IReadOnlyList<string> AvaloniaMeasured { get; init; } = [];
     public required IReadOnlyList<ThemeUse> Themes { get; init; }
     /// <summary>不認得的控制項 → 卡住幾個位置。</summary>
     public required IReadOnlyList<(string Element, int Count)> UnknownControls { get; init; }
@@ -194,6 +200,7 @@ public sealed class AuditResult
             Foreign = [.. Foreign.Where(f => files.Contains(f.File))],
             NamesOnly = [.. NamesOnly.Where(files.Contains)],
             AvaloniaNamed = [.. AvaloniaNamed.Where(files.Contains)],
+            AvaloniaMeasured = [.. AvaloniaMeasured.Where(files.Contains)],
             Themes = Themes,
             UnknownControls = [.. judgements.Where(j => j.Control is not null).GroupBy(j => j.Control!).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal)],
             InvalidIgnores = [.. InvalidIgnores.Where(Here)],

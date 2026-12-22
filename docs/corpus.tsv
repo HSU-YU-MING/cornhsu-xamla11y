@@ -16,7 +16,7 @@ flowlauncher	Flow-Launcher/Flow.Launcher	ff99ea05d7ad198de6e26e2878215f7221860da
 fluentribbon	fluentribbon/Fluent.Ribbon	8572cb2123b235c40ac69aea8fb0e9ee9a2d501a	70	36	20	258	625	1
 handbrake	HandBrake/HandBrake	6f084c5fe6e8348ec129ec832b88bfad7367307e	58	171	118	478	0	1
 handycontrol	HandyOrg/HandyControl	e9ad3d701b90e724399a413569fbd7f35a141053	487	648	489	1315	212	1
-imageglass	d2phap/ImageGlass	642f0d791671c9d6f1b54f15074bf5c03fae62a1	63	33	31	31	84	3
+imageglass	d2phap/ImageGlass	642f0d791671c9d6f1b54f15074bf5c03fae62a1	63	33	31	31	84	1
 inkore	iNKORE-NET/UI.WPF.Modern	b12dd52c27eb544ee8c86f325847b9a6364d0232	290	342	286	913	86	1
 mahapps	MahApps/MahApps.Metro	9466e8acd96591e1f552841bc5357f376552bb57	312	672	509	1453	205	1
 materialdesign	MaterialDesignInXAML/MaterialDesignInXamlToolkit	087728011a8d71926ccf86cb28dc99439e9b1c3f	368	1019	658	2114	104	1
@@ -48,8 +48,8 @@ visualhft	visualHFT/VisualHFT	65b1d1270336864768180f5fbf8bae348694847f	49	149	10
 twitchdownloader	lay295/TwitchDownloader	8adfd8e5d31984ae1918b1fa0273f019dc29899f	16	153	126	285	32	1
 geekdesk	BookerLiu/GeekDesk	7f0e228f7827d0cb2b18a72549494f4fa637b990	33	51	27	156	19	1
 maa	MaaAssistantArknights/MaaAssistantArknights	b666b84a317c603c561401ab5e5c7b12203d8271	89	291	234	589	72	1
-avalonia	AvaloniaUI/Avalonia	8035f14fd356beb7d7e7d8243dc8ce98dfc27551	592	6	3	21	510	3
-avsamples	AvaloniaUI/Avalonia.Samples	21ec7b0a2393b3f1057f62397fd2dc229b7fedb4	69	45	38	56	5	3
+avalonia	AvaloniaUI/Avalonia	8035f14fd356beb7d7e7d8243dc8ce98dfc27551	592	6	3	21	510	1
+avsamples	AvaloniaUI/Avalonia.Samples	21ec7b0a2393b3f1057f62397fd2dc229b7fedb4	69	45	38	56	5	1
 sukiui	kikipoulet/SukiUI	a7ce56d527eda5e796daa823f324cec86a7b523b	219	7	0	5	90	3
 semi-avalonia	irihitech/Semi.Avalonia	ec2ac0f9562cf16ae6bfbb948773df9893739f44	404	0	0	31	128	3
 fluentavalonia	amwx/FluentAvalonia	e6def96e6281b79cb859e7984c7807e911e90878	191	0	0	2	142	3

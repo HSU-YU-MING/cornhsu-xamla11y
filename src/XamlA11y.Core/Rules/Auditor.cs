@@ -311,6 +311,7 @@ public sealed class Context(Project project, AuditOptions options)
             Foreign = Project.Foreign,
             NamesOnly = [.. Project.NamesOnlyDocs.Select(d => d.File)],
             AvaloniaNamed = [.. Project.AvaloniaDocs.Select(d => d.File)],
+            AvaloniaMeasured = [.. Project.AvaloniaDocs.Select(d => d.File).Where(f => AvaloniaNameRule.ThemeReason(this, f) is null)],
             Themes = Project.Themes,
             Gaps = Project.Gaps,
             UnknownControls = [.. _unknown.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value))],

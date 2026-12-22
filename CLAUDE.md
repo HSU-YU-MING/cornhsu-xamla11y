@@ -1681,8 +1681,27 @@ KeyEventsPage、WinUIEmbedSample 是**可聚焦、自己處理 KeyDown 的 Canva
 
 十一組都跑之後「其餘 0 組沒跑」不通，換成講機制（跟 WinUI 第十二輪同一句形狀）：
 「all N XAML file(s) are Avalonia: all 11 rule groups ran on them, but Avalonia files do not count toward the share…」。
-⚠ **分母沒動**：WinUI 走到同一步時改不改分母是使用者定的（「那道門的分母」那一節最後），Avalonia 的也一樣，**沒問過就不動**。
+⚠ 分母在 #87 沒動，**同一天之後改了**，見下一節。
 `rules` 的框架那一行在沒有不跑的組時改印「讀，11 組都查」。
+
+### ⚠⚠ 分母：套 FluentTheme 的 Avalonia 檔算進去（2026-12-22，使用者照建議定的）
+
+#87 合併時分母沒動（要使用者決定）。決定是比照 WinUI，但**只算 FluentTheme 底下的**（`AuditResult.AvaloniaMeasured`，
+`AvaloniaNameRule.ThemeReason` 是 null 的那些）。理由是量出來的：全部算進去的第一版，一個套 Semi 的純 Avalonia 專案
+（`<Button/>`、`<TextBox/>`）每一組都 NotJudged（主題沒量過），`Resolution` 走「全部都是不判 → 100」那條（那條是給綁定名稱這種
+執行期資料的，刻意的，**不要改它**），於是 **exit 0**。語料上 fluentavalonia、semi-avalonia、sukiui、ursa 在 `--min-coverage 0` 下也都變 0。
+只算 FluentTheme 之後那四個照舊 3，理由換成「N 個檔套的不是 FluentTheme……所以那些檔大多不判」。
+
+| 專案 | 語料（`--min-coverage 0`） | 預設 60% |
+|---|---|---|
+| avalonia | 3 → **1** | 3：resolution 4.0% |
+| imageglass | 3 → **1** | 3：resolution 27.0% |
+| avsamples | 3 → **1** | **1**：91.8%，45 筆名稱的 finding 本來就在 |
+| semi-avalonia、sukiui、fluentavalonia、ursa | 3（不變） | 3：主題那一句 |
+
+其餘每一個數字都沒動（`per-check counters and reasons: no change`）。⚠ 凍結表的 `exit` 欄跟著變三列。
+順手修 #87 留下的假話：console 那句「checked with WinUI's own measurements」對 Avalonia 的檔也印，現在照框架講。
+變異驗過五個（全部算、永遠不算、框架名寫死 WinUI、不說主題那一段、主題句拿掉），每一個都至少紅 1 條。
 
 ### 語料：0 筆 finding、退出碼與可解析率一個都沒變、兩張凍結表 0 列漂移
 
