@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Shell 側邊選單裡的 MenuItem（MAUIORACLE_SHELLMENU=1，shell-menu.ps1 讀）。
+     ⚠ 選單一直開著（FlyoutBehavior="Locked"），不然項目不會實體化。
+     ⚠ MAUI 不保證把 MenuItem 的 AutomationId 交給 UIA，shell-menu.ps1 照順序讀：這裡的順序改了，facts/maui-shell.txt 就要重貼。
+     第一個是正向對照（ShellContent 的 Title，一定要念得出來），其餘一種寫法一支。 -->
+<Shell xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       x:Class="MauiOracle.ShellProbes"
+       FlyoutBehavior="Locked"
+       Title="mauioracle-shell">
+  <ShellContent Title="首頁" ContentTemplate="{DataTemplate ContentPage}" />
+  <MenuItem Text="登出" />
+  <MenuItem Text="設定" SemanticProperties.Description="開啟設定" />
+  <MenuItem SemanticProperties.Description="說明" />
+  <MenuItem Text="離開" AutomationProperties.Name="結束程式" />
+  <MenuItem Text="提示" ToolTipProperties.Text="提示的字" />
+  <MenuItem>
+    <MenuItem.IconImageSource>
+      <FontImageSource Glyph="&#xE710;" FontFamily="Segoe MDL2 Assets" Color="Black" />
+    </MenuItem.IconImageSource>
+  </MenuItem>
+  <MenuItem Text="圖與字">
+    <MenuItem.IconImageSource>
+      <FontImageSource Glyph="&#xE710;" FontFamily="Segoe MDL2 Assets" Color="Black" />
+    </MenuItem.IconImageSource>
+  </MenuItem>
+  <MenuItem Text="停用" IsEnabled="False" />
+  <MenuItem Text="" />
+  <MenuItem Text=" " />
+</Shell>

@@ -44,6 +44,8 @@ public class OracleApp : Microsoft.Maui.Controls.Application
     {
         // MAUIORACLE_MEASURE=1：名稱以外那七組的量測頁（measure.ps1），不放 NavigationPage —— 量的是頁面裡的控制項
         if (Environment.GetEnvironmentVariable("MAUIORACLE_MEASURE") == "1") return new(new Measure()) { Title = "mauioracle-measure" };
+        // MAUIORACLE_SHELLMENU=<locked/flyout/disabled/template/template-desc>：Shell 側邊選單裡的 MenuItem（shell-menu.ps1）
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MAUIORACLE_SHELLMENU"))) return new(new ShellProbes()) { Title = "mauioracle-shell" };
         Microsoft.Maui.Controls.Page root = Environment.GetEnvironmentVariable("MAUIORACLE_SHELL") == "1"
             ? new Microsoft.Maui.Controls.Shell { Items = { new Microsoft.Maui.Controls.ShellContent { Content = new BarProbes() } } }
             : new Microsoft.Maui.Controls.NavigationPage(new BarProbes());

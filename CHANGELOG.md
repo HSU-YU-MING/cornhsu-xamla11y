@@ -6,6 +6,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **.NET MAUI 的 Shell 側邊選單（`MenuItem`）也照判了**（只量了 Windows）：MauiOracle 多一頁 `ShellProbes.xaml`，
+  `prototype/MauiOracle/shell-menu.ps1` 換五種畫法各開一次、照順序讀選單的項目，凍在 `facts/maui-shell.txt`。
+  預設的樣子（一直開著、按開的兩種逐列相同）**只認 `Text`**，`SemanticProperties.Description`、`AutomationProperties.Name`、`ToolTipProperties.Text` 都沒作用；
+  **沒有字的項目念型別名**（`Microsoft.Maui.Controls.Platform.ShellFlyoutItemView`），不是空的，訊息照實講；停用的照樣在樹上；
+  Shell 寫了 `FlyoutBehavior="Disabled"` 的一個項目都不在樹上，所以不是候選。
+  換了 `Shell.MenuItemTemplate` 的：每一項都念型別名，除非範本最外層有 `Description`（綁 `Text` 的照那一項的 `Text` 判）；
+  最外層量過的只有 `Grid`，其餘與綁定、資源給的範本擋著。專案自己的 Shell 子類別當根元素、頁面上的 `MenuItem` 照舊擋著。
+  語料：主表一個數字都沒變；另外 7 個 MAUI 專案那 6 處 Shell 的 `MenuItem` 4 處通過、2 處擋著（那個 Shell 的範本是綁定的），0 筆新 finding。
 - **Avalonia 套 `SemiTheme` 的檔也照判了**：AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME=semi`，同一批探針在 Semi.Avalonia
   **12.0.1、12.1.0.1、12.2.0 三版**底下各量一遍（語料上 ursa 釘 12.0.1、v2rayN 釘 12.1.0.1），**五份表三版逐列相同**，凍在
   `prototype/AvaloniaOracle/facts/semi/`。跟 FluentTheme 不一樣的地方各照自己的表判：`TabItem` 的 `Header`（字串、TextBlock、Label 都一樣）
@@ -64,7 +72,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   範本與樣式裡的、專案樣式可能改了名稱的、綁定的都擋著。
   **格子的 `ContextActions`（`MenuItem`）也量了**（第三輪，`menu|cell`）：右鍵時 MAUI 現做一個選單、每一項只綁 `Text`，
   所以跟其他選單一樣只認 `Text`，`Description` 與舊的 `AutomationProperties.Name` 都沒作用、只有圖示的沒有名稱。
-  Shell 的 `MenuItem` 走另一條路、沒量過，照樣擋著，理由講是哪一種。
+  Shell 的 `MenuItem` 走另一條路，這一版還沒量，照樣擋著（後來量了，見最上面那一條）。
   樣式的範圍照 MAUI 的資源查找：頁面 `Resources` 裡的只管那一頁那個元素底下、`App.xaml` 與資源字典管它所在的專案、寫在 `<Button.Style>` 裡的只管那一顆。
   其餘七組在同一版也接上了（見上一條），整包都是 MAUI 的專案照樣 exit 3；Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的 handler、沒量過，
   每一筆 MAUI 的 finding 都寫「在 Windows 上」。`rules` 的框架那一段多一列 .NET MAUI，「找到、點名、不稽核」只剩 Xamarin.Forms。

@@ -1,0 +1,59 @@
+# .NET MAUI 10 on Windows: the name a screen reader gets for each MenuItem in a Shell flyout.
+# Measured by shell-menu.ps1 (ShellProbes.xaml, one run per MAUIORACLE_SHELLMENU variant). Item 0 is the ShellContent
+# positive control; items 1..10 are the MenuItem probes in the order ShellProbes.xaml writes them.
+# MAUI does not hand a MenuItem's AutomationId to UIA, so the order IS the identity.
+#   locked / flyout   the default look (always open / opened the way a user opens it): only Text names an item;
+#                     Description, AutomationProperties.Name and ToolTipProperties.Text do nothing; an item with no
+#                     text reads as its type name; a disabled item is still there
+#   disabled          FlyoutBehavior="Disabled": no flyout, so no item is in the tree
+#   template          Shell.MenuItemTemplate = Grid + Image + a Label bound to Text: every item reads as its type name
+#   template-desc     the same with SemanticProperties.Description bound to Text on the Grid: the Description names it
+shell|locked[0]|ListItem|首頁
+shell|locked[1]|ListItem|登出
+shell|locked[2]|ListItem|設定
+shell|locked[3]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|locked[4]|ListItem|離開
+shell|locked[5]|ListItem|提示
+shell|locked[6]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|locked[7]|ListItem|圖與字
+shell|locked[8]|ListItem|停用
+shell|locked[9]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|locked[10]|ListItem| 
+shell|locked[count]|11 items
+shell|flyout[0]|ListItem|首頁
+shell|flyout[1]|ListItem|登出
+shell|flyout[2]|ListItem|設定
+shell|flyout[3]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|flyout[4]|ListItem|離開
+shell|flyout[5]|ListItem|提示
+shell|flyout[6]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|flyout[7]|ListItem|圖與字
+shell|flyout[8]|ListItem|停用
+shell|flyout[9]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|flyout[10]|ListItem| 
+shell|flyout[count]|11 items
+shell|disabled[count]|0 items
+shell|template[0]|ListItem|首頁
+shell|template[1]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[2]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[3]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[4]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[5]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[6]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[7]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[8]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[9]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[10]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template[count]|11 items
+shell|template-desc[0]|ListItem|首頁
+shell|template-desc[1]|ListItem|登出
+shell|template-desc[2]|ListItem|設定
+shell|template-desc[3]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template-desc[4]|ListItem|離開
+shell|template-desc[5]|ListItem|提示
+shell|template-desc[6]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template-desc[7]|ListItem|圖與字
+shell|template-desc[8]|ListItem|停用
+shell|template-desc[9]|ListItem|Microsoft.Maui.Controls.Platform.ShellFlyoutItemView
+shell|template-desc[10]|ListItem| 
+shell|template-desc[count]|11 items
