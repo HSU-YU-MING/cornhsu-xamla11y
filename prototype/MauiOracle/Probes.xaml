@@ -1,0 +1,336 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  MAUI 在 Windows 上的名稱從哪裡來。每一支探針都有 AutomationId（MAUI 把它照原樣交給 UIA 的 AutomationId），
+  read-names.ps1 照那個 id 找。P_ 是單一控制項，C_ 是項目容器（它的項目另外讀），L_ 是給別人指的標籤。
+
+  ⚠ 每一段字都不一樣，所以從 UIA 讀回什麼就看得出它是從哪個屬性來的。
+  ⚠ 探針照語料的形狀寫（2026-12-22 數過 3,468 個 MAUI 檔：Button 3,423、RadioButton 1,068、CollectionView 709、
+    Entry 703、Picker 210、Editor 205、CheckBox 182、ImageButton 171、Switch 167；
+    SemanticProperties.Description 305 處、Hint 148、ToolTipProperties.Text 71、AutomationProperties.* 30）。
+  ⚠ 這份 XAML 裡不能放 XML 註解的連續兩個減號（XamlC 會讀不懂）。
+-->
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="MauiOracle.Probes">
+  <ContentView.Resources>
+    <FontImageSource x:Key="Glyph" Glyph="&#xE710;" FontFamily="Segoe MDL2 Assets" Color="Black" />
+    <x:Array x:Key="Three" Type="{x:Type x:String}">
+      <x:String>項目一</x:String>
+      <x:String>項目二</x:String>
+      <x:String>項目三</x:String>
+    </x:Array>
+  </ContentView.Resources>
+  <VerticalStackLayout Spacing="2">
+
+    <!-- 按鈕：Text、圖示、四種名稱屬性與兩種不是名稱的 -->
+    <Button AutomationId="P_ButtonText" Text="按鈕的字" />
+    <Button AutomationId="P_ButtonBare" />
+    <Button AutomationId="P_ButtonTextEmpty" Text="" />
+    <Button AutomationId="P_ButtonTextSpace" Text=" " />
+    <Button AutomationId="P_ButtonIcon" ImageSource="{StaticResource Glyph}" />
+    <Button AutomationId="P_ButtonIconText" ImageSource="{StaticResource Glyph}" Text="圖示旁的字" />
+    <Button AutomationId="P_ButtonDesc" Text="被蓋掉的字" SemanticProperties.Description="語意描述" />
+    <Button AutomationId="P_ButtonDescOnly" ImageSource="{StaticResource Glyph}" SemanticProperties.Description="只有描述" />
+    <Button AutomationId="P_ButtonDescEmpty" Text="描述是空的時候的字" SemanticProperties.Description="" />
+    <Button AutomationId="P_ButtonDescSpace" Text="描述是空白時的字" SemanticProperties.Description=" " />
+    <Button AutomationId="P_ButtonHint" ImageSource="{StaticResource Glyph}" SemanticProperties.Hint="只有提示" />
+    <Button AutomationId="P_ButtonTextHint" Text="有字也有提示" SemanticProperties.Hint="附加的提示" />
+    <Button AutomationId="P_ButtonTip" ImageSource="{StaticResource Glyph}" ToolTipProperties.Text="只有工具提示" />
+    <Button AutomationId="P_ButtonTextTip" Text="有字也有工具提示" ToolTipProperties.Text="旁邊的工具提示" />
+    <Button AutomationId="P_ButtonAutoName" ImageSource="{StaticResource Glyph}" AutomationProperties.Name="舊式的名稱" />
+    <Button AutomationId="P_ButtonAutoNameDesc" Text="兩種都寫的字" AutomationProperties.Name="舊式贏嗎" SemanticProperties.Description="新式贏嗎" />
+    <Button AutomationId="P_ButtonAutoHelp" ImageSource="{StaticResource Glyph}" AutomationProperties.HelpText="舊式的說明" />
+    <Label AutomationId="L_For" x:Name="ForLabel" Text="被指的標籤" />
+    <Button AutomationId="P_ButtonLabeledBy" ImageSource="{StaticResource Glyph}" AutomationProperties.LabeledBy="{x:Reference ForLabel}" />
+    <Button AutomationId="P_ButtonTextLabeledBy" Text="有字也被指" AutomationProperties.LabeledBy="{x:Reference ForLabel}" />
+    <Button AutomationId="P_ButtonNotInTree" Text="不在樹上的字" AutomationProperties.IsInAccessibleTree="False" />
+    <VerticalStackLayout AutomationProperties.ExcludedWithChildren="True">
+      <Button AutomationId="P_ButtonExcluded" Text="祖先排除的字" />
+    </VerticalStackLayout>
+    <Button AutomationId="P_ButtonHintDesc" Text="被蓋掉的字二" SemanticProperties.Description="描述與提示" SemanticProperties.Hint="提示在描述旁" />
+    <Button AutomationId="P_ButtonDescNoText" SemanticProperties.Description="沒有字的描述" />
+    <Button AutomationId="P_ButtonInvisible" Text="看不見的字" IsVisible="False" />
+    <Button AutomationId="P_ButtonDisabled" Text="停用的字" IsEnabled="False" />
+
+    <!-- ImageButton：沒有字可給 -->
+    <ImageButton AutomationId="P_ImageButtonBare" Source="{StaticResource Glyph}" WidthRequest="32" HeightRequest="32" />
+    <ImageButton AutomationId="P_ImageButtonDesc" Source="{StaticResource Glyph}" WidthRequest="32" HeightRequest="32" SemanticProperties.Description="圖片按鈕的描述" />
+    <ImageButton AutomationId="P_ImageButtonTip" Source="{StaticResource Glyph}" WidthRequest="32" HeightRequest="32" ToolTipProperties.Text="圖片按鈕的工具提示" />
+
+    <!-- CheckBox、Switch：MAUI 的這兩種沒有文字屬性；語料的寫法是旁邊擺一個 Label -->
+    <CheckBox AutomationId="P_CheckBoxBare" />
+    <CheckBox AutomationId="P_CheckBoxDesc" SemanticProperties.Description="勾選框的描述" />
+    <HorizontalStackLayout>
+      <CheckBox AutomationId="P_CheckBoxBesideLabel" />
+      <Label Text="旁邊的標籤" VerticalOptions="Center" />
+    </HorizontalStackLayout>
+    <Switch AutomationId="P_SwitchBare" />
+    <Switch AutomationId="P_SwitchDesc" SemanticProperties.Description="開關的描述" />
+
+    <!-- RadioButton：Content 可以是字串或元素 -->
+    <RadioButton AutomationId="P_RadioText" Content="選項的字" GroupName="g1" />
+    <RadioButton AutomationId="P_RadioBare" GroupName="g2" />
+    <RadioButton AutomationId="P_RadioView" GroupName="g3">
+      <RadioButton.Content>
+        <Label Text="元素當內容" />
+      </RadioButton.Content>
+    </RadioButton>
+    <RadioButton AutomationId="P_RadioDesc" Content="被蓋掉的選項" SemanticProperties.Description="選項的描述" GroupName="g4" />
+
+    <RadioButton AutomationId="P_RadioIconText" GroupName="g5">
+      <RadioButton.Content>
+        <HorizontalStackLayout>
+          <Image Source="{StaticResource Glyph}" WidthRequest="16" HeightRequest="16" />
+          <Label Text="圖示與字" />
+        </HorizontalStackLayout>
+      </RadioButton.Content>
+    </RadioButton>
+    <RadioButton AutomationId="P_RadioTwoLabels" GroupName="g6">
+      <RadioButton.Content>
+        <VerticalStackLayout>
+          <Label Text="第一段" />
+          <Label Text="第二段" />
+        </VerticalStackLayout>
+      </RadioButton.Content>
+    </RadioButton>
+
+    <!-- 輸入框 -->
+    <Entry AutomationId="P_EntryBare" />
+    <Entry AutomationId="P_EntryPlaceholder" Placeholder="輸入框的預留字" />
+    <Entry AutomationId="P_EntryText" Text="已經輸入的字" />
+    <Entry AutomationId="P_EntryDesc" Placeholder="被蓋掉的預留字" SemanticProperties.Description="輸入框的描述" />
+    <Entry AutomationId="P_EntryHint" SemanticProperties.Hint="輸入框的提示" />
+    <Entry AutomationId="P_EntryDescEmpty" Placeholder="描述空時的預留字" SemanticProperties.Description="" />
+    <Entry AutomationId="P_EntryTip" ToolTipProperties.Text="輸入框的工具提示" />
+    <HorizontalStackLayout>
+      <Label Text="旁邊的標籤二" x:Name="EntryLabel" />
+      <Entry AutomationId="P_EntryLabeledBy" AutomationProperties.LabeledBy="{x:Reference EntryLabel}" />
+    </HorizontalStackLayout>
+    <Entry AutomationId="P_EntryPassword" IsPassword="True" Placeholder="密碼的預留字" />
+    <Editor AutomationId="P_EditorBare" HeightRequest="60" />
+    <Editor AutomationId="P_EditorPlaceholder" HeightRequest="60" Placeholder="多行的預留字" />
+    <SearchBar AutomationId="P_SearchBarBare" />
+    <SearchBar AutomationId="P_SearchBarPlaceholder" Placeholder="搜尋的預留字" />
+    <SearchBar AutomationId="P_SearchBarDesc" SemanticProperties.Description="搜尋的描述" />
+
+    <!-- 選擇 -->
+    <Picker AutomationId="P_PickerBare" ItemsSource="{StaticResource Three}" />
+    <Picker AutomationId="P_PickerTitle" Title="選擇器的標題" ItemsSource="{StaticResource Three}" />
+    <Picker AutomationId="P_PickerSelected" ItemsSource="{StaticResource Three}" SelectedIndex="1" />
+    <Picker AutomationId="P_PickerDesc" Title="被蓋掉的標題" SemanticProperties.Description="選擇器的描述" ItemsSource="{StaticResource Three}" />
+    <DatePicker AutomationId="P_DatePickerBare" />
+    <DatePicker AutomationId="P_DatePickerDesc" SemanticProperties.Description="日期的描述" />
+    <TimePicker AutomationId="P_TimePickerBare" />
+    <Slider AutomationId="P_SliderBare" />
+    <Slider AutomationId="P_SliderDesc" SemanticProperties.Description="滑桿的描述" />
+    <Stepper AutomationId="P_StepperBare" />
+    <Stepper AutomationId="P_StepperDesc" SemanticProperties.Description="步進器的描述" />
+
+    <!-- 不能互動的：給對照 -->
+    <Label AutomationId="P_Label" Text="標籤的字" />
+    <Label AutomationId="P_LabelDesc" Text="被蓋掉的標籤" SemanticProperties.Description="標籤的描述" />
+    <ProgressBar AutomationId="P_ProgressBar" Progress="0.5" />
+    <!-- ActivityIndicator IsRunning="True" 不量：放進這一頁之後讀 UIA 的呼叫一直逾時、App 記憶體一直漲（2026-12-22 實測，
+         拿掉它就正常）。它不能互動，名稱規則也不判它。CarouselView 要 Loop="False" 才放得進來（沒試 Loop 開著的） -->
+    <Image AutomationId="P_Image" Source="{StaticResource Glyph}" WidthRequest="24" HeightRequest="24" />
+    <Border AutomationId="P_TapBorderDesc" Padding="4" SemanticProperties.Description="可點的框的描述">
+      <Border.GestureRecognizers>
+        <TapGestureRecognizer />
+      </Border.GestureRecognizers>
+      <Label Text="點這裡二" />
+    </Border>
+    <Label AutomationId="P_TapLabel" Text="可點的字">
+      <Label.GestureRecognizers>
+        <TapGestureRecognizer />
+      </Label.GestureRecognizers>
+    </Label>
+    <Border AutomationId="P_TapBorder" Padding="4">
+      <Border.GestureRecognizers>
+        <TapGestureRecognizer />
+      </Border.GestureRecognizers>
+      <Label Text="點這裡" />
+    </Border>
+
+    <!-- 清單：容器自己，加上每一個項目（項目沒有 AutomationId，從容器往下讀） -->
+    <CollectionView AutomationId="C_CollectionStrings" ItemsSource="{StaticResource Three}" HeightRequest="120" />
+    <CollectionView AutomationId="C_CollectionTemplate" ItemsSource="{StaticResource Three}" HeightRequest="120">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Label Text="{Binding .}" />
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_CollectionTemplateDesc" ItemsSource="{StaticResource Three}" HeightRequest="120">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Grid SemanticProperties.Description="{Binding .}">
+            <Label Text="{Binding .}" />
+          </Grid>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_CollectionTemplateLabelDesc" ItemsSource="{StaticResource Three}" HeightRequest="120">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Label Text="{Binding .}" SemanticProperties.Description="{Binding .}" />
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_CollectionTemplateInnerDesc" ItemsSource="{StaticResource Three}" HeightRequest="120">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Grid>
+            <Label Text="{Binding .}" SemanticProperties.Description="{Binding .}" />
+          </Grid>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_CollectionTemplateLiteralDesc" ItemsSource="{StaticResource Three}" HeightRequest="120">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Grid SemanticProperties.Description="寫死的項目描述">
+            <Label Text="{Binding .}" />
+          </Grid>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootSwipe" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <SwipeView>
+            <Label Text="{Binding .}" />
+          </SwipeView>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootSwipeDesc" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <SwipeView SemanticProperties.Description="{Binding .}">
+            <Label Text="{Binding .}" />
+          </SwipeView>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootBorder" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Border Padding="4">
+            <Label Text="{Binding .}" />
+          </Border>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootBorderDesc" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Border Padding="4" SemanticProperties.Description="{Binding .}">
+            <Label Text="{Binding .}" />
+          </Border>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootStack" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <VerticalStackLayout>
+            <Label Text="{Binding .}" />
+          </VerticalStackLayout>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootStackDesc" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <VerticalStackLayout SemanticProperties.Description="{Binding .}">
+            <Label Text="{Binding .}" />
+          </VerticalStackLayout>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootStackLayout" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <StackLayout>
+            <Label Text="{Binding .}" />
+          </StackLayout>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootStackLayoutDesc" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <StackLayout SemanticProperties.Description="{Binding .}">
+            <Label Text="{Binding .}" />
+          </StackLayout>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootHStack" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <HorizontalStackLayout>
+            <Label Text="{Binding .}" />
+          </HorizontalStackLayout>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootFrame" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Frame Padding="4">
+            <Label Text="{Binding .}" />
+          </Frame>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootContentView" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <ContentView>
+            <Label Text="{Binding .}" />
+          </ContentView>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootImage" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Image Source="{StaticResource Glyph}" HeightRequest="20" />
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_CollectionTemplateButton" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Button Text="{Binding .}" />
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_CollectionDesc" ItemsSource="{StaticResource Three}" HeightRequest="120" SemanticProperties.Description="清單的描述" />
+    <ListView AutomationId="C_ListViewStrings" ItemsSource="{StaticResource Three}" HeightRequest="140" />
+    <ListView AutomationId="C_ListViewTextCell" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <ListView.ItemTemplate>
+        <DataTemplate>
+          <TextCell Text="{Binding .}" />
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+    <ListView AutomationId="C_ListViewViewCell" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <ListView.ItemTemplate>
+        <DataTemplate>
+          <ViewCell>
+            <Label Text="{Binding .}" />
+          </ViewCell>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+    <CarouselView AutomationId="C_Carousel" ItemsSource="{StaticResource Three}" HeightRequest="60" Loop="False">
+      <CarouselView.ItemTemplate>
+        <DataTemplate>
+          <Label Text="{Binding .}" />
+        </DataTemplate>
+      </CarouselView.ItemTemplate>
+    </CarouselView>
+  </VerticalStackLayout>
+</ContentView>

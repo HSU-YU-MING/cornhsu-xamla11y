@@ -153,6 +153,9 @@ public sealed class CliTests
         // ⚠ Avalonia 同一件事：名稱那幾組在 Avalonia 上也跑了，它不准還留在「不稽核」那一列，
         //   而且要有自己的一列（只查名稱那幾組）
         Assert.DoesNotContain("Avalonia", line, StringComparison.Ordinal);
+        // ⚠ .NET MAUI 同一件事（名稱四組在 Windows 上量過、接上了），而它自己那一列要講「只量了 Windows」
+        Assert.DoesNotContain("MAUI", line, StringComparison.Ordinal);
+        Assert.Contains(text.Split('\n'), l => l.Contains(".NET MAUI", StringComparison.Ordinal) && l.Contains("Windows", StringComparison.Ordinal));
         Assert.Contains(text.Split('\n'), l => l.Contains(lang == "zh-Hant" ? "Avalonia（" : "Avalonia (", StringComparison.Ordinal));
         // 而它要出現在自己那一列，講清楚只跑量過的那幾組 —— 只把它從上面那一列拿掉會讓它整個消失。
         // ⚠ 這裡故意不釘「只查 N 組」裡的 N：那個數字會隨著下一組接上去而變，
@@ -351,6 +354,20 @@ public sealed class CliTests
         using var f = new Folder();
         Assert.Contains($"{rows} probes", f.Run("rules").Out, StringComparison.Ordinal);
         Assert.Contains($"{rows} 支探針", f.Run("rules", "--lang", "zh-Hant").Out, StringComparison.Ordinal);
+    }
+
+    /// <summary>.NET MAUI 的探針數同一條規矩：真相源是凍結表的 `peer|[count]|N declared` 那一列。</summary>
+    [Fact]
+    public void The_maui_probe_count_is_not_typed_by_hand()
+    {
+        var line = File.ReadAllLines(Path.Combine(
+            ActionContractTests.RepoRoot(), "prototype", "MauiOracle", "facts", "maui-names.txt"))
+            .Single(l => l.StartsWith("peer|[count]|", StringComparison.Ordinal));
+        var declared = int.Parse(line.Split('|')[2].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(declared > 80, $"只數到 {declared} 支探針，數法壞了");
+        using var f = new Folder();
+        Assert.Contains($"{declared} probes", f.Run("rules").Out, StringComparison.Ordinal);
+        Assert.Contains($"{declared} 支探針", f.Run("rules", "--lang", "zh-Hant").Out, StringComparison.Ordinal);
     }
 
     /// <summary>Avalonia 的探針數同一條規矩：真相源是凍結表的 `name|` 列數（一支探針一列）。</summary>

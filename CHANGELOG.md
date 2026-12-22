@@ -6,6 +6,21 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **.NET MAUI 的檔也判名稱那四組了（只量了 Windows）**：`control-names`、`input-names`、`list-names`、`item-names`，
+  照對 MAUI 10.0.130 實量的探針（`prototype/MauiOracle`：一個 WinUI 3 視窗裡放 MAUI 的控制項、從外面讀 UI Automation 樹，
+  `facts/maui-names.txt` 凍了 96 支探針）。量到的：`SemanticProperties.Description` 蓋過一切（空字串算沒寫、一個空白算數）；
+  **舊的 `AutomationProperties.Name`、`LabeledBy`、`HelpText` 在 Windows 上什麼都不做**；`ToolTipProperties.Text` 不是名稱、`SemanticProperties.Hint` 只是說明文字；
+  Button 看 `Text`、只有圖的是空的；`Entry`／`Editor`／`SearchBar` 看 `Placeholder`（`Entry` 打的字不是名稱）、`Picker` 看 `Title`；
+  `RadioButton` 看字串或單一個 `Label` 的內容（包成版面就是空的）；`CheckBox`、`Switch`、`Slider`、`ImageButton`、`DatePicker` 只能靠 `Description`；
+  `TimePicker` 自己有名稱；`IsInAccessibleTree="False"`、`IsVisible="False"` 的不在樹上。
+  **用 `ItemTemplate` 的 `CollectionView`／`CarouselView`，每一項念的是型別名 `Microsoft.Maui.Controls.Platform.ItemTemplateContext`**，
+  除非範本最外層有 `Description`（量了十種最外層；`SwipeView` 例外，念資料的 ToString，不判）。
+  沒量過的型別（`ToolbarItem`、`MenuItem`、`SwipeItem`、`TableView` 的 Cell…）、範本與樣式裡的、專案樣式可能改了名稱的、綁定的都擋著。
+  樣式的範圍照 MAUI 的資源查找：頁面 `Resources` 裡的只管那一頁那個元素底下、`App.xaml` 與資源字典管它所在的專案、寫在 `<Button.Style>` 裡的只管那一顆。
+  **其餘七組一條都不跑，整包都是 MAUI 的專案照樣 exit 3**，理由講「4 組跑了、7 組沒跑」；Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的 handler、沒量過，
+  每一筆 MAUI 的 finding 都寫「在 Windows 上」。`rules` 的框架那一段多一列「讀，但只查 4 組 .NET MAUI」，「找到、點名、不稽核」只剩 Xamarin.Forms。
+  語料：livecharts2 **+3 筆**（兩個沒有 `Title` 的 `Picker`、一個 `Slider`），退出碼不變、其餘 54 個專案一個數字都沒變。
+  另外對 7 個公開 MAUI 專案（dotnet/maui、maui-samples、CommunityToolkit.Maui…，共 3,348 個檔）實跑、抽樣開原始檔看過。
 - **套 FluentTheme 的 Avalonia 檔算進「這支工具分析得到的那一份」了**（跟 WinUI 第十二輪同一條；XamlFit 也是分析了才不算外來）。
   只算 FluentTheme 底下的：套 Semi、SukiUI 這類（或上面沒有 `App.axaml`）的檔幾乎每一組都不判，可解析率會是 0／0 = 100% ——
   全部算進去的話，一個套 Semi 的純 Avalonia 專案會拿到 **exit 0 的假綠燈**（實測過）。那種專案照樣 exit 3，理由換成講主題那一句。

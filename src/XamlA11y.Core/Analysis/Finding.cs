@@ -139,6 +139,8 @@ public sealed class AuditResult
     /// （跟 XamlFit 同一條：分析了才不算外來；它的 Avalonia 要設了字型才分析）。
     /// </summary>
     public IReadOnlyList<string> AvaloniaMeasured { get; init; } = [];
+    /// <summary>.NET MAUI 的檔：只跑了名稱那四組（<c>MauiRules.Ran</c>，只量了 Windows）。是 Foreign 的子集。</summary>
+    public IReadOnlyList<string> MauiNamed { get; init; } = [];
     public required IReadOnlyList<ThemeUse> Themes { get; init; }
     /// <summary>不認得的控制項 → 卡住幾個位置。</summary>
     public required IReadOnlyList<(string Element, int Count)> UnknownControls { get; init; }
@@ -201,6 +203,7 @@ public sealed class AuditResult
             NamesOnly = [.. NamesOnly.Where(files.Contains)],
             AvaloniaNamed = [.. AvaloniaNamed.Where(files.Contains)],
             AvaloniaMeasured = [.. AvaloniaMeasured.Where(files.Contains)],
+            MauiNamed = [.. MauiNamed.Where(files.Contains)],
             Themes = Themes,
             UnknownControls = [.. judgements.Where(j => j.Control is not null).GroupBy(j => j.Control!).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal)],
             InvalidIgnores = [.. InvalidIgnores.Where(Here)],

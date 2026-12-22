@@ -41,6 +41,7 @@
 | Avalonia 的鍵盤三組 | `Rules/AvaloniaKeyboardRule.cs`＋`AvaloniaNames` 的鍵盤表，真值 `prototype/AvaloniaOracle/facts/avalonia-keys.txt`（`--keys` 重量，`AvaloniaKeyboardTests` 逐列對），見「Avalonia：鍵盤三組接上」 |
 | Avalonia 的名稱含畫面的字、名稱一樣 | `Rules/AvaloniaVisibleTextRule.cs`、`Rules/AvaloniaSameNameRule.cs`＋`AvaloniaNames.Drawn`，真值 `prototype/AvaloniaOracle/facts/avalonia-texts.txt`（`--texts` 重量，`AvaloniaTextRulesTests` 逐支對），見「Avalonia：名稱含畫面的字、名稱一樣接上」 |
 | Avalonia 的焦點看得見 | `Rules/AvaloniaFocusRule.cs`＋`AvaloniaNames.FocusOwnLook`／`FocusOffHides`，真值 `prototype/AvaloniaOracle/facts/avalonia-focus.txt`（`--focus` 重量，`AvaloniaFocusTests` 逐支對），見「Avalonia：焦點看得見接上」 |
+| .NET MAUI 的名稱（名稱那四組，只量了 Windows） | `Rules/MauiNameRule.cs`＋`Analysis/MauiNames.cs`，真值 `prototype/MauiOracle/facts/maui-names.txt`（`MauiNameTests` 逐支對），見「.NET MAUI：名稱那四組接上」 |
 | 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
@@ -1716,6 +1717,62 @@ KeyEventsPage、WinUIEmbedSample 是**可聚焦、自己處理 KeyDown 的 Canva
 ControlTheme 當確定、預設停不到的不看 Focusable、祖先 IsVisible 不看、`:focus` 樣式不看、`/template/` 不切、框線粗細不看、
 樣式每個元素都報、主題門拿掉、本地不贏樣式、程式碼不看、GotFocus 不看、透明當看得見、範本零件也判、讀不懂當關掉 —— 每一個都至少紅 1 條。
 
+## .NET MAUI：名稱那四組接上（只量了 Windows，2026-12-22）
+
+`Rules/MauiNameRule.cs`，名稱從哪裡來在 `Analysis/MauiNames.cs`。真值是 `prototype/MauiOracle`：一個 WinUI 3 視窗裡放 MAUI 的控制項
+（`Probes.xaml`），從外面讀 UIA 樹；`powershell -File prototype/MauiOracle/read-names.ps1` 比對、`-Update` 重貼 `facts/maui-names.txt`
+（0 = 一樣、1 = 漂移、2 = 跑不起來）。建置要 MAUI 的 NuGet 套件（約 325 MB，這台機器放在 scratchpad 的獨立資料夾，`NUGET_PACKAGES` 指過去）。
+`MauiNameTests.Every_probe_agrees_with_the_oracle` 把 `Probes.xaml` 整份交給規則逐支對（兩個方向都釘），清單的項目另一條對。
+
+### 量到的（MAUI 10.0.130，Windows）
+
+| | 結果 |
+|---|---|
+| `SemanticProperties.Description` | 蓋過一切；`""` 算沒寫、`" "` 算數 |
+| 舊的 `AutomationProperties.Name`／`LabeledBy`／`HelpText` | **什麼都不做** |
+| `ToolTipProperties.Text` | 不是名稱；`SemanticProperties.Hint` 只給 HelpText |
+| Button | `Text`；只有 `ImageSource` 是空的 |
+| ImageButton、CheckBox、Switch、Slider、DatePicker | 沒有自己的名稱 |
+| TimePicker | 自己有名稱（框架的在地化字串，不比字串內容） |
+| RadioButton | 字串或單一個 `Label` 是名稱；版面（Grid、`*StackLayout`…）是空的 |
+| Entry、Editor、SearchBar | `Placeholder`（SearchBar 在裡面那個 Edit，Group 自己是空的）；`Entry` 的 `Text` 不是 |
+| Picker | `Title` |
+| Stepper | 自己不在樹上，兩顆鈕念「-」「+」 |
+| `IsInAccessibleTree="False"`、`IsVisible="False"` | 不在樹上 |
+| CollectionView／CarouselView ＋ ItemTemplate | 每一項念 `Microsoft.Maui.Controls.Platform.ItemTemplateContext`，**除非範本最外層有 Description**（量了十種最外層） |
+| 同上，最外層是 SwipeView | 念資料的 ToString（不判） |
+| ListView | 念資料（不判） |
+
+### 門（照順序）
+
+別的命名空間的同名 → Blocked；在 ControlTemplate／Style／Setter 裡 → Blocked；`IsInAccessibleTree` False → 不是候選（綁定 → NotJudged）；
+`IsVisible="False"` → 不是候選；沒量過的型別（`MauiNames.Unmeasured`）→ Blocked；專案樣式可能設 `NameProperties` 之一 → Blocked；
+自己設 `ControlTemplate` → Blocked；然後照表判。清單項目另一段（item-names）：範本是資源找不到 → Blocked、最外層不是 MAUI → Blocked、
+最外層有 Description（綁定也算）→ Pass、最外層有樣式 → Blocked、SwipeView → NotJudged、不在量過的那十種 → Blocked。
+
+### ⚠⚠ 樣式要分範圍，而這是語料量出來的
+
+第一版把所有 MAUI 檔裡的隱含樣式混在一起：dotnet/maui 的一個測試頁（`Maui34039.xaml`）在 `<Button.Style>` 裡設了 `ImageSource`，
+**整個 repo 的 Button 全部被擋**（control-names 3,591 個候選裡 2,208 個擋著）。maui-samples 同一件事 1,183 個。
+現在照 MAUI 的資源查找：頁面 `X.Resources` 裡的只管 X 底下、`App.xaml` 與獨立 `ResourceDictionary` 管它所在的專案（`Resw.ProjectOf`，最近的專案檔）、
+`<Button.Style>` 裡的只管那一顆。修完 dotnet/maui 2,208 → 415、maui-samples 1,183 → 139。具名樣式同範圍找不到才退回整個掃描範圍（多算只會多擋）。
+觸發器、視覺狀態裡的 Setter 也算（執行時會換字）。
+
+### 那道 exit 3 的門照舊
+
+其餘七組是對 WPF 量的，MAUI 的檔照舊是外來檔，純 MAUI 專案 exit 3，理由講「4 組跑了、7 組沒跑」（`MauiRules.Ran` 是真相源）。
+Android、iOS、Mac Catalyst 走別的 handler，**這台機器量不了**，所以每一句訊息都帶「on Windows」。
+
+### 語料
+
+主語料只有 livecharts2（119 個 MAUI 檔）與 scottplot（5 個）有 MAUI：livecharts2 +3 筆（兩個沒有 `Title` 的 `Picker`、一個 `Slider`），其餘不變。
+另外 7 個 MAUI 專案（dotnet/maui、maui-samples、CommunityToolkit.Maui、MAUIsland…，3,348 個檔）不在凍結表裡，只拿來抽樣看：
+Slider／CheckBox／Switch／ImageButton 沒有 Description、Entry 沒有 Placeholder、CollectionView 的項目念型別名是最多的幾種，抽到的都對。
+
+### 還沒量的
+
+Android、iOS、Mac Catalyst；`ToolbarItem`、`MenuItem`、`SwipeItem`、Cell 類、`IndicatorView`；ItemTemplate 的其他最外層；`DataTemplateSelector`。
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
@@ -1852,6 +1909,12 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
+| 151 | **MAUI 的 BasedOn 只限深度、不限分支** | 同一個鍵可以有好幾份樣式（不同檔），一路 BasedOn 下去是 k^10 —— 坑 25 又一次，提交後的自動安全審查抓到的。一次 `Why` 共用一份走過的樣式。⚠ 測試第一版 5 份 × 10 層，舊寫法 2 秒跑完、**照樣綠**；10 份才會卡住（變異驗過）。**守複雜度的測試要先讓它在壞掉的版本上真的紅** | MAUI 那一輪 |
+| 150 | **MAUI 的隱含樣式不分範圍，一個測試頁擋掉整個 repo 的 Button** | 見「.NET MAUI：名稱那四組接上」那一節：dotnet/maui 2,208 個擋著，其中絕大多數只因為 `Maui34039.xaml` 在 `<Button.Style>` 裡設了 `ImageSource`。**混在一起「多算只會多擋」，但多擋到 60% 就是把規則關掉** | MAUI 那一輪的語料 |
+| 149 | **`<RadioButton.Content>` 裡放元素，被當成讀不懂的屬性值** | 第一版用 `Value()` 讀 Content，屬性元素裡有元素就回 PlatformHint、整個擋著 —— 結果 `P_RadioView`、`P_RadioTwoLabels` 這種量到是空的也不報。屬性與屬性元素要分開讀 | MAUI 探針對照測試 |
+| 148 | **`read-names.ps1 -Update` 用 `WriteAllLines` 寫出 CRLF** | repo 釘 LF，凍結檔一更新就整份變了。改 `WriteAllText` ＋ `\n` | MAUI 那一輪 |
+| 147 | **ActivityIndicator `IsRunning="True"` 讓 UIA 的 FindAll 卡死** | 動畫一直在改樹，FindAll 回 0x80131505（逾時）。探針裡不放執行中的那種 | MAUI 那一輪 |
+| 146 | **UIA 的 Name 是空字串跟這個節點不在，凍結檔要分得開** | 凍結檔用 `[empty]` 標空字串、`peer|…|absent` 標不在，不然 Stepper「自己不在樹上」跟「有節點、名稱是空的」長得一樣 | MAUI 那一輪 |
 | 145 | **從 `Probes.cs` 抽探針時沒還原 `$"…"` 的 `{{`／`}}`** | `{{Binding #L1}}` 讀不懂，LabeledBy 那兩支被擋著、**看起來是規則保守，其實是測試沒比到**。是把「擋著的探針」整串印出來才看到。抽取式要分插值字串與一般字串 | Avalonia 名稱那一輪 |
 | 144 | **主題沒量過用 Blocked，混用專案的 WPF 那半邊被拖下去** | v2rayN 89.5% → 44.4%、HandyControl 91.5% → 55.9%，預設門檻下兩個整個 exit 3。專案改不了主題 → NotJudged（XamlFit 坑 157 同一條） | Avalonia 名稱那一輪的語料 |
 | 143 | **變異測試之後直接跑語料，跑到的是最後一個變異** | 最後一個變異改的是內嵌的 `known-controls.json`，還原之後沒重建，`corpus-run.sh` 又不建置 —— 那次語料跟「還沒加這個功能」一模一樣。是「加了一道門、語料一個數字都沒動」這件事不合理才查到。**跑語料前 `dotnet build src/XamlA11y.Cli -c Release`，看到 `xamla11y.dll` 那一行**（跟 mv 讓 build 跳過重建同一家族） | ModernWpf 那一輪 |

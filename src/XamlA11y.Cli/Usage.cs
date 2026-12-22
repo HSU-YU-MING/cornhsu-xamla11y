@@ -22,6 +22,12 @@ internal static class Usage
     /// </summary>
     private const int AvaloniaProbes = 148;
 
+    /// <summary>
+    /// `prototype/MauiOracle/facts/maui-names.txt` 的 `peer|[count]|N declared`（宣告的探針數）。
+    /// 同一條規矩：`CliTests.The_maui_probe_count_is_not_typed_by_hand` 逐次對。
+    /// </summary>
+    private const int MauiProbes = 96;
+
     public static void Print(TextWriter o) => o.WriteLine("""
         xamla11y — static accessibility audit for WPF XAML
 
@@ -101,6 +107,8 @@ internal static class Usage
         var skipped = Kinds.StaticChecks.Where(c => !WinUiRules.Ran.Contains(c.Id)).ToArray();
         var avRan = Kinds.StaticChecks.Where(c => AvaloniaRules.Ran.Contains(c.Id)).ToArray();
         var avSkipped = Kinds.StaticChecks.Where(c => !AvaloniaRules.Ran.Contains(c.Id)).ToArray();
+        var mauiRan = Kinds.StaticChecks.Where(c => MauiRules.Ran.Contains(c.Id)).ToArray();
+        var mauiSkipped = Kinds.StaticChecks.Where(c => !MauiRules.Ran.Contains(c.Id)).ToArray();
         o.WriteLine($"── {lang.T("frameworks", "框架")} ──");
         if (lang.IsZh)
         {
@@ -111,7 +119,8 @@ internal static class Usage
             o.WriteLine(avSkipped.Length == 0
                 ? $"  讀，{avRan.Length} 組都查          Avalonia（每一組都量過 Avalonia，見下面）"
                 : $"  讀，但只查 {avRan.Length} 組       Avalonia（量過的那幾組；其餘 {avSkipped.Length} 組不跑，見下面）");
-            o.WriteLine("  找到、點名、不稽核    .NET MAUI、Xamarin.Forms");
+            o.WriteLine($"  讀，但只查 {mauiRan.Length} 組       .NET MAUI（只量了 Windows；其餘 {mauiSkipped.Length} 組不跑，見下面）");
+            o.WriteLine("  找到、點名、不稽核    Xamarin.Forms");
             o.WriteLine("  .xaml 與 .axaml 都會掃。.axaml 是 Avalonia 的慣用副檔名 —— 從來不看它的工具會對一個");
             o.WriteLine("  Avalonia 專案說「找不到 XAML 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。");
             o.WriteLine();
@@ -153,6 +162,15 @@ internal static class Usage
             }
             o.WriteLine("  量的是 AutomationPeer 那一層；它再交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。");
             o.WriteLine("  App.axaml 套的不是 FluentTheme、或檔案上面沒有 App.axaml 的，名稱一律不判。");
+            o.WriteLine();
+            o.WriteLine("  .NET MAUI 的名稱是在 Windows 上量的：一個 WinUI 3 視窗裡放 MAUI 的控制項，從外面讀 UI Automation 樹，");
+            o.WriteLine($"  {MauiProbes} 支探針。SemanticProperties.Description 蓋過一切；舊的 AutomationProperties.Name、LabeledBy 在");
+            o.WriteLine("  Windows 上什麼都不做；ToolTipProperties.Text 不是名稱；Entry 看 Placeholder、Picker 看 Title；");
+            o.WriteLine("  CheckBox、Switch、Slider、ImageButton 只能靠 Description；用 ItemTemplate 的 CollectionView 每一項念型別名，");
+            o.WriteLine("  除非範本最外層有 Description。");
+            o.WriteLine($"  在 .NET MAUI 上會跑的 {mauiRan.Length} 組：{string.Join("、", mauiRan.Select(c => c.Zh))}；其餘 {mauiSkipped.Length} 組一條都不跑，");
+            o.WriteLine("  所以整包都是 MAUI 的專案照樣回 exit 3。Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的");
+            o.WriteLine("  handler，沒量過 —— finding 講的都是「在 Windows 上」。");
         }
         else
         {
@@ -163,7 +181,8 @@ internal static class Usage
             o.WriteLine(avSkipped.Length == 0
                 ? $"  reads, all {avRan.Length} groups          Avalonia (every group was measured on Avalonia, see below)"
                 : $"  reads, {avRan.Length} groups only         Avalonia (the groups measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
-            o.WriteLine("  found, named, not audited    .NET MAUI, Xamarin.Forms");
+            o.WriteLine($"  reads, {mauiRan.Length} groups only         .NET MAUI (measured on Windows only; the other {mauiSkipped.Length} do not run, see below)");
+            o.WriteLine("  found, named, not audited    Xamarin.Forms");
             o.WriteLine("  Both .xaml and .axaml are scanned. .axaml is Avalonia's own extension, and a tool that");
             o.WriteLine("  never looks at it tells an Avalonia project 'no XAML files found' — which reads exactly");
             o.WriteLine("  like 'you gave me the wrong path'.");
@@ -218,6 +237,16 @@ internal static class Usage
             }
             o.WriteLine("  What was measured is the AutomationPeer layer; how it is handed to UIA, AT-SPI or");
             o.WriteLine("  NSAccessibility was not. Under an App.axaml that is not FluentTheme, or none, names are not judged.");
+            o.WriteLine();
+            o.WriteLine("  .NET MAUI naming was measured on Windows: MAUI controls in a WinUI 3 window, the UI Automation tree");
+            o.WriteLine($"  read from outside, {MauiProbes} probes. SemanticProperties.Description wins over everything; the old");
+            o.WriteLine("  AutomationProperties.Name and LabeledBy do nothing on Windows; ToolTipProperties.Text is not a name;");
+            o.WriteLine("  an Entry takes its Placeholder and a Picker its Title; a CheckBox, Switch, Slider or ImageButton has only");
+            o.WriteLine("  its Description; and every item of a CollectionView with an ItemTemplate reads as a type name unless");
+            o.WriteLine("  the template's root has a Description.");
+            o.WriteLine($"  The {mauiRan.Length} group(s) that run on .NET MAUI: {string.Join(", ", mauiRan.Select(c => c.En))}; the other {mauiSkipped.Length} do not run at all,");
+            o.WriteLine("  so a project that is entirely MAUI still gives exit 3. Android (TalkBack), iOS and Mac Catalyst");
+            o.WriteLine("  (VoiceOver) use other handlers and were not measured: findings say \"on Windows\".");
         }
 
         void One(Kind k)

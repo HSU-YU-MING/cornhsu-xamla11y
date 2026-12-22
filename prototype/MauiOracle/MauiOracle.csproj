@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- .NET MAUI 的 Windows 目標的真值來源：把 MAUI 控制項（Probes.xaml，照 App 一樣編譯）放進一個真的
+       WinUI 3 視窗，讓 read-names.ps1 從外面讀它的 UI Automation 樹。
+       要回答的只有一句話：**MAUI 在 Windows 上交給 UIA 的名稱是從哪個屬性來的**。
+       Windows only，不進 slnx、不發佈。
+
+       ⚠ 只回答 Windows 那一個平台。MAUI 在 Windows 上把每個控制項轉成一個 WinUI 3 控制項（handler），
+         所以 UIA 上看到的是 WinUI 的 AutomationPeer 加上 MAUI 寫過去的屬性。Android 的 TalkBack、
+         iOS／Mac Catalyst 的 VoiceOver 走的是另一套 handler，這台機器量不了 —— 跟 Uno 那個但書同一類。
+
+       ⚠ 不需要 MAUI workload：只引用 NuGet 套件，用 MAUI 的嵌入 API（UseMauiEmbeddedApp ＋ ToPlatformEmbedded）
+         把 MAUI 的頁面轉成 WinUI 元素。所以這支跟 WinUiOracle 是同一種 App（非封裝的 WinUI 3）。 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>MauiOracle</RootNamespace>
+    <AssemblyName>mauioracle</AssemblyName>
+    <UseWinUI>true</UseWinUI>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <SelfContained>false</SelfContained>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <!-- ⚠ 跟 WinUiOracle 相反，這裡要 PRI：MAUI 的 Windows 樣式（Microsoft.Maui/Platform/Windows/Styles/Resources.xbf）
+         是從 resources.pri 讀的。關掉它 MauiAppBuilder.Build() 會丟「Cannot locate resource from ms-appx:///…」。
+         Windows App SDK 1.8 自己帶了 PRI 那支工作，所以不像 1.7 那樣要 VS 的 UWP 元件（2026-12-22 實測） -->
+    <AppxGeneratePriEnabled>true</AppxGeneratePriEnabled>
+    <!-- 量測用的 XAML 沒有 x:DataType：編譯式繫結的警告跟量測無關 -->
+    <NoWarn>$(NoWarn);XC0022;XC0023;XC0025</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ⚠ MAUI 10.0.130 要 Windows App SDK ≥ 1.8，寫 1.7 會被 NuGet 當成降級擋下（NU1605） -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260529003" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.130" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ⚠ 兩個 XAML 編譯器都會收 **/*.xaml：App.xaml 是 WinUI 的（MAUI 那邊會報 MAUIG1001），
+         Probes.xaml 是 MAUI 的（WinUI 那邊會報 WMC0001 Unknown type）。各自拿掉對方的。 -->
+    <MauiXaml Remove="App.xaml" />
+    <Page Remove="Probes.xaml" />
+  </ItemGroup>
+</Project>

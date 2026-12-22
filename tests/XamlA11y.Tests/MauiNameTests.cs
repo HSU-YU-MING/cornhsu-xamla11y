@@ -1,0 +1,317 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Rules;
+using Xunit;
+
+namespace XamlA11y.Tests;
+
+/// <summary>
+/// .NET MAUI 的名稱判定（只量了 Windows）。真值是 <c>prototype/MauiOracle</c> 量到、凍在 <c>facts/maui-names.txt</c> 的那一份
+/// （MAUI 10.0.130、Windows App SDK 1.8，真的開一個 WinUI 3 視窗、從外面讀 UIA）。
+/// ⚠ 最重要的是 <see cref="Every_probe_agrees_with_the_oracle"/>：它把 <c>Probes.xaml</c> 整份原樣交給規則，
+/// 規則說「沒有名稱」的，oracle 必須也量到空的；說「通過」的，oracle 必須量到有字。
+/// </summary>
+public class MauiNameTests
+{
+    private const string Ns = "xmlns=\"http://schemas.microsoft.com/dotnet/2021/maui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2009/xaml\"";
+
+    private static AuditResult Maui(string body, params (string File, string Xaml)[] more)
+    {
+        var f = new Folder().Add("A/P.xaml", $"<ContentPage {Ns}><VerticalStackLayout>{body}</VerticalStackLayout></ContentPage>");
+        foreach (var (file, xaml) in more) f.Add(file, xaml);
+        return f.Audit();
+    }
+
+    private static string Root(params string[] parts) => Path.Combine([ActionContractTests.RepoRoot(), .. parts]);
+
+    private static readonly string[] NameChecks = [Checks.ControlNames, Checks.InputNames, Checks.ListNames];
+
+    // ── 真值 ──
+
+    private sealed record Facts(
+        Dictionary<string, string> Names, Dictionary<string, string> Inner,
+        HashSet<string> Absent, Dictionary<string, List<string>> Items);
+
+    private static Facts ReadFacts()
+    {
+        var rows = File.ReadAllLines(Root("prototype", "MauiOracle", "facts", "maui-names.txt"))
+            .Where(l => l.Length > 0 && !l.StartsWith('#')).Select(l => l.Split('|')).ToList();
+        string Text(string s) => s == "[empty]" ? "" : s;
+        return new Facts(
+            rows.Where(p => p[0] == "name").ToDictionary(p => p[1], p => Text(p[3]), StringComparer.Ordinal),
+            rows.Where(p => p[0] == "inner").ToDictionary(p => p[1], p => Text(p[3]), StringComparer.Ordinal),
+            [.. rows.Where(p => p[0] == "peer" && p[2] == "absent").Select(p => p[1])],
+            rows.Where(p => p[0] == "item").GroupBy(p => p[1][..p[1].IndexOf('[')])
+                .ToDictionary(g => g.Key, g => g.Select(p => p[3]).ToList(), StringComparer.Ordinal));
+    }
+
+    private static string ProbesPath => Root("prototype", "MauiOracle", "Probes.xaml");
+
+    private static List<string> DeclaredProbes() =>
+        [.. XDocument.Load(ProbesPath).Descendants().Select(e => (string?)e.Attribute("AutomationId"))
+            .OfType<string>().Where(id => id.StartsWith("P_", StringComparison.Ordinal) || id.StartsWith("C_", StringComparison.Ordinal))];
+
+    /// <summary>
+    /// ⚠ 每一支探針：規則報「沒有名稱」→ oracle 量到的必須是空的（或只有空白）；規則說通過 → oracle 量到的必須有字。
+    /// 擋著的不算數（那是規則說「不知道」），但擋著的支數有上限，不然這一條可以靠全部擋著而永遠綠。
+    /// ⚠ SearchBar 的焦點落在它裡面那個 Edit，所以比的是 <c>inner|</c> 那一列（Group 自己那一列永遠是空的）。
+    /// ⚠ 裸的 Stepper 自己不在 UIA 樹上，焦點停的兩顆鈕叫「-」「+」—— 規則報它沒有名稱是對的，那是唯一允許「absent 卻報」的一種。
+    /// </summary>
+    [Fact]
+    public void Every_probe_agrees_with_the_oracle()
+    {
+        var facts = ReadFacts();
+        var declared = DeclaredProbes();
+        Assert.True(declared.Count >= 90, $"只從 Probes.xaml 抽到 {declared.Count} 支探針，抽取式壞了");
+        // 宣告的每一支都在凍結表上（量到名稱，或量到不在樹上）
+        Assert.DoesNotContain(declared, id => !facts.Names.ContainsKey(id) && !facts.Absent.Contains(id));
+
+        var r = new Folder().Add("Probes.xaml", File.ReadAllText(ProbesPath)).Audit();
+        var agreed = 0;
+        var blocked = new List<string>();
+        var wrong = new List<string>();
+        foreach (var id in declared)
+        {
+            var mine = r.Judgements.Where(j => (string?)j.Element.Attribute("AutomationId") == id && NameChecks.Contains(j.Check)).ToList();
+            if (mine.Count == 0)
+            {
+                // 不是候選（Label、Image、不在樹上的…）：不在樹上的本來就不該被判
+                continue;
+            }
+            var j = Assert.Single(mine);
+            var control = j.Element.Name.LocalName;
+            var absent = facts.Absent.Contains(id);
+            var heard = facts.Inner.TryGetValue(id, out var inner) ? inner : facts.Names.GetValueOrDefault(id, "");
+            switch (j.Verdict)
+            {
+                case Verdict.Finding:
+                    if (absent ? control != "Stepper" : heard.Trim().Length > 0)
+                        wrong.Add($"{id}: 規則說沒有名稱，oracle 量到「{heard}」{(absent ? "（不在樹上）" : "")}");
+                    else agreed++;
+                    break;
+                case Verdict.Pass:
+                    if (absent || heard.Trim().Length == 0) wrong.Add($"{id}: 規則說通過，oracle 量到{(absent ? "不在樹上" : "空的")}");
+                    else agreed++;
+                    break;
+                default:
+                    blocked.Add($"{id}: {j.Verdict} {j.Reason}");
+                    break;
+            }
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        Assert.True(agreed >= 60, $"只比到 {agreed} 支");
+        // 擋著的：探針裡刻意放的綁定（Description="{Binding}" 那種在項目範本裡，不在這一層）不該有；上限寫死
+        Assert.True(blocked.Count <= 2, "擋著的太多：\n" + string.Join("\n", blocked));
+    }
+
+    /// <summary>
+    /// 項目那一組：用 ItemTemplate 的 CollectionView／CarouselView，報「念成型別名」↔ oracle 的第一個項目真的是型別名；
+    /// 說通過 ↔ 不是型別名、也不是空的。
+    /// </summary>
+    [Fact]
+    public void Every_list_probe_agrees_with_the_oracle_about_its_items()
+    {
+        var facts = ReadFacts();
+        var r = new Folder().Add("Probes.xaml", File.ReadAllText(ProbesPath)).Audit();
+        var agreed = 0;
+        var wrong = new List<string>();
+        foreach (var j in r.Judgements.Where(j => j.Check == Checks.ItemNames))
+        {
+            var id = (string)j.Element.Attribute("AutomationId")!;
+            var first = Assert.Contains(id, (IDictionary<string, List<string>>)facts.Items)[0];
+            var typeName = first == MauiNames.ItemTypeName;
+            if (j.Verdict == Verdict.Finding && !typeName) wrong.Add($"{id}: 規則說念型別名，oracle 量到「{first}」");
+            else if (j.Verdict == Verdict.Pass && (typeName || first is "[none]" or "")) wrong.Add($"{id}: 規則說通過，oracle 量到「{first}」");
+            else if (j.Verdict is Verdict.Finding or Verdict.Pass) agreed++;
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        Assert.True(agreed >= 15, $"只比到 {agreed} 支");
+        // 反方向：oracle 量到型別名的每一支，規則都要報（不能靠不判漏掉）
+        var reported = r.Findings.Where(f => f.Kind == Kinds.ItemTypeName).Select(f => f.Line).ToHashSet();
+        var doc = XDocument.Load(ProbesPath, LoadOptions.SetLineInfo);
+        foreach (var (id, items) in facts.Items.Where(p => p.Value[0] == MauiNames.ItemTypeName))
+        {
+            var e = doc.Descendants().Single(d => (string?)d.Attribute("AutomationId") == id);
+            Assert.True(reported.Contains(((System.Xml.IXmlLineInfo)e).LineNumber), $"{id} 量到型別名，規則沒報");
+        }
+    }
+
+    // ── 表 ──
+
+    [Fact]
+    public void Every_type_in_the_table_has_a_probe_behind_it()
+    {
+        var probed = XDocument.Load(ProbesPath).Descendants()
+            .Where(e => ((string?)e.Attribute("AutomationId"))?.StartsWith("P_", StringComparison.Ordinal) == true
+                        || ((string?)e.Attribute("AutomationId"))?.StartsWith("C_", StringComparison.Ordinal) == true)
+            .Select(e => e.Name.LocalName).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(MauiNames.Sources.Keys, k => !probed.Contains(k));
+        // 沒量過的那一組真的沒有探針：有了就該進表
+        Assert.DoesNotContain(MauiNames.Unmeasured, probed.Contains);
+        // 項目範本最外層：表上每一種都有一支 C_Root 探針（或既有的 Template 探針）
+        var roots = XDocument.Load(ProbesPath).Descendants()
+            .Where(e => e.Name.LocalName == "DataTemplate")
+            .Select(t => t.Elements().First().Name.LocalName).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(MauiNames.TypeNameRoots, k => !roots.Contains(k));
+        Assert.DoesNotContain(MauiNames.DataRoots, k => !roots.Contains(k));
+    }
+
+    [Fact]
+    public void Only_the_four_name_groups_run_on_maui() =>
+        Assert.Equal(WinUiNameRule.Reports.Order(StringComparer.Ordinal), MauiRules.Ran.Order(StringComparer.Ordinal));
+
+    // ── 規則 ──
+
+    private static string Verdicts(AuditResult r) => string.Join(",", r.Judgements.Where(j => NameChecks.Contains(j.Check) || j.Check == Checks.ItemNames).Select(j => $"{j.Check}:{j.Verdict}"));
+
+    [Theory]
+    [InlineData("<Button Text=\"Save\"/>", "control-names:Pass")]
+    [InlineData("<Button ImageSource=\"a.png\"/>", "control-names:Finding")]
+    [InlineData("<Button ImageSource=\"a.png\" SemanticProperties.Description=\"Save\"/>", "control-names:Pass")]
+    [InlineData("<Button ImageSource=\"a.png\" SemanticProperties.Description=\"\"/>", "control-names:Finding")] // 空字串＝沒寫
+    [InlineData("<Button ImageSource=\"a.png\" AutomationProperties.Name=\"Save\"/>", "control-names:Finding")] // 舊的屬性沒作用
+    [InlineData("<Button ImageSource=\"a.png\" ToolTipProperties.Text=\"Save\"/>", "control-names:Finding")]
+    [InlineData("<Button ImageSource=\"a.png\" SemanticProperties.Hint=\"Save\"/>", "control-names:Finding")]
+    [InlineData("<Button Text=\"{Binding Title}\"/>", "control-names:Blocked")]
+    [InlineData("<Button ImageSource=\"a.png\" AutomationProperties.IsInAccessibleTree=\"False\"/>", "")] // 不在樹上：不是候選
+    [InlineData("<CheckBox/>", "control-names:Finding")]
+    [InlineData("<Switch SemanticProperties.Description=\"Wi-Fi\"/>", "control-names:Pass")]
+    [InlineData("<TimePicker/>", "control-names:Pass")] // 框架自己的「時間選擇器」
+    [InlineData("<DatePicker/>", "control-names:Finding")]
+    [InlineData("<Stepper/>", "control-names:Finding")]
+    [InlineData("<RadioButton Content=\"Red\"/>", "control-names:Pass")]
+    [InlineData("<RadioButton><Label Text=\"Red\"/></RadioButton>", "control-names:Pass")]
+    [InlineData("<RadioButton><HorizontalStackLayout><Image Source=\"a.png\"/><Label Text=\"Red\"/></HorizontalStackLayout></RadioButton>", "control-names:Finding")]
+    [InlineData("<RadioButton><Image Source=\"a.png\"/></RadioButton>", "control-names:Blocked")] // 沒量過的元素
+    [InlineData("<Entry Placeholder=\"Name\"/>", "input-names:Pass")]
+    [InlineData("<Entry Text=\"typed\"/>", "input-names:Finding")]
+    [InlineData("<Picker Title=\"Colour\"/>", "input-names:Pass")]
+    [InlineData("<SearchBar Placeholder=\"Search\"/>", "input-names:Pass")]
+    [InlineData("<ToolbarItem Text=\"Save\"/>", "control-names:Blocked")] // 沒量過
+    public void Judges_what_was_measured(string body, string expected) => Assert.Equal(expected, Verdicts(Maui(body)));
+
+    [Fact]
+    public void An_item_template_without_a_description_on_its_root_reads_the_type_name()
+    {
+        const string list = "<CollectionView ItemsSource=\"{{Binding Items}}\" SemanticProperties.Description=\"People\"><CollectionView.ItemTemplate><DataTemplate>{0}</DataTemplate></CollectionView.ItemTemplate></CollectionView>";
+        Assert.Equal("list-names:Pass,item-names:Finding", Verdicts(Maui(string.Format(list, "<Grid><Label Text=\"{Binding Name}\"/></Grid>"))));
+        Assert.Equal("list-names:Pass,item-names:Pass", Verdicts(Maui(string.Format(list, "<Grid SemanticProperties.Description=\"{Binding Name}\"><Label Text=\"{Binding Name}\"/></Grid>"))));
+        // 裡面的 Label 有描述救不了（C_CollectionTemplateInnerDesc）
+        Assert.Equal("list-names:Pass,item-names:Finding", Verdicts(Maui(string.Format(list, "<Grid><Label SemanticProperties.Description=\"{Binding Name}\"/></Grid>"))));
+        // SwipeView 最外層念資料自己（C_RootSwipe）
+        Assert.Equal("list-names:Pass,item-names:NotJudged", Verdicts(Maui(string.Format(list, "<SwipeView><Label Text=\"{Binding Name}\"/></SwipeView>"))));
+        // 沒量過的最外層
+        Assert.Equal("list-names:Pass,item-names:Blocked", Verdicts(Maui(string.Format(list, "<FlexLayout><Label Text=\"{Binding Name}\"/></FlexLayout>"))));
+    }
+
+    [Fact]
+    public void An_item_template_from_a_resource_is_followed_in_the_same_file()
+    {
+        var r = Maui("<VerticalStackLayout.Resources><DataTemplate x:Key=\"Row\"><Border><Label Text=\"{Binding .}\"/></Border></DataTemplate></VerticalStackLayout.Resources>"
+                     + "<CollectionView ItemTemplate=\"{StaticResource Row}\" SemanticProperties.Description=\"People\"/>");
+        Assert.Equal("list-names:Pass,item-names:Finding", Verdicts(r));
+        Assert.Equal("list-names:Pass,item-names:Blocked", Verdicts(Maui("<CollectionView ItemTemplate=\"{StaticResource Elsewhere}\" SemanticProperties.Description=\"People\"/>")));
+    }
+
+    [Fact]
+    public void A_style_that_may_set_the_name_blocks_it()
+    {
+        Assert.Equal("control-names:Blocked", Verdicts(Maui("<VerticalStackLayout.Resources><Style TargetType=\"Button\"><Setter Property=\"Text\" Value=\"Go\"/></Style></VerticalStackLayout.Resources><Button/>")));
+        // 樣式只動顏色：照判
+        Assert.Equal("control-names:Finding", Verdicts(Maui("<VerticalStackLayout.Resources><Style TargetType=\"Button\"><Setter Property=\"TextColor\" Value=\"Red\"/></Style></VerticalStackLayout.Resources><Button/>")));
+        // 具名樣式不在掃描的檔案裡
+        Assert.Equal("control-names:Blocked", Verdicts(Maui("<Button Style=\"{StaticResource Nowhere}\"/>")));
+        // BasedOn 的那一份設了
+        Assert.Equal("control-names:Blocked", Verdicts(Maui("<VerticalStackLayout.Resources><Style x:Key=\"B\" TargetType=\"Button\"><Setter Property=\"SemanticProperties.Description\" Value=\"Go\"/></Style><Style x:Key=\"C\" TargetType=\"Button\" BasedOn=\"{StaticResource B}\"/></VerticalStackLayout.Resources><Button Style=\"{StaticResource C}\"/>")));
+    }
+
+    [Fact]
+    public void A_page_style_only_reaches_that_page_and_an_app_style_reaches_its_project()
+    {
+        const string page = "<ContentPage " + Ns + ">{0}<VerticalStackLayout><Button ImageSource=\"a.png\"/></VerticalStackLayout></ContentPage>";
+        const string sets = "<Style TargetType=\"Button\"><Setter Property=\"Text\" Value=\"Go\"/></Style>";
+        // 別的頁面的隱含樣式管不到這一頁（dotnet/maui 的 Maui34039.xaml 那一種）
+        var r = new Folder()
+            .Add("A/A.xaml", string.Format(page, "<ContentPage.Resources>" + sets + "</ContentPage.Resources>"))
+            .Add("A/B.xaml", string.Format(page, "")).Audit();
+        Assert.Equal(["A/A.xaml:Blocked", "A/B.xaml:Finding"],
+            r.Judgements.Where(j => j.Check == Checks.ControlNames).Select(j => $"{j.File}:{j.Verdict}").Order(StringComparer.Ordinal));
+        // App.xaml 的管整個專案，但管不到隔壁專案
+        var app = "<Application " + Ns + "><Application.Resources>" + sets + "</Application.Resources></Application>";
+        var p = new Folder()
+            .Add("A/A.csproj", "<Project/>").Add("A/App.xaml", app).Add("A/Views/V.xaml", string.Format(page, ""))
+            .Add("B/B.csproj", "<Project/>").Add("B/V.xaml", string.Format(page, "")).Audit();
+        Assert.Equal(["A/Views/V.xaml:Blocked", "B/V.xaml:Finding"],
+            p.Judgements.Where(j => j.Check == Checks.ControlNames).Select(j => $"{j.File}:{j.Verdict}").Order(StringComparer.Ordinal));
+        // 寫在 <Button.Style> 裡的只屬於那一顆（dotnet/maui 的 Maui34039.xaml）
+        var own = Maui("<Button><Button.Style><Style TargetType=\"Button\"><Setter Property=\"ImageSource\" Value=\"a.png\"/></Style></Button.Style></Button><Button ImageSource=\"b.png\"/>");
+        Assert.Equal("control-names:Blocked,control-names:Finding", Verdicts(own));
+        // 觸發器裡改字也算
+        Assert.Equal("control-names:Blocked", Verdicts(Maui("<VerticalStackLayout.Resources><Style TargetType=\"Button\"><Style.Triggers><Trigger TargetType=\"Button\" Property=\"IsEnabled\" Value=\"False\"><Setter Property=\"Text\" Value=\"Off\"/></Trigger></Style.Triggers></Style></VerticalStackLayout.Resources><Button/>")));
+    }
+
+    /// <summary>
+    /// 同一個鍵有好幾份樣式、一路 BasedOn 下去：只限深度的話是 10^9 次（5 份的時候只有 5^9，舊的寫法 2 秒跑完、這條抓不到 —— 變異驗過）。
+    /// ⚠ 時鐘在這裡是觀測手段：修好之後是幾毫秒，壞掉是好幾分鐘，餘裕千倍以上（不是牆鐘預算，見「不看時鐘怎麼守複雜度」）。
+    /// </summary>
+    [Fact]
+    public void Many_styles_with_the_same_key_do_not_multiply()
+    {
+        var f = new Folder();
+        for (var copy = 0; copy < 10; copy++)
+        {
+            var styles = string.Concat(Enumerable.Range(0, 10).Select(i =>
+                $"<Style x:Key=\"S{i}\" TargetType=\"Button\"" + (i < 9 ? $" BasedOn=\"{{StaticResource S{i + 1}}}\"" : "") + "><Setter Property=\"Padding\" Value=\"1\"/></Style>"));
+            f.Add($"R{copy}.xaml", "<ResourceDictionary " + Ns + ">" + styles + "</ResourceDictionary>");
+        }
+        f.Add("P.xaml", "<ContentPage " + Ns + "><VerticalStackLayout><Button Style=\"{StaticResource S0}\"/></VerticalStackLayout></ContentPage>");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var r = f.Audit();
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
+        Assert.Equal(["Finding"], r.Judgements.Where(j => j.Check == Checks.ControlNames).Select(j => j.Verdict.ToString()));
+    }
+
+    [Fact]
+    public void A_maui_page_is_named_in_the_trust_message()
+    {
+        var r = Maui("<Button Text=\"Save\"/>");
+        var why = XamlA11y.Core.Report.Trust.Why(r, 0, XamlA11y.Core.Report.Lang.En);
+        Assert.NotNull(why);
+        Assert.Contains(".NET MAUI", why, StringComparison.Ordinal);
+        Assert.Contains("Windows", why, StringComparison.Ordinal);
+        Assert.Contains($"other {Kinds.StaticChecks.Count - MauiRules.Ran.Length} group(s)", why, StringComparison.Ordinal);
+        Assert.Equal(["A/P.xaml"], r.MauiNamed);
+    }
+
+    [Fact]
+    public void Nvda_wording_is_not_guessed_on_maui()
+    {
+        var f = Assert.Single(Maui("<Button ImageSource=\"a.png\"/>").Findings);
+        Assert.Null(XamlA11y.Core.Report.Nvda.Says(f, XamlA11y.Core.Report.Lang.En));
+    }
+
+    // ── 中文 ──
+
+    [Fact]
+    public void Every_reason_this_rule_gives_has_a_chinese_translation()
+    {
+        var src = File.ReadAllText(Root("src", "XamlA11y.Core", "Rules", "MauiNameRule.cs"));
+        var reasons = Regex.Matches(src, @"private const string \w*Hint\s*=\s*""(?<r>(?:[^""\\]|\\.){20,})""")
+            .Select(m => Regex.Unescape(m.Groups["r"].Value))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        Assert.True(reasons.Count >= 20, $"只從原始碼抽到 {reasons.Count} 句理由，抽取式壞了");
+        foreach (var r in reasons)
+            Assert.True(XamlA11y.Core.Report.Zh.TryReason(r, out _), $"「{r}」沒有中文對應");
+    }
+
+    [Fact]
+    public void Every_finding_on_the_probes_reads_in_chinese()
+    {
+        var r = new Folder().Add("Probes.xaml", File.ReadAllText(ProbesPath)).Audit();
+        Assert.NotEmpty(r.Findings);
+        foreach (var f in r.Findings)
+            Assert.True(XamlA11y.Core.Report.Zh.TryMessage(f.Message, out _), $"「{f.Message}」沒進 Zh，中文模式會印英文");
+    }
+}

@@ -49,6 +49,12 @@ public sealed partial class Project
     /// ⚠ 跟 WinUI 的檔一樣**同時**留在 <see cref="Foreign"/> 裡：其餘幾組真的沒跑，那道「只有 X% 是 WPF」的門照舊。
     /// </summary>
     public IReadOnlyList<XamlDoc> AvaloniaDocs { get; init; } = [];
+
+    /// <summary>
+    /// .NET MAUI 的檔：**只跑名稱那四組**（`MauiRules.Ran`，prototype/MauiOracle 在 Windows 上量的）。
+    /// ⚠ 跟 WinUI、Avalonia 一樣**同時**留在 <see cref="Foreign"/> 裡：其餘七組沒跑，那道「只有 X% 是 WPF」的門照舊。
+    /// </summary>
+    public IReadOnlyList<XamlDoc> MauiDocs { get; init; } = [];
     public IReadOnlyList<ThemeUse> Themes { get; init; } = [];
     public int FilesScanned { get; init; }
     public ScanGaps Gaps { get; init; } = new();
@@ -87,6 +93,7 @@ public sealed partial class Project
         var foreign = new List<(string, string)>();
         var namesOnly = new List<XamlDoc>();
         var avalonia = new List<XamlDoc>();
+        var maui = new List<XamlDoc>();
         var appDirs = new List<string>();
         for (var i = 0; i < files.Count; i++)
         {
@@ -105,6 +112,11 @@ public sealed partial class Project
                 {
                     docs[i]!.AddAnnotation(new SourceFile(rels[i]));
                     avalonia.Add(new XamlDoc(rels[i], files[i], docs[i]!));
+                }
+                else if (d == XamlFiles.MauiDialect)
+                {
+                    docs[i]!.AddAnnotation(new SourceFile(rels[i]));
+                    maui.Add(new XamlDoc(rels[i], files[i], docs[i]!));
                 }
                 continue;
             }
@@ -126,6 +138,7 @@ public sealed partial class Project
             Foreign = foreign,
             NamesOnlyDocs = namesOnly,
             AvaloniaDocs = avalonia,
+            MauiDocs = maui,
             FilesScanned = files.Count,
             TreatAs = treatAs ?? new Dictionary<string, string>(),
             Themes = FindThemes(list, rels, appDirs),
@@ -531,7 +544,7 @@ public sealed partial class Project
         // ⚠ WinUI 的檔在 NamesOnlyDocs，不在 Docs。第一版只找 Docs，所以 WinUI 的元素**永遠**讀不到自己的
         //   .xaml.cs —— 第九輪鍵盤規則那兩道「code-behind 處理了」的門在 WinUI 上從來沒開過（第十輪寫焦點規則的測試才發現）
         // Avalonia 的檔同理（Foo.axaml.cs）：名稱一樣那一組要知道程式碼會不會藏起來、換字
-        var doc = Docs.FirstOrDefault(d => d.File == rel) ?? NamesOnlyDocs.FirstOrDefault(d => d.File == rel) ?? AvaloniaDocs.FirstOrDefault(d => d.File == rel);
+        var doc = Docs.FirstOrDefault(d => d.File == rel) ?? NamesOnlyDocs.FirstOrDefault(d => d.File == rel) ?? AvaloniaDocs.FirstOrDefault(d => d.File == rel) ?? MauiDocs.FirstOrDefault(d => d.File == rel);
         var text = "";
         if (doc is not null)
             foreach (var ext in (ReadOnlySpan<string>)[".cs", ".vb"])

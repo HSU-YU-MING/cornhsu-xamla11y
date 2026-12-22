@@ -34,7 +34,7 @@ public static class ConsoleReport
         if (r.CodeBuilt.Any) o.WriteLine("  " + Summary.CodeBuilt(r.CodeBuilt, lang));
         if (r.Checks.Where(c => c.Off).ToList() is { Count: > 0 } off) o.WriteLine(lang.T("  turned off: ", "  關掉的：") + string.Join(lang.T(", ", "、"), off.Select(c => lang.CheckTitle(c.Check))));
         if (r.Gaps.Excluded > 0) o.WriteLine(lang.T($"  excluded: {r.Gaps.Excluded} XAML file(s)", $"  排除 {r.Gaps.Excluded} 個 XAML 檔"));
-        var namesOnly = r.NamesOnly.Concat(r.AvaloniaNamed).ToHashSet(StringComparer.Ordinal);
+        var namesOnly = r.NamesOnly.Concat(r.AvaloniaNamed).Concat(r.MauiNamed).ToHashSet(StringComparer.Ordinal);
         foreach (var g in r.Foreign.GroupBy(f => f.Dialect))
         {
             // ⚠ 分開講。這些檔跑了名稱、沒跑其他十三種 —— 說「沒有檢查」是假話，
@@ -43,8 +43,9 @@ public static class ConsoleReport
             // ⚠ 第十二輪之後十一組都在 WinUI 上跑：「只查了名稱、其他幾種沒套」那句從那時起就是假話
             // ⚠ Avalonia 第六輪之後也十一組都跑，走同一句 —— 但框架的名字要照實講（#87 剛接上時印成「WinUI 自己的量測」，那是假話）
             var avalonia = g.Key == Xaml.XamlFiles.AvaloniaDialect;
-            var ran = avalonia ? Rules.AvaloniaRules.Ran : Rules.WinUiRules.Ran;
-            var own = avalonia ? "Avalonia" : "WinUI";
+            var maui = g.Key == Xaml.XamlFiles.MauiDialect;
+            var ran = avalonia ? Rules.AvaloniaRules.Ran : maui ? Rules.MauiRules.Ran : Rules.WinUiRules.Ran;
+            var own = avalonia ? "Avalonia" : maui ? ".NET MAUI" : "WinUI";
             if (named > 0 && Kinds.StaticChecks.All(c => ran.Contains(c.Id)))
                 o.WriteLine(named == g.Count()
                     ? lang.T($"  checked with {own}'s own measurements: {named} {g.Key} file(s)", $"  照 {own} 自己的量測檢查：{named} 個 {g.Key} 檔")
