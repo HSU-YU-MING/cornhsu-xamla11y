@@ -196,8 +196,12 @@ public class AvaloniaFluentAvaloniaAndSukiTests
         // 存取鍵：每一支 Ka_Access* 按住 Alt 的那一列，按得下去 ⇔ 在表上
         var probes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Ka_Access"] = "Button", ["Ka_AccessToggle"] = "ToggleButton", ["Ka_AccessCheck"] = "CheckBox", ["Ka_AccessRadio"] = "RadioButton",
-            ["Ka_AccessRepeat"] = "RepeatButton", ["Ka_AccessHyperlink"] = "HyperlinkButton",
+            ["Ka_Access"] = "Button",
+            ["Ka_AccessToggle"] = "ToggleButton",
+            ["Ka_AccessCheck"] = "CheckBox",
+            ["Ka_AccessRadio"] = "RadioButton",
+            ["Ka_AccessRepeat"] = "RepeatButton",
+            ["Ka_AccessHyperlink"] = "HyperlinkButton",
         };
         foreach (var (folder, theme) in (ReadOnlySpan<(string, string)>)[("fluentavalonia", "FluentAvaloniaTheme"), ("suki", "SukiTheme")])
             foreach (var (id, type) in probes)
@@ -214,7 +218,9 @@ public class AvaloniaFluentAvaloniaAndSukiTests
     {
         var probes = new Dictionary<string, (string Type, string Content)>(StringComparer.Ordinal)
         {
-            ["V_AccessCheck"] = ("CheckBox", "_Remember"), ["V_AccessLink"] = ("HyperlinkButton", "_Docs"), ["V_AccessRepeat"] = ("RepeatButton", "_More"),
+            ["V_AccessCheck"] = ("CheckBox", "_Remember"),
+            ["V_AccessLink"] = ("HyperlinkButton", "_Docs"),
+            ["V_AccessRepeat"] = ("RepeatButton", "_More"),
         };
         foreach (var (id, (type, content)) in probes)
         {
