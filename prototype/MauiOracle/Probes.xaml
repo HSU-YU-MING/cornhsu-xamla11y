@@ -354,6 +354,27 @@
       </FlyoutBase.ContextFlyout>
     </Button>
 
+    <!-- ListView 格子的 ContextActions（2026-12-23）：語料上 26 處，ViewCell 與 TextCell 各半，多半只有 Text。
+         只有右鍵（或 Shift+F10）才打開，關著不實體化 —— 所以腳本把別的都讀完之後才叫 Probes.xaml.cs 打開第一格的（menu|cell 那幾列，照順序讀）。
+         每一格的 ContextActions 都一樣，打開一格就夠了。 -->
+    <ListView AutomationId="C_CtxCells" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <ListView.ItemTemplate>
+        <DataTemplate>
+          <TextCell Text="{Binding .}">
+            <TextCell.ContextActions>
+              <MenuItem Text="格子選單的字" />
+              <MenuItem IconImageSource="{StaticResource Glyph}" />
+              <MenuItem Text="格子字與圖示" IconImageSource="{StaticResource Glyph}" />
+              <MenuItem Text="被蓋的格子字" SemanticProperties.Description="格子選單的描述" />
+              <MenuItem IconImageSource="{StaticResource Glyph}" SemanticProperties.Description="格子圖示的描述" />
+              <MenuItem IconImageSource="{StaticResource Glyph}" AutomationProperties.Name="格子的舊名稱" />
+              <MenuItem Text="刪掉的格子字" IsDestructive="True" />
+            </TextCell.ContextActions>
+          </TextCell>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+
     <!-- SwipeView 的項目：關著的不在畫面上，P_SwOpen 開頭的由 Probes.xaml.cs 打開；P_SwClosed 是關著的對照組 -->
     <SwipeView AutomationId="P_SwOpenLeft" HeightRequest="60">
       <SwipeView.LeftItems>

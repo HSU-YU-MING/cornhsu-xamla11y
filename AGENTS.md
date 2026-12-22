@@ -1805,9 +1805,27 @@ finding +73（TableView 與格子、EntryCell、只有圖示的工具列鈕、`T
 變異驗過九個（TextOnly 認 Description、上不了樹講成沒量過、拿掉 Secondary 那道、拿掉格子、TableView 念空的、ScrollView 不算、
 TableView 外的 EntryCell 照判、工具列給「去用 Description」的建議、專案控制項寫了 Description 照擋），每一個都至少紅 1 條。
 
+### 第三輪：格子的 ContextActions（2026-12-23）
+
+語料上 26 處 `MenuItem`：20 處在 `TextCell`／`ViewCell` 的 `ContextActions`，6 處在 Shell。量的是前者（`C_CtxCells`，凍成 `menu|cell[i]`）。
+
+⚠⚠ **選單平常根本不存在。** `CellControl`（MAUI 的 Windows 格子）不掛 `ContextFlyout` 也不掛 attached flyout，
+右鍵（`RightTapped`）時才由 `OpenContextMenu(Point)` 現做一個 `MenuFlyout` 打開。所以 `Probes.xaml.cs` 用反射呼叫的就是那個方法 ——
+右鍵走的同一條路。⚠ 第一版找「有 ContextFlyout 的元素」，找到的是 **TextBlock 自己的複製選單**（WinUI 的 TextBlock 預設就帶一個）；
+現在只認 `MenuFlyout`。找不到就寫 `menu|cell[none]|-|none`，不是「選單沒有項目」。
+⚠ 它一打開右鍵選單就關了，而選單列打開的那一份也要先 `Collapse`（不然 cell 那幾列讀到的是選單列的項目 —— 第二次跑真的讀到了）。
+所以腳本把別的都讀完才寫 `%TEMP%\mauioracle-cell-go.txt`，頁面打開之後寫 `mauioracle-cell-ready.txt`（內容是從哪個元素打開的）。
+
+量到的：每一項只綁 `Text`（跟 `MenuFlyoutItem` 一樣，`MauiSource.TextOnly`）；`Description`、舊的 `AutomationProperties.Name` 沒作用；
+只有圖示的是空的；`IsDestructive` 不影響。**只有寫在 `*.ContextActions` 底下的照這一格判**，Shell 的照樣擋著（`OtherMenuItemHint`）。
+`MauiNames.Unmeasured` 因此是空的 —— 留著當安全網，不要刪。
+
+語料（另外 7 個 MAUI 專案）：26 處裡 14 處通過、6 處的字是綁定、6 處是 Shell（擋著）；0 筆新 finding、退出碼都沒變。主表的 MAUI 檔沒有 `MenuItem`。
+變異驗過四個（Shell 的也照判、`MenuItem` 照 Button 那一格認 Description、不算互動元件、照舊當沒量過），每一個都至少紅 2 條。
+
 ### 還沒量的
 
-Android、iOS、Mac Catalyst；`MenuItem`（格子的 ContextActions）；`SwitchCell` 裡那顆開關自己的名稱（傾印看到是空的，沒凍、沒報 —— 格子那一筆已經在 TableView 上）；
+Android、iOS、Mac Catalyst；Shell 的 `MenuItem`；`SwitchCell` 裡那顆開關自己的名稱（傾印看到是空的，沒凍、沒報 —— 格子那一筆已經在 TableView 上）；
 `DataTemplateSelector`；`EntryCell` 上的 `Description`。
 
 ## .NET MAUI：其餘七組接上（只量了 Windows，2026-12-23）
