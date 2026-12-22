@@ -21,7 +21,7 @@ xamla11y walk ./src/Views/Main.xaml                     # where Tab stops, in or
 > Requires the **.NET 10 runtime**. Reads XML, not WPF: it runs on Linux, Windows and macOS.
 > The tool is **0.x**: pin the version, a release can change which findings you get.
 >
-> **WPF, and the groups that were measured on WinUI/UWP.** Avalonia and MAUI files are recognised and reported as *not checked*.
+> **WPF, and the groups that were measured on WinUI/UWP and on Avalonia.** MAUI files are recognised and reported as *not checked*.
 
 **On an existing project, the second line comes before CI.** Most WPF projects have never named a single input, so the
 first run can list dozens of findings. A gate that is red from day one gets switched off; the baseline
@@ -160,10 +160,10 @@ xamla11y --rules      # the frameworks section is in here, next to what it looks
 |---|---|
 | **reads** | WPF |
 | **reads, the groups measured on WinUI** | WinUI/UWP |
-| **found, named, not audited** | Avalonia, .NET MAUI, Xamarin.Forms |
+| **reads, the name groups measured on Avalonia** | Avalonia |
+| **found, named, not audited** | .NET MAUI, Xamarin.Forms |
 
-Both `.xaml` and `.axaml` are scanned. `.axaml` is Avalonia's own extension, and this tool reads
-WPF — so scanning it is not about auditing it, it is about being able to see it. A tool that never
+Both `.xaml` and `.axaml` are scanned. `.axaml` is Avalonia's own extension. A tool that never
 looks at `.axaml` tells an Avalonia project `no .xaml files found`, which reads exactly like *you
 gave me the wrong path*. Pointing it at a single `.axaml` file works too, and gets the same answer.
 
@@ -199,9 +199,18 @@ Every rule group now runs on WinUI files, and they count toward the share of the
 analyses, the same as WPF files. A project whose judged share is below `--min-coverage` (default 60%)
 still gives exit 3, with that as the reason.
 
-Avalonia has its own automation layer (UIA on Windows, AT-SPI on Linux, NSAccessibility on macOS),
-so it would also need a decision about which mapping is judged. MAUI means TalkBack and VoiceOver:
-two more sets of rules, not a port.
+**On Avalonia files the name groups run**, measured on Avalonia itself: a headless Avalonia 12 with
+FluentTheme, asking each control's `AutomationPeer` for its name and where Tab stops. Avalonia
+flattens nested content into one string the way WPF does, but an `Expander`'s focus stops on its
+header button (a name on the `Expander` itself does not reach it), a `TreeViewItem`'s `Header` is
+not its name, a `MenuItem` only takes a string `Header`, and `Label.Target`, `Watermark` and
+`ToolTip.Tip` give no name. What was measured is the `AutomationPeer` layer; how Avalonia hands it to
+UIA, AT-SPI or NSAccessibility was not. Names are only judged under an `App.axaml` that applies
+`FluentTheme` — another theme, or no `App.axaml` above the file (a control library), is reported as
+*not judged*, not guessed. The other groups were measured on WPF and do not run on Avalonia files,
+so a project that is entirely Avalonia still gives exit 3.
+
+MAUI means TalkBack and VoiceOver: two more sets of rules, not a port.
 
 ## How far to trust it
 

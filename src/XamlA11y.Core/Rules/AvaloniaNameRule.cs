@@ -1,0 +1,631 @@
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
+using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Xaml;
+
+namespace XamlA11y.Core.Rules;
+
+/// <summary>
+/// **Avalonia 的檔上，哪幾組檢查真的跑過。** 給 `Trust` 與報告算「N 組跑了、M 組沒跑」用。
+/// ⚠ 只有名稱那四組：它們靠 <c>prototype/AvaloniaOracle/facts/avalonia-names.txt</c> 的量測撐著。
+/// 其餘幾組（鍵盤、焦點、大小、畫面的字）在 Avalonia 上一條都沒量過，**不要為了讓那道門不開火往這裡加**。
+/// </summary>
+public static class AvaloniaRules
+{
+    public static readonly string[] Ran = [.. WinUiNameRule.Reports];
+}
+
+/// <summary>
+/// Avalonia 的名稱規則。每一條都對應 <see cref="AvaloniaNames"/> 那張量到的表；沒量過的一律 <c>Blocked</c>。
+///
+/// ⚠ 量的是 FluentTheme 底下、headless 平台上 <c>ControlAutomationPeer</c> 交出去的名稱。
+/// 名稱是從**畫出來的視覺樹**找第一段字，所以換掉範本、換掉主題、樣式改了內容，答案都可能不同 ——
+/// 那幾種一律擋著（下面的 Theme／Style 兩道門），不要拿 FluentTheme 的答案推。
+/// </summary>
+internal static class AvaloniaNameRule
+{
+    private static readonly XNamespace Ava = AvaloniaNames.Namespace;
+
+    // ── 擋著的理由（每一句都要在 Zh.Reasons 裡有對應，AvaloniaNameTests 從原始碼抽出來查）──
+    private const string ForeignHint = "a control from another namespace that shares an Avalonia control's name; not measured";
+    private const string TemplatePartHint = "a part of a control template or a style; not measured on Avalonia";
+    private const string AccessibilityViewHint = "AutomationProperties.AccessibilityView is set, which has not been measured on Avalonia";
+    private const string UnmeasuredHint = "an Avalonia control no oracle probe has measured yet";
+    private const string OtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, and the names were measured with FluentTheme";
+    private const string OutsideStylesHint = "the App.axaml above it includes styles from outside the scanned files";
+    private const string NoAppHint = "no App.axaml above it says which theme applies, and the names were measured with FluentTheme";
+    private const string OwnTemplateHint = "it sets its own Theme or Template, which may draw different text";
+    private const string StyleHint = "a style or control theme in this project may change its content, template or name";
+    private const string DataHint = "the name comes from data at run time";
+    private const string LabeledByLostHint = "AutomationProperties.LabeledBy points at an element this tool cannot find";
+    private const string LabeledByKindHint = "AutomationProperties.LabeledBy points at an element whose text has not been measured";
+    private const string TemplateResourceHint = "its content template is a resource this tool does not follow";
+    private const string ContentElementHint = "its content holds an element whose text has not been measured on Avalonia";
+    private const string TabHeaderElementHint = "its Header is an element other than TextBlock or Label, which has not been measured";
+    private const string TabContentElementHint = "it has no Header and its content is an element, which has not been measured";
+    private const string MenuHeaderElementHint = "its Header is an element other than text or a panel, which has not been measured";
+    private const string ExpanderNamedHint =
+        "the name is on the Expander, but keyboard focus stops on its header button, which stays unnamed; whether a screen reader reads the Expander's name there has not been measured";
+
+    // ── 「沒有名稱」後面接的那一句 ──
+    private const string TipHint = "its ToolTip.Tip does not become the name in Avalonia";
+    private const string PlaceholderHint = "PlaceholderText and Watermark do not become the name in Avalonia";
+    private const string LabelTargetHint = "a Label's Target does not name it in Avalonia; use AutomationProperties.LabeledBy";
+    private const string NoTextHint = "this kind has no plain-text step, so set AutomationProperties.Name";
+    private const string TreeItemHint = "in Avalonia a TreeViewItem's Header does not become its name; set AutomationProperties.Name";
+    private const string ExpanderHint = "keyboard focus stops on its header button, which reads the Header's text; give the Header text";
+    private const string OnOffHint = "OnContent and OffContent do not become the name in Avalonia; set Content or AutomationProperties.Name";
+    private const string MenuHeaderHint = "only a text Header becomes a MenuItem's name in Avalonia";
+    private const string TabHeaderHint = "only a text, TextBlock or Label Header becomes a TabItem's name in Avalonia";
+
+    /// <summary>往內容裡找字的結果：找到字、擋著（含「來自資料」）、或什麼都沒有。</summary>
+    private readonly record struct Seek(string? Text, string? Why)
+    {
+        public static readonly Seek None = new(null, null);
+        public bool IsNone => Text is null && Why is null;
+        public static Seek Found(string text) => new(text, null);
+        public static Seek Stop(string why) => new(null, why);
+    }
+
+    internal static string? CheckOf(string control) =>
+        AvaloniaNames.Items.Contains(control) ? Checks.ItemNames
+        : AvaloniaNames.Inputs.Contains(control) ? Checks.InputNames
+        : AvaloniaNames.Lists.Contains(control) ? Checks.ListNames
+        : AvaloniaNames.Interactive.Contains(control) ? Checks.ControlNames
+        : null;
+
+    private static Kind KindOf(string check) =>
+        check == Checks.InputNames ? Kinds.InputNoName
+        : check == Checks.ListNames ? Kinds.ListNoName
+        : check == Checks.ItemNames ? Kinds.ItemTypeName
+        : Kinds.MissingName;
+
+    public static void Check(Context ctx, XDocument doc, string file, XElement e)
+    {
+        var control = e.Name.LocalName;
+        var check = CheckOf(control);
+        if (check is null) return;
+
+        // 設計器專用的預覽（Design.PreviewWith）執行時不存在：不是候選
+        if (e.Ancestors().Any(a => a.Name.LocalName.StartsWith("Design.", StringComparison.Ordinal))) return;
+
+        if (e.Name.Namespace != Ava) { ctx.Blocked(check, e, ForeignHint); return; }
+        // MenuItem Header="-" 是分隔線
+        if (control == "MenuItem" && ((string?)e.Attribute("Header"))?.Trim() == "-") return;
+
+        if (e.Ancestors().Any(a => a.Name.LocalName is "ControlTemplate" or "Style" or "ControlTheme" or "Styles"))
+        {
+            ctx.Blocked(check, e, TemplatePartHint);
+            return;
+        }
+        if (e.Attribute("AutomationProperties.AccessibilityView") is not null) { ctx.Blocked(check, e, AccessibilityViewHint); return; }
+
+        var source = AvaloniaNames.SourceOf(control);
+        if (source is null) { ctx.Blocked(check, e, UnmeasuredHint); return; }
+        if (source == AvaloniaSource.SelfNaming) { ctx.Pass(check, e); return; }
+
+        var scope = Scope.Of(ctx.Project);
+        // ⚠ 主題沒量過 → NotJudged，不是 Blocked。專案不會為了這支工具換主題（Semi、FluentAvalonia、SimpleTheme…），
+        //   而「專案改不了的量不到」進了可解析率的分母就是永遠開火的閘門（XamlFit 坑 157）。語料實測：放進分母時
+        //   v2rayN 從 89.5％ 掉到 44.4％、HandyControl 從 91.5％ 掉到 55.9％ —— 預設的 --min-coverage 60 會把兩個
+        //   WPF 那半邊答得出來的專案整個擋掉，理由卻是它們的 Avalonia 那半邊用了別的主題。理由照樣數、照樣印。
+        if (scope.ThemeReason(file) is { } theme) { ctx.NotJudged(check, e, theme); return; }
+        if (e.Attribute("Theme") is not null || e.Attribute("Template") is not null
+            || Prop(e, "Theme") is not null || Prop(e, "Template") is not null)
+        {
+            ctx.Blocked(check, e, OwnTemplateHint);
+            return;
+        }
+        if (scope.StyleMayChange(e)) { ctx.Blocked(check, e, StyleHint); return; }
+
+        var named = (string?)e.Attribute("AutomationProperties.Name");
+        var labeled = (string?)e.Attribute("AutomationProperties.LabeledBy");
+
+        // Expander：焦點停在標題那顆切換鈕上，那顆鈕念 Header 的字 —— 明寫在 Expander 上的名稱到不了它（P_ExpanderNameOnly）
+        if (source == AvaloniaSource.DeepHeader)
+        {
+            var h = ContentOf(e, "Header", "HeaderTemplate", directChildren: false);
+            if (h.Why is not null) { ctx.Blocked(check, e, h.Why); return; }
+            if (h.Text is not null) { Say(ctx, e, doc, control, check, h.Text); return; }
+            if (AvaloniaNames.NameAttributeCounts(named) || labeled is not null) { ctx.Blocked(check, e, ExpanderNamedHint); return; }
+            Missing(ctx, e, doc, control, check, ExpanderHint);
+            return;
+        }
+
+        if (AvaloniaNames.NameAttributeCounts(named))
+        {
+            if (Markup.IsMarkup(named)) { ctx.Blocked(check, e, DataHint); return; }
+            Say(ctx, e, doc, control, check, named!);
+            return;
+        }
+
+        if (labeled is not null)
+        {
+            var target = LabelText(doc, labeled);
+            if (target.Why is not null) { ctx.Blocked(check, e, target.Why); return; }
+            if (target.Text is not null) { Say(ctx, e, doc, control, check, target.Text); return; }
+            // 被指的字是空的：退回內容（P_LabeledByEmpty）
+        }
+
+        switch (source)
+        {
+            case AvaloniaSource.DeepContent:
+                {
+                    var c = ContentOf(e, "Content", "ContentTemplate", directChildren: true);
+                    if (c.Why is not null) { ctx.Blocked(check, e, c.Why); return; }
+                    if (c.Text is not null) { Say(ctx, e, doc, control, check, c.Text); return; }
+                    var onOff = control == "ToggleSwitch" && (e.Attribute("OnContent") is not null || e.Attribute("OffContent") is not null
+                                                             || Prop(e, "OnContent") is not null || Prop(e, "OffContent") is not null);
+                    Missing(ctx, e, doc, control, check, onOff ? OnOffHint : null);
+                    return;
+                }
+            case AvaloniaSource.TabHeader:
+                TabItem(ctx, e, doc, control, check);
+                return;
+            case AvaloniaSource.StringHeader:
+                MenuItem(ctx, e, doc, control, check);
+                return;
+            case AvaloniaSource.HeaderIgnored:
+                Missing(ctx, e, doc, control, check, TreeItemHint);
+                return;
+            default:
+                Missing(ctx, e, doc, control, check, NoTextHint);
+                return;
+        }
+    }
+
+    private static void TabItem(Context ctx, XElement e, XDocument doc, string control, string check)
+    {
+        if (e.Attribute("HeaderTemplate") is not null || Prop(e, "HeaderTemplate") is not null) { ctx.Blocked(check, e, TemplateResourceHint); return; }
+        if ((string?)e.Attribute("Header") is { Length: > 0 } header)
+        {
+            if (Markup.IsMarkup(header)) { ctx.Blocked(check, e, DataHint); return; }
+            Say(ctx, e, doc, control, check, header);
+            return;
+        }
+        if (Prop(e, "Header") is { } slot)
+        {
+            var kids = slot.Elements().ToList();
+            if (kids is [var only] && only.Name.Namespace == Ava)
+            {
+                var kind = only.Name.LocalName;
+                if (kind is "TextBlock" or "Label")
+                {
+                    var t = kind == "TextBlock" ? LeafText(only, null) : PlainContent(only);
+                    if (t.Why is not null) { ctx.Blocked(check, e, t.Why); return; }
+                    if (t.Text is not null) { Say(ctx, e, doc, control, check, t.Text); return; }
+                    Missing(ctx, e, doc, control, check, TabHeaderHint);
+                    return;
+                }
+                // 量過：StackPanel、Border 裡的字不是名稱（P_TabItemStack、P_TabItemBorderText）
+                if (AvaloniaNames.Containers.Contains(kind)) { Missing(ctx, e, doc, control, check, TabHeaderHint); return; }
+            }
+            if (kids.Count == 0 && slot.Value.Trim() is { Length: > 0 } inner) { Say(ctx, e, doc, control, check, inner); return; }
+            ctx.Blocked(check, e, TabHeaderElementHint);
+            return;
+        }
+        // 沒有 Header：字串的 Content 就是名稱（P_TabItemContentOnly）
+        if (e.Attribute("ContentTemplate") is not null || Prop(e, "ContentTemplate") is not null) { ctx.Blocked(check, e, TemplateResourceHint); return; }
+        var c = PlainContent(e);
+        if (c.Why is not null) { ctx.Blocked(check, e, c.Why == ContentElementHint ? TabContentElementHint : c.Why); return; }
+        if (c.Text is not null) { Say(ctx, e, doc, control, check, c.Text); return; }
+        Missing(ctx, e, doc, control, check);
+    }
+
+    private static void MenuItem(Context ctx, XElement e, XDocument doc, string control, string check)
+    {
+        if (e.Attribute("HeaderTemplate") is not null || Prop(e, "HeaderTemplate") is not null) { ctx.Blocked(check, e, TemplateResourceHint); return; }
+        if ((string?)e.Attribute("Header") is { Length: > 0 } header)
+        {
+            if (Markup.IsMarkup(header)) { ctx.Blocked(check, e, DataHint); return; }
+            Say(ctx, e, doc, control, check, header);
+            return;
+        }
+        if (Prop(e, "Header") is { } slot)
+        {
+            var kids = slot.Elements().ToList();
+            if (kids.Count == 0 && slot.Value.Trim() is { Length: > 0 } inner) { Say(ctx, e, doc, control, check, inner); return; }
+            // 量過：TextBlock、AccessText、StackPanel 當 Header 都不是名稱（P_MenuItemTextBlock、P_MenuItemAccessText、P_MenuItemStack）
+            if (kids is [var only] && only.Name.Namespace == Ava
+                && (AvaloniaNames.TextLeaves.Contains(only.Name.LocalName) || AvaloniaNames.Containers.Contains(only.Name.LocalName)))
+            {
+                Missing(ctx, e, doc, control, check, MenuHeaderHint);
+                return;
+            }
+            ctx.Blocked(check, e, MenuHeaderElementHint);
+            return;
+        }
+        Missing(ctx, e, doc, control, check);
+    }
+
+    // ── 往內容裡找字 ──
+
+    /// <summary>
+    /// 一個有內容的元素（控制項本身、或內容裡的 Label／CheckBox／ContentControl）畫出來的第一段字。
+    /// 範本贏過內容（P_BtnTemplate），範本裡的 <c>{Binding}</c> 就是 Content（P_BtnTemplateBound）。
+    /// </summary>
+    private static Seek ContentOf(XElement el, string prop, string templateProp, bool directChildren)
+    {
+        var str = (string?)el.Attribute(prop);
+        var slot = Prop(el, prop);
+        var kids = slot?.Elements().ToList()
+                   ?? (directChildren ? [.. el.Elements().Where(c => !Markup.IsPropertyElement(c))] : []);
+        var inner = kids.Count == 0 ? DirectText(slot ?? (directChildren ? el : null)) : null;
+
+        if ((string?)el.Attribute(templateProp) is { } tplAttr && !tplAttr.Contains("x:Null", StringComparison.Ordinal))
+            return Seek.Stop(TemplateResourceHint);
+        if (Prop(el, templateProp) is { } tplSlot)
+        {
+            if (tplSlot.Elements().ToList() is not [var dt] || dt.Name.LocalName != "DataTemplate") return Seek.Stop(TemplateResourceHint);
+            // 範本裡的 {Binding} 代表 Content：只有 Content 是字串時讀得出來
+            var standIn = str ?? inner;
+            foreach (var c in dt.Elements().Where(c => !Markup.IsPropertyElement(c)))
+            {
+                var r = Walk(c, standIn ?? (kids.Count > 0 ? "\0" : null));
+                if (!r.IsNone) return r;
+            }
+            return Seek.None;
+        }
+        if (str is not null) return Markup.IsMarkup(str) ? Seek.Stop(DataHint) : str.Length > 0 ? Seek.Found(str) : Seek.None;
+        foreach (var k in kids)
+        {
+            var r = Walk(k, null);
+            if (!r.IsNone) return r;
+        }
+        return inner is not null ? Seek.Found(inner) : Seek.None;
+    }
+
+    /// <summary>只有字串（或內文）的 Content；是元素就擋著。Label 當 TabItem 的 Header、沒有 Header 的 TabItem 用。</summary>
+    private static Seek PlainContent(XElement el)
+    {
+        if ((string?)el.Attribute("Content") is { } s) return Markup.IsMarkup(s) ? Seek.Stop(DataHint) : s.Length > 0 ? Seek.Found(s) : Seek.None;
+        var slot = Prop(el, "Content");
+        var kids = slot?.Elements().ToList() ?? [.. el.Elements().Where(c => !Markup.IsPropertyElement(c))];
+        if (kids.Count > 0) return Seek.Stop(ContentElementHint);
+        return DirectText(slot ?? el) is { } t ? Seek.Found(t) : Seek.None;
+    }
+
+    /// <summary>深度優先、文件順序；第一段非空的字就是答案（P_BtnDepthFirst、P_BtnFirstEmpty、P_BtnFirstHidden）。</summary>
+    private static Seek Walk(XElement el, string? standIn)
+    {
+        if (el.Name.Namespace != Ava) return Seek.Stop(ContentElementHint);
+        var kind = el.Name.LocalName;
+        if (AvaloniaNames.TextLeaves.Contains(kind)) return LeafText(el, standIn);
+        if (AvaloniaNames.Silent.Contains(kind) || AvaloniaNames.SkippedInputs.Contains(kind)) return Seek.None;
+        if (AvaloniaNames.Containers.Contains(kind))
+        {
+            foreach (var c in Children(el))
+            {
+                var r = Walk(c, standIn);
+                if (!r.IsNone) return r;
+            }
+            return Seek.None;
+        }
+        if (AvaloniaNames.Presenters.Contains(kind)) return ContentOf(el, "Content", "ContentTemplate", directChildren: true);
+        return Seek.Stop(ContentElementHint);
+    }
+
+    /// <summary>面板的子元素：直接寫的，加上 <c>X.Child</c>／<c>X.Children</c> 裡的。其他屬性元素（背景、列定義）不是畫出來的東西。</summary>
+    private static IEnumerable<XElement> Children(XElement el)
+    {
+        foreach (var c in el.Elements())
+        {
+            if (!Markup.IsPropertyElement(c)) yield return c;
+            else if (c.Name.LocalName.EndsWith(".Child", StringComparison.Ordinal) || c.Name.LocalName.EndsWith(".Children", StringComparison.Ordinal))
+                foreach (var g in c.Elements()) yield return g;
+        }
+    }
+
+    /// <summary>TextBlock 自己的字：Text、Inlines 的 Run 接起來（P_BtnRuns「Save all」）、或內文。</summary>
+    private static Seek LeafText(XElement block, string? standIn)
+    {
+        if ((string?)block.Attribute("Text") is { } text)
+        {
+            if (text.Trim() == "{Binding}" && standIn is not null)
+                return standIn == "\0" || Markup.IsMarkup(standIn) ? Seek.Stop(DataHint) : standIn.Length > 0 ? Seek.Found(standIn) : Seek.None;
+            if (Markup.IsMarkup(text)) return Seek.Stop(DataHint);
+            return text.Length > 0 ? Seek.Found(text) : Seek.None;
+        }
+        var runs = block.Descendants().Where(d => d.Name.LocalName == "Run").ToList();
+        if (runs.Count > 0)
+        {
+            var parts = runs.Select(r => (string?)r.Attribute("Text") ?? r.Value).ToList();
+            if (parts.Any(Markup.IsMarkup)) return Seek.Stop(DataHint);
+            var joined = string.Concat(parts);
+            return joined.Length > 0 ? Seek.Found(joined) : Seek.None;
+        }
+        return DirectText(block) is { } t ? Seek.Found(t) : Seek.None;
+    }
+
+    private static string? DirectText(XElement? el)
+    {
+        if (el is null) return null;
+        var t = string.Concat(el.Nodes().OfType<XText>().Select(x => x.Value)).Trim();
+        return t.Length > 0 ? t : null;
+    }
+
+    private static XElement? Prop(XElement el, string property) =>
+        el.Elements().FirstOrDefault(c => c.Name.LocalName == $"{el.Name.LocalName}.{property}");
+
+    // ── LabeledBy：量過 {Binding #X} 與 ElementName=X，被指的是 TextBlock 或 Label ──
+
+    private static Seek LabelText(XDocument doc, string labeled)
+    {
+        var name = TargetName(labeled);
+        if (name is null) return Seek.Stop(LabeledByLostHint);
+        var target = doc.Descendants().FirstOrDefault(d => Markup.NameOf(d) == name);
+        if (target is null || target.Name.Namespace != Ava) return Seek.Stop(LabeledByLostHint);
+        return target.Name.LocalName switch
+        {
+            "TextBlock" or "SelectableTextBlock" => LeafText(target, null),
+            "Label" => PlainContent(target) is { Why: ContentElementHint } ? Seek.Stop(LabeledByKindHint) : PlainContent(target),
+            _ => Seek.Stop(LabeledByKindHint),
+        };
+    }
+
+    /// <summary><c>{Binding #X}</c>、<c>{Binding ElementName=X}</c>、<c>{x:Reference X}</c> 指的元素名稱。</summary>
+    internal static string? TargetName(string value)
+    {
+        var v = value.Trim();
+        if (!v.StartsWith('{') || !v.EndsWith('}')) return null;
+        var body = v[1..^1].Trim();
+        foreach (var part in body.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.StartsWith('#')) return part[1..].Split('.')[0];
+            if (part.StartsWith("ElementName=", StringComparison.Ordinal)) return part["ElementName=".Length..];
+        }
+        if (body.StartsWith("x:Reference ", StringComparison.Ordinal)) return body["x:Reference ".Length..].Trim();
+        return null;
+    }
+
+    // ── 報告 ──
+
+    private static void Missing(Context ctx, XElement e, XDocument doc, string control, string check, string? hint = null)
+    {
+        var name = Markup.NameOf(e);
+        var why =
+            name is not null && doc.Descendants().Any(d => d.Name.LocalName == "Label" && (string?)d.Attribute("Target") is { } t && TargetName(t) == name)
+                ? LabelTargetHint
+            : (e.Attribute("PlaceholderText") is not null || e.Attribute("Watermark") is not null) && hint == NoTextHint
+                ? PlaceholderHint
+            : e.Attribute("ToolTip.Tip") is not null || e.Elements().Any(c => c.Name.LocalName == "ToolTip.Tip")
+                ? TipHint
+            : hint;
+        var msg = why is null ? $"<{control}> has no accessible name" : $"<{control}> has no accessible name; {why}";
+        ctx.Report(KindOf(check), e, msg, check: check, control: control);
+    }
+
+    private static void Say(Context ctx, XElement e, XDocument doc, string control, string check, string text)
+    {
+        var judged = NameResolver.Judge(text, null);
+        switch (judged.Kind)
+        {
+            case NameKind.Named: ctx.Pass(check, e); return;
+            case NameKind.DataBound: ctx.Blocked(check, e, DataHint); return;
+            case NameKind.Missing: Missing(ctx, e, doc, control, check); return;
+            default:
+                ctx.Report(Kinds.MeaninglessName, e, $"<{control}> has an unreadable accessible name ({NameResolver.Escape(judged.Text ?? text)}): {judged.Why}", check: check, control: control);
+                return;
+        }
+    }
+
+    // ── 主題與樣式：量的是 FluentTheme，而名稱是從畫出來的樹找的 ──
+
+    private sealed class Scope
+    {
+        private static readonly ConditionalWeakTable<Project, Scope> Cache = [];
+        private readonly Dictionary<string, string?> _apps = new(StringComparer.Ordinal);
+        private readonly List<(string[] Alternatives, HashSet<string> Sets)> _styles = [];
+
+        /// <summary>樣式會設、而且會動到名稱的屬性。</summary>
+        private static readonly HashSet<string> NameProps = new(StringComparer.Ordinal)
+        {
+            "Content", "ContentTemplate", "Template", "Theme", "Header", "HeaderTemplate",
+            "AutomationProperties.Name", "AutomationProperties.LabeledBy",
+        };
+
+        public static Scope Of(Project project) => Cache.GetValue(project, Build);
+
+        private static Scope Build(Project project)
+        {
+            var scope = new Scope();
+            var rels = project.AvaloniaDocs.Select(d => d.File.Replace('\\', '/')).ToList();
+            foreach (var d in project.AvaloniaDocs)
+            {
+                var root = d.Root;
+                if (root.Name != Ava + "Application") continue;
+                var rel = d.File.Replace('\\', '/');
+                string? reason = null;
+                var styles = root.Element(Ava + "Application.Styles");
+                var fluent = false;
+                foreach (var s in styles?.Elements() ?? [])
+                {
+                    if (s.Name == Ava + "FluentTheme") fluent = true;
+                    else if (s.Name == Ava + "StyleInclude")
+                    {
+                        if (!Inside((string?)s.Attribute("Source"), rels)) reason ??= OutsideStylesHint;
+                    }
+                    else if (s.Name != Ava + "Style" && s.Name != Ava + "Styles") reason ??= OtherThemeHint;
+                }
+                if (!fluent) reason ??= styles is null ? NoAppHint : OtherThemeHint;
+                scope._apps[Dir(rel)] = reason;
+            }
+
+            var memo = new Expansion();
+            foreach (var d in project.AvaloniaDocs)
+                foreach (var el in d.Root.DescendantsAndSelf())
+                {
+                    // ⚠ 先看它設了什麼，不碰名稱的樣式連選擇器都不展開（展開是唯一貴的那一步）
+                    if (el.Name == Ava + "Style" && (string?)el.Attribute("Selector") is { } selector)
+                    {
+                        if (SetsOf(el) is { } sets) scope._styles.Add((Effective(el, selector, memo), sets));
+                    }
+                    else if (el.Name == Ava + "ControlTheme"
+                             && ((string?)el.Attribute(XName.Get("Key", Markup.XamlNamespace)))?.Contains("x:Type", StringComparison.Ordinal) == true
+                             && Markup.TypeName((string?)el.Attribute("TargetType")) is { } type
+                             && SetsOf(el) is { } themeSets)
+                        scope._styles.Add(([type], themeSets));
+                }
+            return scope;
+        }
+
+        /// <summary>這份樣式設的屬性；一個名稱相關的都沒有就回 null（那份樣式跟這條規則無關）。</summary>
+        private static HashSet<string>? SetsOf(XElement styleOrTheme)
+        {
+            var sets = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var s in styleOrTheme.Elements().SelectMany(c => c.Name.LocalName.EndsWith(".Setters", StringComparison.Ordinal) ? c.Elements() : [c]))
+                if (s.Name.LocalName == "Setter" && (string?)s.Attribute("Property") is { } p)
+                    sets.Add(p.Trim());
+            return sets.Overlaps(NameProps) ? sets : null;
+        }
+
+        /// <summary>選擇器展開超過這兩個上限就當成「什麼都可能選到」（見 <see cref="AnyElement"/>）。</summary>
+        internal const int MaxAlternatives = 256, MaxSelectorLength = 4096;
+
+        /// <summary>
+        /// 整個專案所有展開加起來的字數上限。⚠ 上面兩個是**每一份樣式**的上限，而一份樣式卡在上限邊緣
+        /// （255 條 × 4 KB）就有 1 MB；幾千份這樣的兄弟樣式照樣吃光記憶體（自動安全審查第二次抓到的）。
+        /// 用完之後每一份都回 <see cref="AnyElement"/> —— 擋著，往保守那邊。真實專案離這個數字很遠。
+        /// </summary>
+        internal const long MaxTotalCharacters = 4_000_000;
+
+        /// <summary>展開的記憶與總預算：每個外層樣式只展開一次，全部加起來不超過 <see cref="MaxTotalCharacters"/>。</summary>
+        internal sealed class Expansion
+        {
+            public Dictionary<XElement, string[]> Memo { get; } = [];
+            public long Spent { get; set; }
+        }
+
+        /// <summary><see cref="Matches"/> 一律回 true 的選擇器：讀不準的時候擋著，比漏看安全。</summary>
+        internal const string AnyElement = ":is(*)";
+
+        /// <summary>
+        /// 巢狀樣式的 <c>^</c> 換成外層的選擇器；ControlTheme 裡的換成它的 TargetType。
+        /// ⚠ **要有上限**：每一層的逗號選項會跟外層的相乘，一個選項裡還可以有好幾個 <c>^</c>，
+        /// 所以幾 KB 的 XAML 就能展開成指數多個、指數長的字串（解析器的深度上限擋不住，因為每一層都很淺）。
+        /// 超過 <see cref="MaxAlternatives"/> 或 <see cref="MaxSelectorLength"/> 就回 <see cref="AnyElement"/>，
+        /// 那份樣式會擋住所有它可能碰到的元素 —— 往保守那邊。每個外層樣式只展開一次（<paramref name="memo"/>）。
+        /// </summary>
+        internal static string[] Effective(XElement style, string selector, Expansion memo)
+        {
+            if (memo.Memo.TryGetValue(style, out var known)) return known;
+            var result = memo.Spent > MaxTotalCharacters ? [AnyElement] : Expand(style, selector, memo);
+            memo.Spent += result.Sum(r => (long)r.Length);
+            memo.Memo[style] = result;
+            return result;
+        }
+
+        private static string[] Expand(XElement style, string selector, Expansion memo)
+        {
+            if (selector.Length > MaxSelectorLength) return [AnyElement];
+            var parts = selector.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > MaxAlternatives) return [AnyElement];
+            if (!selector.Contains('^')) return parts;
+            var parent = style.Ancestors().FirstOrDefault(a => a.Name == Ava + "Style" || a.Name == Ava + "ControlTheme");
+            var outer = parent is null ? [""]
+                : parent.Name == Ava + "ControlTheme" ? [Markup.TypeName((string?)parent.Attribute("TargetType")) ?? ""]
+                : (string?)parent.Attribute("Selector") is { } ps ? Effective(parent, ps, memo) : [""];
+            if (outer.Contains(AnyElement) || (long)parts.Length * outer.Length > MaxAlternatives) return [AnyElement];
+            var result = new List<string>(parts.Length * outer.Length);
+            foreach (var p in parts)
+            {
+                var hats = p.Count(c => c == '^');
+                foreach (var o in outer)
+                {
+                    if (p.Length + (long)hats * o.Length > MaxSelectorLength) return [AnyElement];
+                    result.Add(p.Replace("^", o, StringComparison.Ordinal));
+                }
+            }
+            return [.. result];
+        }
+
+        public string? ThemeReason(string file)
+        {
+            var rel = file.Replace('\\', '/');
+            string? best = null;
+            foreach (var dir in _apps.Keys)
+                if ((dir.Length == 0 || rel.StartsWith(dir + "/", StringComparison.Ordinal)) && (best is null || dir.Length > best.Length))
+                    best = dir;
+            return best is null ? NoAppHint : _apps[best];
+        }
+
+        public bool StyleMayChange(XElement e)
+        {
+            foreach (var (alternatives, sets) in _styles)
+            {
+                if (!alternatives.Any(a => Matches(a, e))) continue;
+                foreach (var p in sets)
+                {
+                    if (!NameProps.Contains(p)) continue;
+                    if (p is "Template" or "Theme") return true;
+                    // 本地值贏過樣式（Avalonia 的優先序）；本地沒寫才可能被樣式換掉
+                    if (e.Attribute(p) is null && Prop(e, p) is null) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>選擇器的最後一段會不會選到這個元素。讀不懂的一律當成會（擋著比漏看安全）。</summary>
+        internal static bool Matches(string alternative, XElement e)
+        {
+            if (alternative.Contains("/template/", StringComparison.Ordinal)) return false;   // 選的是範本裡的零件
+            if (alternative.Contains(":is(", StringComparison.Ordinal)) return true;
+            var last = alternative.Split([' ', '>'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+            var i = 0;
+            while (i < last.Length && (char.IsLetterOrDigit(last[i]) || last[i] is '_' or '|')) i++;
+            var type = last[..i];
+            if (type.Contains('|')) type = type[(type.IndexOf('|') + 1)..];
+            if (type.Length > 0 && type != e.Name.LocalName) return false;
+            var rest = last[i..];
+            // :not(...) 裡的條件不看
+            var depth = 0;
+            var plain = new System.Text.StringBuilder();
+            foreach (var ch in rest)
+            {
+                if (ch == '(') depth++;
+                else if (ch == ')') depth--;
+                else if (depth == 0) plain.Append(ch);
+            }
+            var tokens = System.Text.RegularExpressions.Regex.Matches(plain.ToString(), @"([.#:])([A-Za-z0-9_-]+)");
+            var classes = (string?)e.Attribute("Classes");
+            var unknownClasses = classes is not null && Markup.IsMarkup(classes);
+            var have = new HashSet<string>((classes ?? "").Split([' ', ','], StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+            foreach (var a in e.Attributes()) if (a.Name.LocalName.StartsWith("Classes.", StringComparison.Ordinal)) have.Add(a.Name.LocalName["Classes.".Length..]);
+            foreach (System.Text.RegularExpressions.Match m in tokens)
+            {
+                var v = m.Groups[2].Value;
+                if (m.Groups[1].Value == "." && !unknownClasses && !have.Contains(v)) return false;
+                if (m.Groups[1].Value == "#" && Markup.NameOf(e) is { } n && n != v) return false;
+            }
+            return true;
+        }
+
+        private static string Dir(string rel)
+        {
+            var slash = rel.LastIndexOf('/');
+            return slash < 0 ? "" : rel[..slash];
+        }
+
+        /// <summary>樣式引用的路徑在不在掃描範圍裡（跟 XamlFit 的 AvaloniaProject.Inside 同一套比法）。</summary>
+        private static bool Inside(string? source, List<string> rels)
+        {
+            if (string.IsNullOrWhiteSpace(source)) return false;
+            var s = source.Trim();
+            if (s.StartsWith("avares://Avalonia.Themes.Fluent/", StringComparison.OrdinalIgnoreCase)) return true;
+            if ((s.StartsWith("avares://Avalonia.Controls.DataGrid/", StringComparison.OrdinalIgnoreCase)
+                 || s.StartsWith("avares://Avalonia.Controls.ColorPicker/", StringComparison.OrdinalIgnoreCase)
+                 || s.StartsWith("avares://Avalonia.Controls.TreeDataGrid/", StringComparison.OrdinalIgnoreCase))
+                && s.Contains("Fluent", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (s.StartsWith("avares://", StringComparison.OrdinalIgnoreCase))
+            {
+                var slash = s.IndexOf('/', "avares://".Length);
+                if (slash < 0) return false;
+                s = s[slash..];
+            }
+            s = s.TrimStart('/');
+            if (s.Length == 0) return false;
+            return rels.Any(r => r.EndsWith("/" + s, StringComparison.OrdinalIgnoreCase) || r.Equals(s, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+}

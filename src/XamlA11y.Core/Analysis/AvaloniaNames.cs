@@ -1,0 +1,140 @@
+namespace XamlA11y.Core.Analysis;
+
+/// <summary>Avalonia 的名稱從哪裡來（量到的，見 <see cref="AvaloniaNames"/>）。</summary>
+public enum AvaloniaSource
+{
+    /// <summary>內容往下找，取文件順序、深度優先的第一段字（按鈕家族、勾選框、清單項目）。</summary>
+    DeepContent,
+    /// <summary>Expander：自己拿不到焦點，Tab 停在標題那顆切換鈕上，那顆鈕念 Header 往下找到的第一段字。</summary>
+    DeepHeader,
+    /// <summary>TabItem：Header 是字串、TextBlock 或 Label 才算；沒有 Header 時看字串的 Content。</summary>
+    TabHeader,
+    /// <summary>MenuItem：只有字串的 Header 算。</summary>
+    StringHeader,
+    /// <summary>TreeViewItem：Header 不是名稱。</summary>
+    HeaderIgnored,
+    /// <summary>輸入框、清單：沒有純文字那一步。</summary>
+    NoText,
+    /// <summary>DatePicker、TimePicker：Tab 停在框架自己的欄位鈕上，那幾顆有字。</summary>
+    SelfNaming,
+}
+
+/// <summary>
+/// **Avalonia 的名稱從哪裡來** —— 每一列都來自 <c>prototype/AvaloniaOracle</c> 的實量
+/// （Avalonia 12.2.2、FluentTheme、headless 平台，執行期載入 XAML、直接問 AutomationPeer），凍在
+/// <c>prototype/AvaloniaOracle/facts/avalonia-names.txt</c>。<c>AvaloniaTableTests</c> 拿那份檔逐列對這張表。
+///
+/// ⚠ **量的是跨平台共用的那一層**（<c>ControlAutomationPeer</c>）。Windows 的 UIA、Linux 的 AT-SPI、
+/// macOS 的 NSAccessibility 都從這一層轉，那一段沒量。所以這張表回答的是「Avalonia 交給平台的名稱是什麼」。
+///
+/// ⚠⚠ **跟 WPF、WinUI 都不一樣的地方**（每一條都有探針）：
+/// <list type="bullet">
+///   <item>按鈕家族的內容**往下找到底，取文件順序、深度優先的第一段字**：StackPanel 裡圖示加字（P_BtnStackIconText）、
+///     Border 裡 Grid 裡的字（P_BtnDeep）都有名稱 —— WinUI 是空的（只讀一個 TextBlock 子元素）。
+///     兩段字只取第一段（P_BtnStackTwo），深度優先（P_BtnDepthFirst）。</item>
+///   <item>空的 TextBlock 跳過（P_BtnFirstEmpty），**藏起來的不跳過**（P_BtnFirstHidden）；
+///     裡面的元素明寫名稱不算（P_BtnInnerNamed、P_BtnTextBlockNamed）；TextBox 的字不算（P_BtnTextBox）。</item>
+///   <item><c>AutomationProperties.Name</c> 只有空白的**當成沒寫**（P_NameSpace、P_NameTab、P_NameNbsp）——
+///     WinUI 是一個空白就算數。零寬空白算數（P_NameZeroWidth）。</item>
+///   <item><c>Label.Target</c> **不給名稱**（P_LabelTarget）；<c>AutomationProperties.LabeledBy</c> 給，
+///     LabeledBy 贏過內容、Name 贏過 LabeledBy；被指的字是空的就退回內容（P_LabeledByEmpty）。</item>
+///   <item>Expander **自己拿不到焦點**，Tab 停在標題那顆切換鈕上（stop| 那幾列），那顆鈕念 Header 往下找到的字。
+///     ⚠ 只看 Expander 自己那一列會以為它永遠沒有名稱。⚠ 名稱明寫在 Expander 上時，那顆鈕是**空的**（P_ExpanderNameOnly）。</item>
+///   <item>TreeViewItem 的 Header **不是名稱**；MenuItem 的 Header 只有字串才是；
+///     TabItem 的 Header 是字串、TextBlock、Label 才是。</item>
+///   <item>ToggleSwitch 看 Content；OnContent／OffContent 不是名稱（P_ToggleSwitchOnOff）—— WinUI 剛好相反。</item>
+///   <item>DatePicker、TimePicker 自己拿不到焦點，Tab 停在框架的欄位鈕上，那幾顆念「day」「hour」（P_DatePickerBare）。</item>
+///   <item>預留字（PlaceholderText、Watermark）、ToolTip、HelpText **都不是名稱**，外殼與裡面那個文字框都一樣（inner| 那幾列）。</item>
+///   <item><c>ContentTemplate</c> 畫出來的字贏過 Content（P_BtnTemplate），範本裡的 <c>{Binding}</c> 就是 Content（P_BtnTemplateBound）。</item>
+/// </list>
+/// </summary>
+public static class AvaloniaNames
+{
+    /// <summary>Avalonia 的預設 XML 命名空間。只有住在這裡的元素才照這張表判。</summary>
+    public const string Namespace = "https://github.com/avaloniaui";
+
+    private static readonly Dictionary<string, AvaloniaSource> Sources = new(StringComparer.Ordinal)
+    {
+        ["Button"] = AvaloniaSource.DeepContent,
+        ["ToggleButton"] = AvaloniaSource.DeepContent,
+        ["RepeatButton"] = AvaloniaSource.DeepContent,
+        ["CheckBox"] = AvaloniaSource.DeepContent,
+        ["RadioButton"] = AvaloniaSource.DeepContent,
+        ["HyperlinkButton"] = AvaloniaSource.DeepContent,
+        ["SplitButton"] = AvaloniaSource.DeepContent,
+        ["ToggleSplitButton"] = AvaloniaSource.DeepContent,
+        ["DropDownButton"] = AvaloniaSource.DeepContent,
+        ["ToggleSwitch"] = AvaloniaSource.DeepContent,
+        ["ListBoxItem"] = AvaloniaSource.DeepContent,
+        ["ComboBoxItem"] = AvaloniaSource.DeepContent,
+        ["Expander"] = AvaloniaSource.DeepHeader,
+        ["TabItem"] = AvaloniaSource.TabHeader,
+        ["MenuItem"] = AvaloniaSource.StringHeader,
+        ["TreeViewItem"] = AvaloniaSource.HeaderIgnored,
+        ["TextBox"] = AvaloniaSource.NoText,
+        ["MaskedTextBox"] = AvaloniaSource.NoText,
+        ["AutoCompleteBox"] = AvaloniaSource.NoText,
+        ["NumericUpDown"] = AvaloniaSource.NoText,
+        ["ComboBox"] = AvaloniaSource.NoText,
+        ["Slider"] = AvaloniaSource.NoText,
+        ["CalendarDatePicker"] = AvaloniaSource.NoText,
+        ["ListBox"] = AvaloniaSource.NoText,
+        ["TreeView"] = AvaloniaSource.NoText,
+        ["DatePicker"] = AvaloniaSource.SelfNaming,
+        ["TimePicker"] = AvaloniaSource.SelfNaming,
+    };
+
+    /// <summary>名稱從哪裡來；沒量過的回 null。</summary>
+    public static AvaloniaSource? SourceOf(string control) => Sources.TryGetValue(control, out var s) ? s : null;
+
+    /// <summary>有探針量過的型別。下面四組裡不在這裡的（DataGrid）走「還沒量過」。</summary>
+    public static IEnumerable<string> Measured => Sources.Keys;
+
+    /// <summary>要名稱的互動元件。</summary>
+    public static readonly HashSet<string> Interactive = new(StringComparer.Ordinal)
+    {
+        "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "HyperlinkButton", "SplitButton",
+        "ToggleSplitButton", "DropDownButton", "MenuItem", "Expander",
+    };
+
+    /// <summary>要名稱的輸入元件（ToggleSwitch 跟 WinUI 那一組一樣放這裡）。</summary>
+    public static readonly HashSet<string> Inputs = new(StringComparer.Ordinal)
+    {
+        "TextBox", "MaskedTextBox", "AutoCompleteBox", "NumericUpDown", "ComboBox", "Slider", "ToggleSwitch",
+        "DatePicker", "TimePicker", "CalendarDatePicker",
+    };
+
+    /// <summary>⚠ DataGrid 要名稱，但沒有探針量過 —— 它是候選、走「沒量過」那條擋著，不是不看。</summary>
+    public static readonly HashSet<string> Lists = new(StringComparer.Ordinal) { "ListBox", "TreeView", "DataGrid" };
+
+    public static readonly HashSet<string> Items = new(StringComparer.Ordinal) { "ListBoxItem", "ComboBoxItem", "TreeViewItem", "TabItem" };
+
+    // ── 往內容裡找字的時候，每一種元素怎麼算 ──
+
+    /// <summary>走進去的元素：子元素就是畫出來的東西（量過的：StackPanel、Grid、Border、Viewbox；其餘面板同一種）。</summary>
+    public static readonly HashSet<string> Containers = new(StringComparer.Ordinal)
+    {
+        "StackPanel", "Grid", "Border", "Viewbox", "Panel", "DockPanel", "WrapPanel", "Canvas", "UniformGrid", "RelativePanel",
+    };
+
+    /// <summary>不提供字的元素（量過的：PathIcon、Image；圖形跟它們同一種）。</summary>
+    public static readonly HashSet<string> Silent = new(StringComparer.Ordinal)
+    {
+        "PathIcon", "Image", "Path", "Rectangle", "Ellipse", "Line", "Polygon", "Polyline", "Separator",
+    };
+
+    /// <summary>就是那段字的元素（量過的：TextBlock、SelectableTextBlock、AccessText；底線不拿掉）。</summary>
+    public static readonly HashSet<string> TextLeaves = new(StringComparer.Ordinal) { "TextBlock", "SelectableTextBlock", "AccessText" };
+
+    /// <summary>內容由 ContentPresenter 畫的元素：字串的 Content 就是那段字（量過的：Label、CheckBox、ContentControl）。</summary>
+    public static readonly HashSet<string> Presenters = new(StringComparer.Ordinal) { "Label", "CheckBox", "ContentControl" };
+
+    /// <summary>跳過、不提供字的輸入框（量過的：TextBox 的 Text 不算，P_BtnTextBox）。</summary>
+    public static readonly HashSet<string> SkippedInputs = new(StringComparer.Ordinal) { "TextBox" };
+
+    /// <summary>
+    /// 明寫的 <c>AutomationProperties.Name</c> 算不算數：**只有空白的當成沒寫**。
+    /// ⚠ 零寬空白不是空白（.NET 的 IsWhiteSpace 也這樣認），量到它算數（P_NameZeroWidth）。
+    /// </summary>
+    public static bool NameAttributeCounts(string? value) => !string.IsNullOrWhiteSpace(value);
+}

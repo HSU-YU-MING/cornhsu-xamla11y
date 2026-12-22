@@ -78,7 +78,7 @@ Out of the box, no configuration:
 | WPF-Samples (Microsoft) | 745 | **99.2%** | 122 | 397 | 0 | 10 | 30 | 128 | 16 |
 | AvalonDock (library) | 73 | **100.0%** | 19 | 18 | 0 | 0 | 4 | 9 | 5 |
 | Fluent.Ribbon (library) | 70 | **29.2%** | 16 | 4 | 0 | 0 | 0 | 10 | 6 |
-| HandyControl (library) | 487 | **91.5%** | 390 | 205 | 0 | 0 | 0 | 48 | 5 |
+| HandyControl (library) | 487 | **86.1%** | 390 | 205 | 0 | 0 | 0 | 48 | 5 |
 | MahApps.Metro (library) | 312 | **87.6%** | 161 | 379 | 1 | 0 | 0 | 104 | 27 |
 | MaterialDesignInXaml (library) | 368 | **95.3%** | 444 | 239 | 0 | 0 | 0 | 163 | 165 |
 | ModernWpf (library) | 298 | **76.8%** | 47 | 111 | 0 | 1 | 11 | 12 | 3 |

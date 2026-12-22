@@ -268,8 +268,12 @@ public sealed class HtmlReportTests
         av.Run("audit", av.Root, "--html", av.At("r.html"));
         var notRun = File.ReadAllText(av.At("r.html"));
         Assert.Contains("<th scope=\"row\">same names (did not run: this project has no file it checks)</th>", notRun, StringComparison.Ordinal);
-        // ⚠ 這一句是關鍵：沒跑的那幾組**不准**被說成「沒有東西可查」
-        Assert.DoesNotContain("(ran, nothing to check)", notRun, StringComparison.Ordinal);
+        // ⚠ 這一句是關鍵：沒跑的那幾組**不准**被說成「沒有東西可查」。
+        //   Avalonia 的檔上名稱那四組真的跑（AvaloniaRules.Ran），所以只看其餘那幾組。
+        foreach (var c in Kinds.StaticChecks.Where(c => !XamlA11y.Core.Rules.AvaloniaRules.Ran.Contains(c.Id)))
+            Assert.DoesNotContain($"<th scope=\"row\">{c.En} (ran, nothing to check)</th>", notRun, StringComparison.Ordinal);
+        // 對照：真的跑過、候選 0 的名稱那一組照實說「跑過了，沒有東西可查」
+        Assert.Contains("<th scope=\"row\">names of inputs (ran, nothing to check)</th>", notRun, StringComparison.Ordinal);
 
         using var p = new Folder();
         for (var i = 0; i < 3; i++)

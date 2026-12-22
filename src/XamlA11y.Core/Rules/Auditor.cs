@@ -126,6 +126,16 @@ public static class Auditor
                 WinUiSameNameRule.Check(ctx, e);
             }
 
+        // ⚠ Avalonia：只跑名稱那四組（AvaloniaOracle 第二輪量的，facts/avalonia-names.txt）。
+        //   其餘幾組在 Avalonia 上一條都沒量過，不套。
+        ctx.RanOn(AvaloniaRules.Ran, project.AvaloniaDocs.Count);
+        foreach (var doc in project.AvaloniaDocs)
+            foreach (var e in doc.Root.DescendantsAndSelf())
+            {
+                if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
+                AvaloniaNameRule.Check(ctx, doc.Doc, doc.File, e);
+            }
+
         FocusRule.Check(ctx);
         ctx.RunLater();
         return ctx.Finish();
@@ -293,6 +303,7 @@ public sealed class Context(Project project, AuditOptions options)
             ParseWhy = Project.ParseWhy,
             Foreign = Project.Foreign,
             NamesOnly = [.. Project.NamesOnlyDocs.Select(d => d.File)],
+            AvaloniaNamed = [.. Project.AvaloniaDocs.Select(d => d.File)],
             Themes = Project.Themes,
             Gaps = Project.Gaps,
             UnknownControls = [.. _unknown.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value))],

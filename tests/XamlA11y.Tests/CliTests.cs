@@ -150,6 +150,10 @@ public sealed class CliTests
         var notAudited = lang == "zh-Hant" ? "找到、點名、不稽核" : "found, named, not audited";
         var line = text.Split('\n').Single(l => l.Contains(notAudited, StringComparison.Ordinal));
         Assert.DoesNotContain("WinUI", line, StringComparison.Ordinal);
+        // ⚠ Avalonia 同一件事：名稱那幾組在 Avalonia 上也跑了，它不准還留在「不稽核」那一列，
+        //   而且要有自己的一列（只查名稱那幾組）
+        Assert.DoesNotContain("Avalonia", line, StringComparison.Ordinal);
+        Assert.Contains(text.Split('\n'), l => l.Contains(lang == "zh-Hant" ? "Avalonia（" : "Avalonia (", StringComparison.Ordinal));
         // 而它要出現在自己那一列，講清楚只跑量過的那幾組 —— 只把它從上面那一列拿掉會讓它整個消失。
         // ⚠ 這裡故意不釘「只查 N 組」裡的 N：那個數字會隨著下一組接上去而變，
         //   釘它等於每接一組就要改一次測試。數字正確不正確由
@@ -344,6 +348,19 @@ public sealed class CliTests
         var rows = File.ReadAllLines(Path.Combine(
             ActionContractTests.RepoRoot(), "prototype", "WinUiOracle", "facts", "winui-names.txt"))
             .Count(l => !l.StartsWith("#", StringComparison.Ordinal));
+        using var f = new Folder();
+        Assert.Contains($"{rows} probes", f.Run("rules").Out, StringComparison.Ordinal);
+        Assert.Contains($"{rows} 支探針", f.Run("rules", "--lang", "zh-Hant").Out, StringComparison.Ordinal);
+    }
+
+    /// <summary>Avalonia 的探針數同一條規矩：真相源是凍結表的 `name|` 列數（一支探針一列）。</summary>
+    [Fact]
+    public void The_avalonia_probe_count_is_not_typed_by_hand()
+    {
+        var rows = File.ReadAllLines(Path.Combine(
+            ActionContractTests.RepoRoot(), "prototype", "AvaloniaOracle", "facts", "avalonia-names.txt"))
+            .Count(l => l.StartsWith("name|", StringComparison.Ordinal));
+        Assert.True(rows > 100, $"只數到 {rows} 支探針，數法壞了");
         using var f = new Folder();
         Assert.Contains($"{rows} probes", f.Run("rules").Out, StringComparison.Ordinal);
         Assert.Contains($"{rows} 支探針", f.Run("rules", "--lang", "zh-Hant").Out, StringComparison.Ordinal);

@@ -34,14 +34,16 @@ public static class ConsoleReport
         if (r.CodeBuilt.Any) o.WriteLine("  " + Summary.CodeBuilt(r.CodeBuilt, lang));
         if (r.Checks.Where(c => c.Off).ToList() is { Count: > 0 } off) o.WriteLine(lang.T("  turned off: ", "  關掉的：") + string.Join(lang.T(", ", "、"), off.Select(c => lang.CheckTitle(c.Check))));
         if (r.Gaps.Excluded > 0) o.WriteLine(lang.T($"  excluded: {r.Gaps.Excluded} XAML file(s)", $"  排除 {r.Gaps.Excluded} 個 XAML 檔"));
-        var namesOnly = r.NamesOnly.ToHashSet(StringComparer.Ordinal);
+        var namesOnly = r.NamesOnly.Concat(r.AvaloniaNamed).ToHashSet(StringComparer.Ordinal);
         foreach (var g in r.Foreign.GroupBy(f => f.Dialect))
         {
             // ⚠ 分開講。這些檔跑了名稱、沒跑其他十三種 —— 說「沒有檢查」是假話，
             //   說「檢查過了」更是假話。
             var named = g.Count(f => namesOnly.Contains(f.File));
             // ⚠ 第十二輪之後十一組都在 WinUI 上跑：「只查了名稱、其他幾種沒套」那句從那時起就是假話
-            if (named > 0 && Kinds.StaticChecks.All(c => Rules.WinUiRules.Ran.Contains(c.Id)))
+            // ⚠ Avalonia 只跑名稱那四組，所以永遠走「只查了名稱」那一句 —— 不准借 WinUI 那句「照自己的量測檢查」
+            var ran = g.Key == Xaml.XamlFiles.AvaloniaDialect ? Rules.AvaloniaRules.Ran : Rules.WinUiRules.Ran;
+            if (named > 0 && Kinds.StaticChecks.All(c => ran.Contains(c.Id)))
                 o.WriteLine(named == g.Count()
                     ? lang.T($"  checked with WinUI's own measurements: {named} {g.Key} file(s)", $"  照 WinUI 自己的量測檢查：{named} 個 {g.Key} 檔")
                     : lang.T($"  checked with WinUI's own measurements: {named} of {g.Count()} {g.Key} file(s); {g.Count() - named} not checked", $"  {g.Count()} 個 {g.Key} 檔有 {named} 個照 WinUI 自己的量測檢查，其餘 {g.Count() - named} 個沒有檢查"));

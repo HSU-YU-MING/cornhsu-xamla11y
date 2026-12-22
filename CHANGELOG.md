@@ -3,6 +3,22 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Upgrading
+- **Avalonia 的檔開始判名稱那四組了**（`control-names`、`input-names`、`list-names`、`item-names`）。以前 `.axaml` 只被點名、不稽核；
+  現在照對 Avalonia 12.2.2（FluentTheme、headless）實量的 148 支探針判，**不是從 WPF 搬過來的**。量到跟 WPF 不一樣的地方：
+  `Expander` 的焦點停在標題那顆鈕上（名稱寫在 `Expander` 自己身上到不了那顆鈕 → 擋著）、`TreeViewItem` 的 `Header` 不是名稱、
+  `MenuItem` 只認字串的 `Header`、`TabItem` 的 `Header` 是 `StackPanel` 時沒有名稱、`ToggleSwitch` 的 `OnContent`／`OffContent` 不是名稱、
+  `Label.Target`／`Watermark`／`ToolTip.Tip` 都不給名稱（訊息會講出來）、只有空白的 `AutomationProperties.Name` 算沒寫；
+  `DatePicker`／`TimePicker` 自己有名稱。
+  只在套 `FluentTheme` 的 `App.axaml` 底下判；別的主題、上面沒有 `App.axaml`（控制項函式庫）、或 `App.axaml` 引用了專案外的樣式 → **不判**（不進分母）。
+  專案自己的樣式或 ControlTheme 改了內容、範本或名稱 → 擋著。`DataGrid` 沒量過 → 擋著。
+  **其餘七組照舊不在 Avalonia 的檔上跑，所以整包都是 Avalonia 的專案照樣 exit 3**，理由換成「名稱那 4 組跑過了、其餘 7 組沒跑」。
+  JSON 多一個 `avaloniaNamesFiles`。
+  語料（55 個專案）：多 92 筆 finding（avsamples 45、imageglass 33、livecharts2 10、scottplot 4，全是沒有名稱的輸入框、清單、圖示按鈕與只有符號的按鈕），
+  0 筆消失、**退出碼一個都沒變**。混用的專案可解析率會動：HandyControl 91.5% → 86.1%（多出來的是 Avalonia 那半邊的範本零件與專案樣式）。
+
 ## [0.4.0] - 2026-12-18
 
 ### Upgrading
