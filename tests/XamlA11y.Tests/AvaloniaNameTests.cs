@@ -213,6 +213,32 @@ public class AvaloniaNameTests
         Assert.Equal(expected, Kit.Why(Ava(body, app.Replace(" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:x", " xmlns:x", StringComparison.Ordinal)), Checks.ControlNames));
     }
 
+    /// <summary>
+    /// ⚠ 巢狀樣式的 <c>^</c> 每一層都跟外層的選項相乘：八層各三個選項就是 3⁸ = 6561 條，
+    /// 每一條還可以有好幾個 <c>^</c> 讓長度也翻倍 —— 幾 KB 的 XAML 就能讓展開跑不完（自動安全審查抓到的）。
+    /// 超過上限就當成「什麼都可能選到」並擋著：沒有上限的話，這幾條展開成以 X／Y／Z 結尾的選擇器，
+    /// 選不到 Button，於是會報 missing-name —— 所以這一條同時守「有上限」與「上限往保守那邊」。
+    /// </summary>
+    [Fact]
+    public void A_selector_that_multiplies_past_the_cap_blocks_instead_of_expanding()
+    {
+        var style = "<Setter Property=\"Content\" Value=\"Hi\"/>";
+        for (var i = 0; i < 8; i++) style = $"<Style Selector=\"^ X, ^ Y, ^ Z\">{style}</Style>";
+        style = $"<Style Selector=\"UserControl\">{style}</Style>";
+        var app = $"<Application {Ns}><Application.Styles><FluentTheme/>{style}</Application.Styles></Application>";
+        Assert.Equal("Blocked: a style or control theme in this project may change its content, template or name",
+            Kit.Why(Ava("<Button/>", app), Checks.ControlNames));
+    }
+
+    /// <summary>上限以下照常展開：兩層各兩個選項（4 條）不擋不相干的元素。</summary>
+    [Fact]
+    public void A_small_nested_selector_still_expands_normally()
+    {
+        var style = "<Style Selector=\"UserControl\"><Style Selector=\"^ X, ^ Y\"><Style Selector=\"^ Z, ^ W\"><Setter Property=\"Content\" Value=\"Hi\"/></Style></Style></Style>";
+        var app = $"<Application {Ns}><Application.Styles><FluentTheme/>{style}</Application.Styles></Application>";
+        Assert.Equal("missing-name", Kit.Why(Ava("<Button/>", app), Checks.ControlNames));
+    }
+
     [Fact]
     public void Its_own_theme_or_template_blocks_it() =>
         Assert.Equal("Blocked: it sets its own Theme or Template, which may draw different text",

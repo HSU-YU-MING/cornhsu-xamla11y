@@ -451,38 +451,77 @@ internal static class AvaloniaNameRule
                 scope._apps[Dir(rel)] = reason;
             }
 
+            var memo = new Dictionary<XElement, string[]>();
             foreach (var d in project.AvaloniaDocs)
                 foreach (var el in d.Root.DescendantsAndSelf())
                 {
+                    // ⚠ 先看它設了什麼，不碰名稱的樣式連選擇器都不展開（展開是唯一貴的那一步）
                     if (el.Name == Ava + "Style" && (string?)el.Attribute("Selector") is { } selector)
-                        scope.Add(Effective(el, selector), el);
+                    {
+                        if (SetsOf(el) is { } sets) scope._styles.Add((Effective(el, selector, memo), sets));
+                    }
                     else if (el.Name == Ava + "ControlTheme"
                              && ((string?)el.Attribute(XName.Get("Key", Markup.XamlNamespace)))?.Contains("x:Type", StringComparison.Ordinal) == true
-                             && Markup.TypeName((string?)el.Attribute("TargetType")) is { } type)
-                        scope.Add([type], el);
+                             && Markup.TypeName((string?)el.Attribute("TargetType")) is { } type
+                             && SetsOf(el) is { } themeSets)
+                        scope._styles.Add(([type], themeSets));
                 }
             return scope;
         }
 
-        private void Add(string[] alternatives, XElement styleOrTheme)
+        /// <summary>這份樣式設的屬性；一個名稱相關的都沒有就回 null（那份樣式跟這條規則無關）。</summary>
+        private static HashSet<string>? SetsOf(XElement styleOrTheme)
         {
             var sets = new HashSet<string>(StringComparer.Ordinal);
             foreach (var s in styleOrTheme.Elements().SelectMany(c => c.Name.LocalName.EndsWith(".Setters", StringComparison.Ordinal) ? c.Elements() : [c]))
                 if (s.Name.LocalName == "Setter" && (string?)s.Attribute("Property") is { } p)
                     sets.Add(p.Trim());
-            if (sets.Overlaps(NameProps)) _styles.Add((alternatives, sets));
+            return sets.Overlaps(NameProps) ? sets : null;
         }
 
-        /// <summary>巢狀樣式的 <c>^</c> 換成外層的選擇器；ControlTheme 裡的換成它的 TargetType。</summary>
-        private static string[] Effective(XElement style, string selector)
+        /// <summary>選擇器展開超過這兩個上限就當成「什麼都可能選到」（見 <see cref="AnyElement"/>）。</summary>
+        internal const int MaxAlternatives = 256, MaxSelectorLength = 4096;
+
+        /// <summary><see cref="Matches"/> 一律回 true 的選擇器：讀不準的時候擋著，比漏看安全。</summary>
+        internal const string AnyElement = ":is(*)";
+
+        /// <summary>
+        /// 巢狀樣式的 <c>^</c> 換成外層的選擇器；ControlTheme 裡的換成它的 TargetType。
+        /// ⚠ **要有上限**：每一層的逗號選項會跟外層的相乘，一個選項裡還可以有好幾個 <c>^</c>，
+        /// 所以幾 KB 的 XAML 就能展開成指數多個、指數長的字串（解析器的深度上限擋不住，因為每一層都很淺）。
+        /// 超過 <see cref="MaxAlternatives"/> 或 <see cref="MaxSelectorLength"/> 就回 <see cref="AnyElement"/>，
+        /// 那份樣式會擋住所有它可能碰到的元素 —— 往保守那邊。每個外層樣式只展開一次（<paramref name="memo"/>）。
+        /// </summary>
+        internal static string[] Effective(XElement style, string selector, Dictionary<XElement, string[]> memo)
         {
+            if (memo.TryGetValue(style, out var known)) return known;
+            var result = Expand(style, selector, memo);
+            memo[style] = result;
+            return result;
+        }
+
+        private static string[] Expand(XElement style, string selector, Dictionary<XElement, string[]> memo)
+        {
+            if (selector.Length > MaxSelectorLength) return [AnyElement];
             var parts = selector.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > MaxAlternatives) return [AnyElement];
             if (!selector.Contains('^')) return parts;
             var parent = style.Ancestors().FirstOrDefault(a => a.Name == Ava + "Style" || a.Name == Ava + "ControlTheme");
             var outer = parent is null ? [""]
                 : parent.Name == Ava + "ControlTheme" ? [Markup.TypeName((string?)parent.Attribute("TargetType")) ?? ""]
-                : (string?)parent.Attribute("Selector") is { } ps ? Effective(parent, ps) : [""];
-            return [.. parts.SelectMany(p => outer.Select(o => p.Replace("^", o, StringComparison.Ordinal)))];
+                : (string?)parent.Attribute("Selector") is { } ps ? Effective(parent, ps, memo) : [""];
+            if (outer.Contains(AnyElement) || (long)parts.Length * outer.Length > MaxAlternatives) return [AnyElement];
+            var result = new List<string>(parts.Length * outer.Length);
+            foreach (var p in parts)
+            {
+                var hats = p.Count(c => c == '^');
+                foreach (var o in outer)
+                {
+                    if (p.Length + (long)hats * o.Length > MaxSelectorLength) return [AnyElement];
+                    result.Add(p.Replace("^", o, StringComparison.Ordinal));
+                }
+            }
+            return [.. result];
         }
 
         public string? ThemeReason(string file)
