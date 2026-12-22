@@ -451,7 +451,7 @@ internal static class AvaloniaNameRule
                 scope._apps[Dir(rel)] = reason;
             }
 
-            var memo = new Dictionary<XElement, string[]>();
+            var memo = new Expansion();
             foreach (var d in project.AvaloniaDocs)
                 foreach (var el in d.Root.DescendantsAndSelf())
                 {
@@ -482,6 +482,20 @@ internal static class AvaloniaNameRule
         /// <summary>選擇器展開超過這兩個上限就當成「什麼都可能選到」（見 <see cref="AnyElement"/>）。</summary>
         internal const int MaxAlternatives = 256, MaxSelectorLength = 4096;
 
+        /// <summary>
+        /// 整個專案所有展開加起來的字數上限。⚠ 上面兩個是**每一份樣式**的上限，而一份樣式卡在上限邊緣
+        /// （255 條 × 4 KB）就有 1 MB；幾千份這樣的兄弟樣式照樣吃光記憶體（自動安全審查第二次抓到的）。
+        /// 用完之後每一份都回 <see cref="AnyElement"/> —— 擋著，往保守那邊。真實專案離這個數字很遠。
+        /// </summary>
+        internal const long MaxTotalCharacters = 4_000_000;
+
+        /// <summary>展開的記憶與總預算：每個外層樣式只展開一次，全部加起來不超過 <see cref="MaxTotalCharacters"/>。</summary>
+        internal sealed class Expansion
+        {
+            public Dictionary<XElement, string[]> Memo { get; } = [];
+            public long Spent { get; set; }
+        }
+
         /// <summary><see cref="Matches"/> 一律回 true 的選擇器：讀不準的時候擋著，比漏看安全。</summary>
         internal const string AnyElement = ":is(*)";
 
@@ -492,15 +506,16 @@ internal static class AvaloniaNameRule
         /// 超過 <see cref="MaxAlternatives"/> 或 <see cref="MaxSelectorLength"/> 就回 <see cref="AnyElement"/>，
         /// 那份樣式會擋住所有它可能碰到的元素 —— 往保守那邊。每個外層樣式只展開一次（<paramref name="memo"/>）。
         /// </summary>
-        internal static string[] Effective(XElement style, string selector, Dictionary<XElement, string[]> memo)
+        internal static string[] Effective(XElement style, string selector, Expansion memo)
         {
-            if (memo.TryGetValue(style, out var known)) return known;
-            var result = Expand(style, selector, memo);
-            memo[style] = result;
+            if (memo.Memo.TryGetValue(style, out var known)) return known;
+            var result = memo.Spent > MaxTotalCharacters ? [AnyElement] : Expand(style, selector, memo);
+            memo.Spent += result.Sum(r => (long)r.Length);
+            memo.Memo[style] = result;
             return result;
         }
 
-        private static string[] Expand(XElement style, string selector, Dictionary<XElement, string[]> memo)
+        private static string[] Expand(XElement style, string selector, Expansion memo)
         {
             if (selector.Length > MaxSelectorLength) return [AnyElement];
             var parts = selector.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

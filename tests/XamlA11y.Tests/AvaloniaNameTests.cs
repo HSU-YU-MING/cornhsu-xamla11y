@@ -230,6 +230,25 @@ public class AvaloniaNameTests
             Kit.Why(Ava("<Button/>", app), Checks.ControlNames));
     }
 
+    /// <summary>
+    /// ⚠ 每一份都在單份上限以內，但很多份加起來超過總預算（20 份 × 約 20 萬字）—— 用完之後的那幾份要擋著，
+    /// 不是照展開。沒有總預算的話全部展開成以 Q／R… 結尾的選擇器，選不到 Button，會報 missing-name。
+    /// </summary>
+    [Fact]
+    public void Many_styles_under_the_cap_still_share_one_budget()
+    {
+        var styles = new System.Text.StringBuilder();
+        for (var t = 0; t < 20; t++)
+        {
+            var outer = string.Join(", ", Enumerable.Range(0, 16).Select(i => $"UserControl.c{t}x{i}{new string('a', 190)}"));
+            var inner = string.Join(", ", Enumerable.Range(0, 16).Select(i => $"^ ^ ^ ^ Q{i}"));
+            styles.Append($"<Style Selector=\"{outer}\"><Style Selector=\"{inner}\"><Setter Property=\"Content\" Value=\"Hi\"/></Style></Style>");
+        }
+        var app = $"<Application {Ns}><Application.Styles><FluentTheme/>{styles}</Application.Styles></Application>";
+        Assert.Equal("Blocked: a style or control theme in this project may change its content, template or name",
+            Kit.Why(Ava("<Button/>", app), Checks.ControlNames));
+    }
+
     /// <summary>上限以下照常展開：兩層各兩個選項（4 條）不擋不相干的元素。</summary>
     [Fact]
     public void A_small_nested_selector_still_expands_normally()
