@@ -328,6 +328,7 @@ public sealed class Context(Project project, AuditOptions options)
             NamesOnly = [.. Project.NamesOnlyDocs.Select(d => d.File)],
             AvaloniaNamed = [.. Project.AvaloniaDocs.Select(d => d.File)],
             MauiNamed = [.. Project.MauiDocs.Select(d => d.File)],
+            MauiMeasured = [.. Project.MauiDocs.Select(d => d.File).Where(Project.TargetsWindows)],
             AvaloniaMeasured = [.. Project.AvaloniaDocs.Select(d => d.File).Where(f => AvaloniaNameRule.ThemeReason(this, f) is null)],
             Themes = Project.Themes,
             Gaps = Project.Gaps,

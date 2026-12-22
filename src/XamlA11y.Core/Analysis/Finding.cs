@@ -139,8 +139,10 @@ public sealed class AuditResult
     /// （跟 XamlFit 同一條：分析了才不算外來；它的 Avalonia 要設了字型才分析）。
     /// </summary>
     public IReadOnlyList<string> AvaloniaMeasured { get; init; } = [];
-    /// <summary>.NET MAUI 的檔：十一組都跑（<c>MauiRules.Ran</c>），但只量了 Windows，所以還是 Foreign 的子集（不算進分母）。欄位名是歷史。</summary>
+    /// <summary>.NET MAUI 的檔：十一組都跑（<c>MauiRules.Ran</c>），但只量了 Windows。是 Foreign 的子集；分母只算其中 <see cref="MauiMeasured"/> 那些。欄位名是歷史。</summary>
     public IReadOnlyList<string> MauiNamed { get; init; } = [];
+    /// <summary><see cref="MauiNamed"/> 裡往上最近的專案檔把 Windows 當目標的那些（<c>Project.TargetsWindows</c>）：十一組只量了 Windows，<c>Trust</c> 只把這些算進分析得到的那一份。</summary>
+    public IReadOnlyList<string> MauiMeasured { get; init; } = [];
     public required IReadOnlyList<ThemeUse> Themes { get; init; }
     /// <summary>不認得的控制項 → 卡住幾個位置。</summary>
     public required IReadOnlyList<(string Element, int Count)> UnknownControls { get; init; }
@@ -204,6 +206,7 @@ public sealed class AuditResult
             AvaloniaNamed = [.. AvaloniaNamed.Where(files.Contains)],
             AvaloniaMeasured = [.. AvaloniaMeasured.Where(files.Contains)],
             MauiNamed = [.. MauiNamed.Where(files.Contains)],
+            MauiMeasured = [.. MauiMeasured.Where(files.Contains)],
             Themes = Themes,
             UnknownControls = [.. judgements.Where(j => j.Control is not null).GroupBy(j => j.Control!).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal)],
             InvalidIgnores = [.. InvalidIgnores.Where(Here)],

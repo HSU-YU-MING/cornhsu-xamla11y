@@ -867,6 +867,38 @@ public sealed partial class Project
     public IReadOnlyList<ThemeUse> ThemesOf(string file) =>
         [.. Themes.Where(t => t.Scope.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase) ? t.Scope == file : file.StartsWith(t.Scope, StringComparison.Ordinal))];
 
+    /// <summary>
+    /// 這個檔往上最近的專案檔（<c>.csproj</c>／<c>.vbproj</c>／<c>.vcxproj</c>，跟 <c>.resw</c> 同一條）有沒有把 Windows 當目標：
+    /// 那個資料夾裡任何一份專案檔的 <c>TargetFramework</c>／<c>TargetFrameworks</c> 寫了 <c>-windows</c>。
+    /// .NET MAUI 的十一組只量了 Windows，所以只有這種專案的 MAUI 檔算進分析得到的那一份（2026-12-23，使用者照建議定的）。
+    /// ⚠ 讀不準一律當「沒有」：找不到專案檔、讀不了、目標寫在別的檔（<c>Directory.Build.props</c>、屬性）—— 不算進去只會多擋，
+    ///   算錯才是拿 Windows 的量測對一個只出 Android／iOS 的專案發通過證明。
+    /// ⚠ 條件（<c>IsOSPlatform('windows')</c>）照算：範本就是那樣寫的，在 Windows 上建置就有那個目標。
+    /// </summary>
+    internal bool TargetsWindows(string file)
+    {
+        if (Resw.ProjectOf(file) is not { } dir) return false;
+        if (_windowsTargets.TryGetValue(dir, out var cached)) return cached;
+        var found = false;
+        try
+        {
+            var full = Path.Combine(Root, dir);
+            foreach (var ext in (ReadOnlySpan<string>)["*.csproj", "*.vbproj", "*.vcxproj"])
+                foreach (var project in Directory.EnumerateFiles(full, ext, SearchOption.TopDirectoryOnly))
+                {
+                    XDocument doc;
+                    try { doc = SafeXml.Load(project); }
+                    catch (Exception) { continue; }
+                    found |= doc.Descendants().Any(e => e.Name.LocalName is "TargetFramework" or "TargetFrameworks"
+                        && e.Value.Contains("-windows", StringComparison.OrdinalIgnoreCase));
+                }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return _windowsTargets[dir] = found;
+    }
+
+    private readonly Dictionary<string, bool> _windowsTargets = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>專案檔裡寫的某個套件的版本。</summary>
     public HashSet<string> PackageVersions(string package)
     {

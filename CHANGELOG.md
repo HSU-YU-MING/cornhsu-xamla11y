@@ -16,8 +16,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   .NET MAUI 10 沒有 `IsTabStop`、`TabIndex`，也沒有關掉焦點框的開關（每一種都拍過焦點移進來前後的像素，只有 `Stepper` 的外框不變 —— 那是框架自己畫的，專案關不掉也開不了），
   所以 `tab-order`、`silent-stops`、`focus` 跑了也幾乎沒有候選；舊版寫的 `IsTabStop="False"` 擋著。
   `Button`／`RadioButton` 的 `Description` 跟畫出來的 `Text` 對不上 → `name-differs`；同一個容器裡念起來一樣、做不同事 → `same-name`。
-  **分母不動**：MAUI 的檔照樣不算進「這支工具分析得到的那一份」，純 MAUI 專案照樣 exit 3，理由從「4 組跑了、7 組沒跑」換成
-  「每一組都跑了，但只在 Windows 上量過」。順手修一個名稱那一輪就在的洞：MAUI 的 `x:` 是 2009 那個命名空間，`x:Name` 以前讀不到，
+  **分母**（使用者照建議定的，比照 Avalonia 只算 FluentTheme 底下的）：上面最近的專案檔以 Windows 為目標（`TargetFramework(s)` 寫了 `-windows`，
+  範本那種掛在 `IsOSPlatform('windows')` 條件上的也算）的 MAUI 檔，算進「這支工具分析得到的那一份」；只出 Android／iOS、或找不到專案檔的
+  照舊不算，那種純 MAUI 專案照樣 exit 3，理由從「4 組跑了、7 組沒跑」換成「每一組都跑了，但只在 Windows 上量過，其中 N 個的專案沒以 Windows 為目標」。
+  livecharts2 的 `samples/MauiSample` 單獨跑從 exit 3 變 1（三筆名稱的 finding 本來就在）；整個語料的退出碼一個都沒變（混用專案本來就過那道門）。順手修一個名稱那一輪就在的洞：MAUI 的 `x:` 是 2009 那個命名空間，`x:Name` 以前讀不到，
   所以「code-behind 改了它」那幾道門在 MAUI 上從來沒開過。
   語料：主表 55 個專案加三個 App **一個數字都沒變**（livecharts2、scottplot 那 124 個 MAUI 檔沒有這七組的候選，查過）。
   另外 7 個公開 MAUI 專案（3,348 個檔）：`mouse-only` +147（數字鍵盤上用 `ContentView` 做的刪除鍵、只包圖片的展開列、可以點的 `Span` 連結…）、

@@ -242,8 +242,9 @@ a `StackLayout`'s `Spacing` is 0 unless set, and margins add up. A `Label`, `Ima
 layout with a `TapGestureRecognizer` or `PointerGestureRecognizer` is never a Tab stop: the keyboard cannot reach
 it. .NET MAUI 10 has no `IsTabStop`, `TabIndex` or switch that turns the focus visual off, so those groups find
 almost nothing to check. A `Button` whose `Description` differs from the `Text` it draws is `name-differs`.
-Every group runs on MAUI files, but they were measured on Windows only, so MAUI files do not count toward the share
-of the project this tool analyses: a project that is entirely MAUI still gives exit 3.
+Every group runs on MAUI files, but they were measured on Windows only, so MAUI files count toward the share of the
+project this tool analyses only when the project file above them targets Windows (a `-windows` target framework, as
+the MAUI template writes it): a MAUI project that targets only Android and iOS still gives exit 3.
 On Android (TalkBack), iOS and Mac Catalyst (VoiceOver) MAUI uses other handlers, which this machine cannot measure —
 every MAUI finding says *on Windows*.
 
