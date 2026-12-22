@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Avalonia 的真值來源：headless 平台（不用螢幕，三個平台都跑得起來）裡建控制項，直接問它的 AutomationPeer。
+       要回答的跟 WinUiOracle 同一句話：**哪些控制項型別會從內容自動得到名稱**（預設 AutomationPeer 的行為）。
+       量的是跨平台共用的那一層；各平台的橋接（UIA／AT-SPI／NSAccessibility）還沒量。不進 slnx、不發佈。
+       ⚠ 建置前設 AVALONIA_TELEMETRY_OPTOUT=1：Avalonia.BuildServices 會在建置時送統計。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>avaloniaoracle</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+  </ItemGroup>
+</Project>
