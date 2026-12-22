@@ -37,7 +37,7 @@ public static class JsonReport
             foreignFiles = r.Foreign.GroupBy(f => f.Dialect).Select(g => new { dialect = g.Key, files = g.Count() }),
             // ⚠ foreignFiles 的子集：這些檔跑了名稱、沒跑其他十三種
             namesOnlyFiles = r.NamesOnly.Count,
-            // ⚠ foreignFiles 的子集：Avalonia 的檔只跑了名稱那四組
+            // ⚠ foreignFiles 的子集：Avalonia 的檔只跑了量過的那幾組（名稱四組 ＋ target-size；欄位名是歷史，消費端看得到）
             avaloniaNamesFiles = r.AvaloniaNamed.Count,
             candidates = r.Candidates,
             judged = r.Judged,

@@ -238,8 +238,8 @@ public sealed class ResolutionTests
         var r = p.Run("audit", p.Root);
         Assert.Equal(3, r.Exit);
         Assert.Contains("only 5.0% of the 20 XAML file(s) is WPF or WinUI/UWP", r.Out + r.Err, StringComparison.Ordinal);
-        // WinUI 那一個是分析得到的那一份，不算「只查了名稱」；19 個 Avalonia 真的只查了名稱
-        Assert.Contains("(19 checked for names only)", r.Out + r.Err, StringComparison.Ordinal);
+        // WinUI 那一個是分析得到的那一份，不算「只查了部分組」；19 個 Avalonia 真的只查了量過的那幾組
+        Assert.Contains("(19 checked for some groups only)", r.Out + r.Err, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -259,8 +259,8 @@ public sealed class ResolutionTests
         using var av = new Folder();
         for (var i = 0; i < 6; i++) av.Add($"Av{i}.axaml", AvaloniaFile);
         var a = av.Run("audit", av.Root).Out + av.Run("audit", av.Root).Err;
-        // 名稱那四組在 Avalonia 上真的跑了，其餘的沒跑：照實講，不要說成「一個都不是 WPF」那種什麼都沒查的話
-        Assert.Contains("all 6 XAML file(s) are Avalonia: the 4 name group(s) measured on Avalonia did run on them, but the other 7 group(s)", a, StringComparison.Ordinal);
+        // 量過的那幾組（名稱四組 ＋ target-size）在 Avalonia 上真的跑了，其餘的沒跑：照實講，不要說成「一個都不是 WPF」那種什麼都沒查的話
+        Assert.Contains("all 6 XAML file(s) are Avalonia: the 5 group(s) measured on Avalonia did run on them, but the other 6 group(s)", a, StringComparison.Ordinal);
         // ⚠ 對照組：Avalonia 那邊**不准**出現 WinUI 那句，不然兩種又混成一句了
         Assert.DoesNotContain("WinUI/UWP", a, StringComparison.Ordinal);
     }

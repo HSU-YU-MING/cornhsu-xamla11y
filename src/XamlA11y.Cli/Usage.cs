@@ -108,7 +108,7 @@ internal static class Usage
             o.WriteLine(skipped.Length == 0
                 ? $"  讀，{ran.Length} 組都查          WinUI／UWP（每一組都量過 WinUI，見下面）"
                 : $"  讀，但只查 {ran.Length} 組       WinUI／UWP（量過的那幾組；其餘 {skipped.Length} 組不跑，見下面）");
-            o.WriteLine($"  讀，但只查 {avRan.Length} 組       Avalonia（名稱那幾組，對 Avalonia 量過；其餘 {avSkipped.Length} 組不跑，見下面）");
+            o.WriteLine($"  讀，但只查 {avRan.Length} 組       Avalonia（名稱那幾組與點擊目標大小，對 Avalonia 量過；其餘 {avSkipped.Length} 組不跑，見下面）");
             o.WriteLine("  找到、點名、不稽核    .NET MAUI、Xamarin.Forms");
             o.WriteLine("  .xaml 與 .axaml 都會掃。.axaml 是 Avalonia 的慣用副檔名 —— 從來不看它的工具會對一個");
             o.WriteLine("  Avalonia 專案說「找不到 XAML 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。");
@@ -134,6 +134,8 @@ internal static class Usage
             o.WriteLine($"  控制項的 AutomationPeer 名稱是什麼、Tab 停在哪一個，{AvaloniaProbes} 支探針。它跟 WPF 一樣會把巢狀內容");
             o.WriteLine("  攤平成一串字，但 Expander 的焦點停在標題那顆鈕上、TreeViewItem 的 Header 不是名稱、MenuItem 只認");
             o.WriteLine("  字串的 Header，而 Label.Target、Watermark、ToolTip 都不給名稱。");
+            o.WriteLine("  點擊目標大小也是對 Avalonia 量的：FluentTheme 會把一些控制項撐大（CheckBox、ComboBox 的高撐到 32，");
+            o.WriteLine("  TextBox 撐到 64×32），跟 WPF、WinUI 都不一樣；RadioButton 明寫 20 就是 20。");
             o.WriteLine($"  在 Avalonia 上會跑的 {avRan.Length} 組：{string.Join("、", avRan.Select(c => c.Zh))}。");
             o.WriteLine($"  其餘那 {avSkipped.Length} 組一條都不跑，所以整包都是 Avalonia 的專案照樣回 exit 3。");
             o.WriteLine("  量的是 AutomationPeer 那一層；它再交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。");
@@ -145,7 +147,7 @@ internal static class Usage
             o.WriteLine(skipped.Length == 0
                 ? $"  reads, all {ran.Length} groups          WinUI/UWP (every group was measured on WinUI, see below)"
                 : $"  reads, {ran.Length} groups only         WinUI/UWP (the groups measured on WinUI; the other {skipped.Length} do not run, see below)");
-            o.WriteLine($"  reads, {avRan.Length} groups only         Avalonia (the name groups, measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
+            o.WriteLine($"  reads, {avRan.Length} groups only         Avalonia (the name groups and target size, measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
             o.WriteLine("  found, named, not audited    .NET MAUI, Xamarin.Forms");
             o.WriteLine("  Both .xaml and .axaml are scanned. .axaml is Avalonia's own extension, and a tool that");
             o.WriteLine("  never looks at it tells an Avalonia project 'no XAML files found' — which reads exactly");
@@ -181,6 +183,8 @@ internal static class Usage
             o.WriteLine("  content into one string like WPF, but an Expander's focus stops on its header button, a");
             o.WriteLine("  TreeViewItem's Header is not its name, a MenuItem only takes a string Header, and Label.Target,");
             o.WriteLine("  Watermark and ToolTip give no name.");
+            o.WriteLine("  Target size was measured on Avalonia too: FluentTheme raises some controls (a CheckBox or ComboBox");
+            o.WriteLine("  to 32 high, a TextBox to 64x32), unlike both WPF and WinUI; a RadioButton written 20 wide stays 20.");
             o.WriteLine($"  The {avRan.Length} group(s) measured on Avalonia, which do run: {string.Join(", ", avRan.Select(c => c.En))}.");
             o.WriteLine($"  The other {avSkipped.Length} do not run at all, so a project that is entirely Avalonia still gives exit 3.");
             o.WriteLine("  What was measured is the AutomationPeer layer; how it is handed to UIA, AT-SPI or");

@@ -120,7 +120,7 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 |---|---|
 | **讀** | WPF |
 | **讀，查量過 WinUI 的那幾組** | WinUI／UWP |
-| **讀，查量過 Avalonia 的名稱那幾組** | Avalonia |
+| **讀，查量過 Avalonia 的那幾組** | Avalonia |
 | **找到、點名、不稽核** | .NET MAUI、Xamarin.Forms |
 
 `.xaml` 與 `.axaml` 都會掃。`.axaml` 是 Avalonia 的慣用副檔名。從來不看 `.axaml` 的工具會對一個 Avalonia 專案說
@@ -152,12 +152,14 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 每一組規則在 WinUI 的檔上都會跑了，而且跟 WPF 的檔一樣算進這支工具分析得到的那一份。
 判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
 
-**Avalonia 的檔跑的是名稱那幾組**，而且是對 Avalonia 本身量的：開一個 headless 的 Avalonia 12（FluentTheme），
+**Avalonia 的檔跑的是名稱那幾組與點擊目標大小**，而且是對 Avalonia 本身量的：開一個 headless 的 Avalonia 12（FluentTheme），
 直接問每個控制項的 `AutomationPeer` 名稱是什麼、Tab 停在哪一個。Avalonia 跟 WPF 一樣會把巢狀內容攤平成一串字，
 但 `Expander` 的焦點停在標題那顆鈕上（名稱寫在 `Expander` 自己身上到不了那顆鈕）、`TreeViewItem` 的 `Header`
 不是名稱、`MenuItem` 只認字串的 `Header`，而 `Label.Target`、`Watermark`、`ToolTip.Tip` 都不給名稱。
+點擊目標大小另外量過：FluentTheme 會把一些控制項撐大、一些不會，而且跟 WinUI 撐的不是同一批 ——
+`<CheckBox Height="20"/>` 排出來是 32 高、`TextBox` 至少 64×32，`RadioButton` 寫 20 寬就是 20（WinUI 上是 120）。
 量的是 `AutomationPeer` 那一層；Avalonia 再把它交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。
-名稱只在套 `FluentTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
+名稱與大小只在套 `FluentTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
 回報「不判」，不用猜的。其餘幾組是對 WPF 量的，在 Avalonia 的檔上不跑，所以整包都是 Avalonia 的專案照樣 exit 3。
 
 MAUI 則是 TalkBack 與 VoiceOver 各一套規則，那是兩個新題目，不是移植。
