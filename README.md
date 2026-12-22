@@ -199,7 +199,7 @@ Every rule group now runs on WinUI files, and they count toward the share of the
 analyses, the same as WPF files. A project whose judged share is below `--min-coverage` (default 60%)
 still gives exit 3, with that as the reason.
 
-**On Avalonia files the name groups, target size, visible text, same names and the three keyboard groups run**, measured on Avalonia itself: a headless Avalonia 12 with
+**Every rule group runs on Avalonia files too**, measured on Avalonia itself: a headless Avalonia 12 with
 FluentTheme, asking each control's `AutomationPeer` for its name and where Tab stops. Avalonia
 flattens nested content into one string the way WPF does, but an `Expander`'s focus stops on its
 header button (a name on the `Expander` itself does not reach it), a `TreeViewItem`'s `Header` is
@@ -216,8 +216,11 @@ The keyboard groups come from real Tab, Enter and Space presses too, and two ans
 `NumericUpDown` or `ListBox` out of the Tab order — its text box or items still stop — so those are not reported. What was measured is the `AutomationPeer` layer; how Avalonia hands it to
 UIA, AT-SPI or NSAccessibility was not. Names, sizes and mouse-only controls are only judged under an `App.axaml` that applies
 `FluentTheme` — another theme, or no `App.axaml` above the file (a control library), is reported as
-*not judged*, not guessed. Visible focus was measured on WPF only and does not run on Avalonia files,
-so a project that is entirely Avalonia still gives exit 3.
+*not judged*, not guessed. Visible focus compares the pixels before and after focus arrives:
+`FocusAdorner="{x:Null}"` leaves a `Button`, `CheckBox` or `Slider` with no visible focus, while a `TextBox`,
+`ComboBox`, `NumericUpDown` or `ListBox` still recolours its own border, and `FocusAdorner` is not
+inherited from a container. Avalonia files still do not count toward the share of the project this tool
+analyses, so a project that is entirely Avalonia still gives exit 3.
 
 MAUI means TalkBack and VoiceOver: two more sets of rules, not a port.
 

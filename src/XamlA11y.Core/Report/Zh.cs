@@ -62,6 +62,7 @@ public static partial class Zh
     private static string WinUiFocus(string why) => why switch
     {
         "a transparent FocusVisualPrimaryBrush" => "的 FocusVisualPrimaryBrush 是透明的",
+        "a FocusAdorner that draws nothing" => "的 FocusAdorner 什麼都不畫",
         _ => "設了 " + why,
     };
 
@@ -99,8 +100,8 @@ public static partial class Zh
         (R("The style (?<s>'.*?'|for .*?) removes FocusVisualStyle and nothing else shows keyboard focus \\(as used by the style (?<u>'.*?'|for .*?)\\): (?<why>.+)"), (m, why) => $"樣式{Style(m.Groups["s"].Value)}拿掉 FocusVisualStyle，又沒有別的東西表示焦點（樣式{Style(m.Groups["u"].Value)}用到它）：{why(m.Groups["why"].Value)}"),
         (R("The style (?<s>'.*?'|for .*?) removes FocusVisualStyle and nothing else shows keyboard focus: (?<why>.+)"), (m, why) => $"樣式{Style(m.Groups["s"].Value)}拿掉 FocusVisualStyle，又沒有別的東西表示焦點：{why(m.Groups["why"].Value)}"),
         (R($"{E} removes FocusVisualStyle and nothing else shows keyboard focus: (?<why>.+)"), (m, why) => $"<{m.Groups["e"]}> 拿掉 FocusVisualStyle，又沒有別的東西表示焦點：{why(m.Groups["why"].Value)}"),
-        (R($"{E} has (?<w>UseSystemFocusVisuals=\"False\"|a transparent FocusVisualPrimaryBrush|FocusVisualPrimaryThickness=\"0\"), so keyboard focus is not visible"), (m, _) => $"<{m.Groups["e"]}> {WinUiFocus(m.Groups["w"].Value)}，看不到鍵盤焦點在哪"),
-        (R("The style (?<s>'.*?'|for .*?) sets (?<w>UseSystemFocusVisuals=\"False\"|a transparent FocusVisualPrimaryBrush|FocusVisualPrimaryThickness=\"0\") for <(?<u>[^<>]+)>, so keyboard focus is not visible"), (m, _) => $"樣式{Style(m.Groups["s"].Value)}給 <{m.Groups["u"]}> {WinUiFocus(m.Groups["w"].Value)}，看不到鍵盤焦點在哪"),
+        (R($"{E} has (?<w>UseSystemFocusVisuals=\"False\"|a transparent FocusVisualPrimaryBrush|FocusVisualPrimaryThickness=\"0\"|FocusAdorner=\"\\{{x:Null\\}}\"|a FocusAdorner that draws nothing), so keyboard focus is not visible"), (m, _) => $"<{m.Groups["e"]}> {WinUiFocus(m.Groups["w"].Value)}，看不到鍵盤焦點在哪"),
+        (R("The style (?<s>'.*?'|for .*?) sets (?<w>UseSystemFocusVisuals=\"False\"|a transparent FocusVisualPrimaryBrush|FocusVisualPrimaryThickness=\"0\"|FocusAdorner=\"\\{x:Null\\}\"|a FocusAdorner that draws nothing) for <(?<u>[^<>]+)>, so keyboard focus is not visible"), (m, _) => $"樣式{Style(m.Groups["s"].Value)}給 <{m.Groups["u"]}> {WinUiFocus(m.Groups["w"].Value)}，看不到鍵盤焦點在哪"),
         (R($"{E} reacts to (?<g>.+) but the keyboard cannot reach it"), (m, _) => $"<{m.Groups["e"]}> 處理 {Gesture(m.Groups["g"].Value)}，鍵盤到不了"),
         (R($"{E} reacts to (?<g>.+) but the keyboard can only focus it, not activate it"), (m, _) => $"<{m.Groups["e"]}> 處理 {Gesture(m.Groups["g"].Value)}，鍵盤只聚焦得到它，按下去沒有反應"),
         (R($"{E} has (?<p>Focusable|IsTabStop|KeyboardNavigation\\.IsTabStop)=\"False\", so Tab never reaches it"), (m, _) => $"<{m.Groups["e"]}> 設了 {m.Groups["p"]}=\"False\"，Tab 到不了"),
@@ -321,6 +322,10 @@ public static partial class Zh
         ["a focus handler may draw focus"] = "焦點處理器可能自己畫焦點",
         // Avalonia 的鍵盤三組（AvaloniaOracle 第五輪）
         ["this kind has not been measured on Avalonia"] = "這一種還沒在 Avalonia 上量過",
+        ["the App.axaml above it applies a theme other than FluentTheme, and the focus visual was measured with FluentTheme"] = "上層的 App.axaml 套的不是 FluentTheme，而焦點框是在 FluentTheme 底下量的",
+        ["no App.axaml above it says which theme applies, and the focus visual was measured with FluentTheme"] = "上層沒有 App.axaml 說套哪個主題，而焦點框是在 FluentTheme 底下量的",
+        ["a style or control theme in this project may turn off its focus adorner (whether it applies here is not read)"] = "專案裡的樣式或 ControlTheme 可能關掉它的焦點框（套不套得到這裡沒有讀）",
+        ["a :focus style in this project may draw focus"] = "專案裡有 :focus 樣式，可能自己畫焦點",
         ["a style or control theme in this project may change whether it can take focus"] = "專案裡的樣式或 ControlTheme 可能改它能不能拿到焦點",
         ["the App.axaml above it applies a theme other than FluentTheme, and the keyboard was measured with FluentTheme"] = "上層的 App.axaml 套的不是 FluentTheme，而鍵盤是在 FluentTheme 底下量的",
         ["no App.axaml above it says which theme applies, and the keyboard was measured with FluentTheme"] = "上層沒有 App.axaml 說套哪個主題，而鍵盤是在 FluentTheme 底下量的",

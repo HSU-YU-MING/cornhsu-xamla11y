@@ -108,7 +108,9 @@ internal static class Usage
             o.WriteLine(skipped.Length == 0
                 ? $"  讀，{ran.Length} 組都查          WinUI／UWP（每一組都量過 WinUI，見下面）"
                 : $"  讀，但只查 {ran.Length} 組       WinUI／UWP（量過的那幾組；其餘 {skipped.Length} 組不跑，見下面）");
-            o.WriteLine($"  讀，但只查 {avRan.Length} 組       Avalonia（名稱、點擊目標大小、名稱含畫面的字、名稱一樣與鍵盤，對 Avalonia 量過；其餘 {avSkipped.Length} 組不跑，見下面）");
+            o.WriteLine(avSkipped.Length == 0
+                ? $"  讀，{avRan.Length} 組都查          Avalonia（每一組都量過 Avalonia，見下面）"
+                : $"  讀，但只查 {avRan.Length} 組       Avalonia（量過的那幾組；其餘 {avSkipped.Length} 組不跑，見下面）");
             o.WriteLine("  找到、點名、不稽核    .NET MAUI、Xamarin.Forms");
             o.WriteLine("  .xaml 與 .axaml 都會掃。.axaml 是 Avalonia 的慣用副檔名 —— 從來不看它的工具會對一個");
             o.WriteLine("  Avalonia 專案說「找不到 XAML 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。");
@@ -140,8 +142,15 @@ internal static class Usage
             o.WriteLine("  （RepeatButton 不拿），Tab 真的按過一遍，IsTabStop、Focusable、IsEnabled、IsVisible 是 False 的會跳過。");
             o.WriteLine("  鍵盤三組也是真的按 Tab、Enter、空白鍵量的：ContentControl、UserControl 要寫 Focusable=\"True\" 才停，");
             o.WriteLine("  停得到的 Border、ContentControl 寫了 AutomationProperties.Name 也不在自動化樹上（WinUI 相反）。");
-            o.WriteLine($"  在 Avalonia 上會跑的 {avRan.Length} 組：{string.Join("、", avRan.Select(c => c.Zh))}。");
-            o.WriteLine($"  其餘那 {avSkipped.Length} 組一條都不跑，所以整包都是 Avalonia 的專案照樣回 exit 3。");
+            o.WriteLine("  焦點看得見是比焦點移進來前後的像素：FocusAdorner=\"{x:Null}\" 讓 Button、CheckBox、Slider 等看不見焦點，");
+            o.WriteLine("  TextBox、ComboBox、NumericUpDown、ListBox 自己的框還會變色；FocusAdorner 不會從容器往下傳。");
+            if (avSkipped.Length == 0)
+                o.WriteLine($"  {avRan.Length} 組都在 Avalonia 上跑，但 Avalonia 的檔不算進分析得到的那一份，所以整包都是 Avalonia 的專案照樣回 exit 3。");
+            else
+            {
+                o.WriteLine($"  在 Avalonia 上會跑的 {avRan.Length} 組：{string.Join("、", avRan.Select(c => c.Zh))}。");
+                o.WriteLine($"  其餘那 {avSkipped.Length} 組一條都不跑，所以整包都是 Avalonia 的專案照樣回 exit 3。");
+            }
             o.WriteLine("  量的是 AutomationPeer 那一層；它再交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。");
             o.WriteLine("  App.axaml 套的不是 FluentTheme、或檔案上面沒有 App.axaml 的，名稱一律不判。");
         }
@@ -151,7 +160,9 @@ internal static class Usage
             o.WriteLine(skipped.Length == 0
                 ? $"  reads, all {ran.Length} groups          WinUI/UWP (every group was measured on WinUI, see below)"
                 : $"  reads, {ran.Length} groups only         WinUI/UWP (the groups measured on WinUI; the other {skipped.Length} do not run, see below)");
-            o.WriteLine($"  reads, {avRan.Length} groups only         Avalonia (names, target size, visible text, same names and keyboard, measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
+            o.WriteLine(avSkipped.Length == 0
+                ? $"  reads, all {avRan.Length} groups          Avalonia (every group was measured on Avalonia, see below)"
+                : $"  reads, {avRan.Length} groups only         Avalonia (the groups measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
             o.WriteLine("  found, named, not audited    .NET MAUI, Xamarin.Forms");
             o.WriteLine("  Both .xaml and .axaml are scanned. .axaml is Avalonia's own extension, and a tool that");
             o.WriteLine("  never looks at it tells an Avalonia project 'no XAML files found' — which reads exactly");
@@ -195,8 +206,16 @@ internal static class Usage
             o.WriteLine("  The keyboard groups were measured with real Tab, Enter and Space presses: a ContentControl or UserControl");
             o.WriteLine("  stops only with Focusable=\"True\", and a focusable Border or ContentControl stays out of the automation");
             o.WriteLine("  tree even with an AutomationProperties.Name (WinUI puts it in).");
-            o.WriteLine($"  The {avRan.Length} group(s) measured on Avalonia, which do run: {string.Join(", ", avRan.Select(c => c.En))}.");
-            o.WriteLine($"  The other {avSkipped.Length} do not run at all, so a project that is entirely Avalonia still gives exit 3.");
+            o.WriteLine("  Visible focus compares the pixels before and after focus arrives: FocusAdorner=\"{x:Null}\" hides it on a");
+            o.WriteLine("  Button, CheckBox, Slider and others, while a TextBox, ComboBox, NumericUpDown or ListBox still recolours");
+            o.WriteLine("  its own border; FocusAdorner is not inherited from a container.");
+            if (avSkipped.Length == 0)
+                o.WriteLine($"  All {avRan.Length} groups run on Avalonia files, but they do not count toward the share this tool analyses, so a project that is entirely Avalonia still gives exit 3.");
+            else
+            {
+                o.WriteLine($"  The {avRan.Length} group(s) measured on Avalonia, which do run: {string.Join(", ", avRan.Select(c => c.En))}.");
+                o.WriteLine($"  The other {avSkipped.Length} do not run at all, so a project that is entirely Avalonia still gives exit 3.");
+            }
             o.WriteLine("  What was measured is the AutomationPeer layer; how it is handed to UIA, AT-SPI or");
             o.WriteLine("  NSAccessibility was not. Under an App.axaml that is not FluentTheme, or none, names are not judged.");
         }

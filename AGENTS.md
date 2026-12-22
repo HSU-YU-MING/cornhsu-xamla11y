@@ -40,6 +40,7 @@
 | Avalonia 的點擊目標大小 | `SizeRule`（`Fw.Avalonia`）＋`AvaloniaNames.ThemeMinimum`＋`AvaloniaNameRule.SizeGate`，真值 `prototype/AvaloniaOracle/facts/avalonia-sizes.txt`（`--sizes` 重量，`AvaloniaTargetSizeTests` 逐列對），見「Avalonia：target-size 接上」 |
 | Avalonia 的鍵盤三組 | `Rules/AvaloniaKeyboardRule.cs`＋`AvaloniaNames` 的鍵盤表，真值 `prototype/AvaloniaOracle/facts/avalonia-keys.txt`（`--keys` 重量，`AvaloniaKeyboardTests` 逐列對），見「Avalonia：鍵盤三組接上」 |
 | Avalonia 的名稱含畫面的字、名稱一樣 | `Rules/AvaloniaVisibleTextRule.cs`、`Rules/AvaloniaSameNameRule.cs`＋`AvaloniaNames.Drawn`，真值 `prototype/AvaloniaOracle/facts/avalonia-texts.txt`（`--texts` 重量，`AvaloniaTextRulesTests` 逐支對），見「Avalonia：名稱含畫面的字、名稱一樣接上」 |
+| Avalonia 的焦點看得見 | `Rules/AvaloniaFocusRule.cs`＋`AvaloniaNames.FocusOwnLook`／`FocusOffHides`，真值 `prototype/AvaloniaOracle/facts/avalonia-focus.txt`（`--focus` 重量，`AvaloniaFocusTests` 逐支對），見「Avalonia：焦點看得見接上」 |
 | 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
@@ -1593,7 +1594,7 @@ mouse（只能用滑鼠）、tab-order（Tab 到不了）、silent-stops（停�
 `TabStopFalseMeasured`、`AccessKeyWorks`、`HotKeyWorks`）。真值是 `prototype/AvaloniaOracle/Keys.cs`
 （`--keys`），凍在 `facts/avalonia-keys.txt`：`tab|` 從 `Kt_Start` 真的按 Tab 停在哪、`view|` 在不在自動化樹上、
 `act|` 按 Enter／空白鍵滑鼠的處理器跑幾次。`AvaloniaKeyboardTests` 前半段逐張表對凍結表（兩個方向都釘），後半段是規則。
-跑完之後 `AvaloniaRules.Ran` 是 10 組，那句話變成「10 組跑了、1 組沒跑」（焦點）；**那道 exit 3 的門照舊。**
+跑完之後 `AvaloniaRules.Ran` 是 10 組，那句話變成「10 組跑了、1 組沒跑」（焦點；第六輪接上，見下一節）；**那道 exit 3 的門照舊。**
 
 ### 量到跟 WPF、WinUI 不一樣的
 
@@ -1642,6 +1643,59 @@ KeyEventsPage、WinUIEmbedSample 是**可聚焦、自己處理 KeyDown 的 Canva
 
 它們靠的是本地寫的值（`IsTabStop="False"`、`Focusable="True"`）加 AutomationPeer 的程式碼（`IsControlElement`），不是主題給的預設。
 主題能改的那一半（樣式設 Focusable／IsTabStop／AccessibilityView）由「樣式可能設」那一道門接。
+
+## Avalonia：焦點看得見接上（2026-12-22，AvaloniaOracle 第六輪）
+
+規則在 `Rules/AvaloniaFocusRule.cs`，兩張表在 `AvaloniaNames`（`FocusOwnLook`、`FocusOffHides`），樣式那一段在 `AvaloniaNameRule`
+（`AdornersFor`、`FocusStyleMayApply`）。真值是 `prototype/AvaloniaOracle/Focus.cs`（`--focus`），凍在 `facts/avalonia-focus.txt`：
+每一支探針包在自己的 `Border Padding="10"` 裡，焦點放在中性按鈕拍一張那一格，`Focus(NavigationMethod.Tab)` 之後再拍一張，
+數任一色版差超過 24 的像素，收成類別（0 → none、<50 → trace、≥100 → visible，中間的照數字印成漂移）。
+正向對照是預設 Button（不是 visible 就 exit 2）；`Fc_TabPressed` 是真的按一下 Tab 走進來的，答案跟 `Focus(Tab)` 一樣。
+`AVALONIA_ORACLE_DUMP=<資料夾>` 存前後兩張 PNG。`AvaloniaFocusTests.Every_probe_agrees_with_the_oracle` 把 `Focus.cs` 的每一支原樣交給規則對答案。
+跑完之後 `AvaloniaRules.Ran` 是 **11 組**。
+
+### 量到的
+
+| | 結果 |
+|---|---|
+| 什麼都沒寫（含可聚焦的 Border、Grid、TextBlock、ContentControl、UserControl、TemplatedControl） | 看得見 |
+| 換掉 `Template` 或 `Theme` | **看得見**（跟 WinUI 一樣，跟 WPF 的直覺相反） |
+| `FocusAdorner="{x:Null}"`（本地或樣式）：按鈕家族、Slider、SelectableTextBlock、ListBoxItem、上面那幾種容器 | 看不見 |
+| 同上：TextBox、ComboBox、NumericUpDown、ListBox | 看得見（自己的框變色；ListBox 是項目畫的） |
+| 換成 `FocusAdornerTemplate`：紅框 | 看得見；`BorderBrush="Transparent"` 看不見 |
+| 寫在容器上（`StackPanel FocusAdorner="{x:Null}"`） | 裡面的按鈕**照樣看得見**：不往下傳 |
+| 關掉之後另寫 `:focus-visible` 樣式畫框 | 看得見 |
+| `AdornerLayer.DefaultFocusAdorner="{x:Null}"` | XAML 載不進來（只能綁定），沒有探針 |
+
+### 判定層：只判有人寫了「關掉」的
+
+本地值先看、再看樣式；本地看得見或所有樣式 Setter 都看得見 → 不是候選（`focus` 是 gate 那一項，灌水的教訓見坑 134）。
+接著：範本零件 → NotJudged；主題不是 FluentTheme → NotJudged；停不到（自己或祖先 `IsEnabled`／`IsVisible` 是 False、
+`Focusable="False"`、預設停不到的型別沒寫 `Focusable="True"`）→ NotJudged；讀不懂的值 → Blocked；
+**樣式不確定套得到**（別的檔、帶 class 或後代選擇器、ControlTheme）→ NotJudged；型別不認得 → Blocked（treatAs）；
+`FocusOwnLook` → Pass；不在 `FocusOffHides` → Blocked；專案有 `:focus` 樣式可能套得到 → Blocked；`GotFocus`／`LostFocus` → NotJudged；
+程式碼改 FocusAdorner／BorderBrush／Background／Classes → Blocked；其餘報，樣式的話一份報一次。
+⚠ 「確定套得到」只認：Style 擺在這個元素或祖先的 `*.Styles` 裡，而選擇器某一段是單純型別（可帶 `#name`）。
+
+### `Trust` 那句話：門照舊，句子換掉
+
+十一組都跑之後「其餘 0 組沒跑」不通，換成講機制（跟 WinUI 第十二輪同一句形狀）：
+「all N XAML file(s) are Avalonia: all 11 rule groups ran on them, but Avalonia files do not count toward the share…」。
+⚠ **分母沒動**：WinUI 走到同一步時改不改分母是使用者定的（「那道門的分母」那一節最後），Avalonia 的也一樣，**沒問過就不動**。
+`rules` 的框架那一行在沒有不跑的組時改印「讀，11 組都查」。
+
+### 語料：0 筆 finding、退出碼與可解析率一個都沒變、兩張凍結表 0 列漂移
+
+候選 538 個（avalonia 299、semi-avalonia 182、fluentavalonia 36、ursa 12、sukiui 9），全部 NotJudged：
+主題不是 FluentTheme 394、專案的樣式可能關掉焦點框 76、範本零件 68。語料上本地寫 `FocusAdorner` 的 0 處；
+寫在樣式裡的都在主題函式庫（Semi、FluentAvalonia、ursa…），imageglass 那幾份是換成看得見的雙層框（不是候選）。
+跟 WinUI 焦點那一組同一句話：**別因為語料是 0 就把它當成白做、拿掉**。
+
+### 變異驗過（二十個）
+
+`FocusOwnLook` 少 TextBox、`FocusOffHides` 少 Button、本地看得見也算候選、樣式全看得見也算、`Applies` 永遠真、單純型別永遠真、
+ControlTheme 當確定、預設停不到的不看 Focusable、祖先 IsVisible 不看、`:focus` 樣式不看、`/template/` 不切、框線粗細不看、
+樣式每個元素都報、主題門拿掉、本地不贏樣式、程式碼不看、GotFocus 不看、透明當看得見、範本零件也判、讀不懂當關掉 —— 每一個都至少紅 1 條。
 
 ## 不要「修正」的設計
 

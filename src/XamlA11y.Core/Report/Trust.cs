@@ -78,7 +78,7 @@ public static class Trust
         var notAnalysed = winUiAnalysed ? r.Foreign.Count - namesOnly : r.Foreign.Count;
         var analysed = r.Files - notAnalysed;
         var what = winUiAnalysed && namesOnly > 0 ? lang.T("WPF or WinUI/UWP", "WPF 或 WinUI／UWP") : "WPF";
-        // ⚠ Avalonia 的檔只跑量過的那幾組（AvaloniaRules.Ran：名稱四組 ＋ target-size ＋ 名稱含畫面的字 ＋ 名稱一樣），永遠算「只查了部分組」，也永遠不進分析得到的那一份
+        // ⚠ Avalonia 的檔（AvaloniaRules.Ran，第六輪之後十一組都跑）照舊算「只查了部分組」、不進分析得到的那一份 —— 改不改是使用者的決定
         var avalonia = r.AvaloniaNamed.Count;
         var partial = (winUiAnalysed ? 0 : namesOnly) + avalonia;
         string Only(string en, string zh) => partial == 0 ? "" : lang.T($" ({partial} checked for some groups only)", $"（其中 {partial} 個只查了部分組）");
@@ -89,6 +89,12 @@ public static class Trust
             {
                 var ranOnAvalonia = r.On.Count(c => Rules.AvaloniaRules.Ran.Contains(c.Check));
                 var notOnAvalonia = r.On.Count() - ranOnAvalonia;
+                // ⚠ 第六輪之後十一組都在 Avalonia 上跑了，「其餘 0 組沒跑」是一句不通的話 —— 而這道門照舊開火
+                //   （分母還是 Foreign；WinUI 走到同一步時改不改分母是使用者定的，Avalonia 的也一樣）。跟 WinUI 第十二輪同一個講法。
+                if (notOnAvalonia == 0)
+                    return Say(
+                        string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia: all {ranOnAvalonia} rule groups ran on them, but Avalonia files do not count toward the share of the project this tool analyses"),
+                        string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia：{ranOnAvalonia} 組規則都跑過了，但 Avalonia 的檔不算進這支工具分析得到的那一份"));
                 return Say(
                     string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia: the {ranOnAvalonia} group(s) measured on Avalonia did run on them, but the other {notOnAvalonia} group(s) were measured on WPF and did not run at all"),
                     string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia：量過 Avalonia 的那 {ranOnAvalonia} 組真的跑過了，但其餘 {notOnAvalonia} 組是對 WPF 實查出來的、一條都沒跑"));

@@ -13,7 +13,7 @@ namespace XamlA11y.Core.Rules;
 /// </summary>
 public static class AvaloniaRules
 {
-    public static readonly string[] Ran = [.. WinUiNameRule.Reports, Checks.TargetSize, Checks.VisibleText, Checks.SameNames, Checks.Mouse, Checks.TabOrder, Checks.SilentStops];
+    public static readonly string[] Ran = [.. WinUiNameRule.Reports, Checks.TargetSize, Checks.VisibleText, Checks.SameNames, Checks.Mouse, Checks.TabOrder, Checks.SilentStops, Checks.Focus];
 }
 
 /// <summary>
@@ -164,6 +164,11 @@ internal static class AvaloniaNameRule
 
     /// <summary>專案的樣式可能把它藏起來或停用嗎（名稱一樣那一組用）。</summary>
     internal static bool StyleMayHide(Context ctx, XElement e) => Scope.Of(ctx.Project).StyleMayHide(e);
+
+    /// <summary>焦點那一組用：選得到這個元素、設了 FocusAdorner 的樣式（見 <see cref="Scope.AdornersFor"/>）。</summary>
+    internal static List<(XElement Setter, XElement Owner, bool Certain)> AdornersFor(Context ctx, XElement e) => Scope.Of(ctx.Project).AdornersFor(e);
+
+    internal static bool FocusStyleMayApply(Context ctx, XElement e) => Scope.Of(ctx.Project).FocusStyleMayApply(e);
 
     // ── 「沒有名稱」後面接的那一句 ──
     private const string TipHint = "its ToolTip.Tip does not become the name in Avalonia";
@@ -536,6 +541,8 @@ internal static class AvaloniaNameRule
         private readonly List<(string[] Alternatives, HashSet<string> Sets)> _styles = [];
         private readonly Dictionary<string, string?> _density = new(StringComparer.Ordinal);
         private readonly HashSet<string> _typedThemes = new(StringComparer.Ordinal);
+        private readonly List<(string[] Alternatives, XElement Setter, XElement Owner)> _adorners = [];
+        private readonly List<string[]> _focusStyles = [];
 
         /// <summary>樣式會設、而且會動到點擊範圍大小的屬性（target-size 用）。</summary>
         internal static readonly HashSet<string> SizeProps = new(StringComparer.Ordinal)
@@ -591,12 +598,19 @@ internal static class AvaloniaNameRule
                     if (el.Name == Ava + "Style" && (string?)el.Attribute("Selector") is { } selector)
                     {
                         if (SetsOf(el) is { } sets) scope._styles.Add((Effective(el, selector, memo), sets));
+                        if (AdornerSetter(el) is { } adorner) scope._adorners.Add((Effective(el, selector, memo), adorner, el));
+                        if (selector.Contains(":focus", StringComparison.Ordinal)) scope._focusStyles.Add(Effective(el, selector, memo));
                     }
                     else if (el.Name == Ava + "ControlTheme"
                              && ((string?)el.Attribute(XName.Get("Key", Markup.XamlNamespace)))?.Contains("x:Type", StringComparison.Ordinal) == true
                              && Markup.TypeName((string?)el.Attribute("TargetType")) is { } type
                              && SetsOf(el) is { } themeSets)
                         scope._styles.Add(([type], themeSets));
+                    if (el.Name == Ava + "ControlTheme"
+                        && ((string?)el.Attribute(XName.Get("Key", Markup.XamlNamespace)))?.Contains("x:Type", StringComparison.Ordinal) == true
+                        && Markup.TypeName((string?)el.Attribute("TargetType")) is { } adorned
+                        && AdornerSetter(el) is { } themeAdorner)
+                        scope._adorners.Add(([adorned], themeAdorner, el));
                     // ⚠ 以型別為鍵的 ControlTheme **取代** FluentTheme 給那個型別的預設主題（含最小尺寸），不論它設了什麼
                     if (el.Name == Ava + "ControlTheme"
                         && ((string?)el.Attribute(XName.Get("Key", Markup.XamlNamespace)))?.Contains("x:Type", StringComparison.Ordinal) == true
@@ -614,6 +628,46 @@ internal static class AvaloniaNameRule
         {
             "Focusable", "IsTabStop", "KeyboardNavigation.IsTabStop", "KeyboardNavigation.TabNavigation", "AutomationProperties.AccessibilityView",
         };
+
+        /// <summary>這份樣式或 ControlTheme 自己的 <c>FocusAdorner</c> Setter（巢狀樣式裡的不算，那些各自是一份）。</summary>
+        private static XElement? AdornerSetter(XElement styleOrTheme) =>
+            styleOrTheme.Elements().SelectMany(c => c.Name.LocalName.EndsWith(".Setters", StringComparison.Ordinal) ? c.Elements() : [c])
+                .FirstOrDefault(s => s.Name.LocalName == "Setter" && ((string?)s.Attribute("Property"))?.Trim() == "FocusAdorner");
+
+        /// <summary>
+        /// 選得到這個元素、而且設了 <c>FocusAdorner</c> 的樣式。<c>Certain</c>：一定套得到 —— 樣式就在元素自己或祖先的
+        /// <c>.Styles</c> 裡（同一份檔），選擇器只有型別（可帶 <c>#名字</c>）。其餘（別的檔、ControlTheme、帶 class 或偽類、
+        /// 後代選擇器）都只是「可能」：<see cref="Matches"/> 只看最後一段，選擇器讀得比實際寬。
+        /// </summary>
+        public List<(XElement Setter, XElement Owner, bool Certain)> AdornersFor(XElement e)
+        {
+            var found = new List<(XElement, XElement, bool)>();
+            foreach (var (alternatives, setter, owner) in _adorners)
+            {
+                var hits = alternatives.Where(a => Matches(a, e)).ToList();
+                if (hits.Count == 0) continue;
+                found.Add((setter, owner, owner.Name == Ava + "Style" && hits.Any(PlainType) && Applies(owner, e)));
+            }
+            return found;
+        }
+
+        private static bool PlainType(string alternative) =>
+            System.Text.RegularExpressions.Regex.IsMatch(alternative.Trim(), @"^[A-Za-z_][A-Za-z0-9_|]*(#[A-Za-z0-9_-]+)?$");
+
+        private static bool Applies(XElement style, XElement e) =>
+            style.Parent is { } list && list.Name.LocalName.EndsWith(".Styles", StringComparison.Ordinal)
+            && list.Parent is { } host && (host == e || e.Ancestors().Contains(host));
+
+        /// <summary>
+        /// 專案裡有 <c>:focus</c>／<c>:focus-visible</c>／<c>:focus-within</c> 的樣式選得到它（<c>/template/</c> 之前那一段選它就算）——
+        /// 那份樣式可能自己畫焦點（Fc_FocusVisibleStyle 量到看得見）。
+        /// </summary>
+        public bool FocusStyleMayApply(XElement e) =>
+            _focusStyles.Any(alternatives => alternatives.Any(a =>
+            {
+                var cut = a.IndexOf("/template/", StringComparison.Ordinal);
+                return Matches(cut < 0 ? a : a[..cut].Trim(), e);
+            }));
 
         /// <summary>這份樣式設的屬性；一個名稱相關的都沒有就回 null（那份樣式跟這條規則無關）。</summary>
         private static HashSet<string>? SetsOf(XElement styleOrTheme)

@@ -285,4 +285,27 @@ public static class AvaloniaNames
     /// <summary>鍵盤三組認得的型別（判專案自己的類別時沿基底往上找到這裡面的第一個）。</summary>
     public static bool KeyboardKnown(string control) =>
         TabStops.Contains(control) || NotTabStops.Contains(control) || Items.Contains(control) || control == "MenuItem";
+
+    // ── 焦點看得見（AvaloniaOracle 第六輪，facts/avalonia-focus.txt）──
+    // 量法：每一支探針包在自己的格子裡，焦點放在別處拍一張、Focus(NavigationMethod.Tab) 移進來再拍一張，比那一格的像素。
+    // 正向對照是預設的 Button（一定要 visible，不然 --focus exit 2）。
+    // ⚠ 預設每一種都看得見，連寫了 Focusable="True" 的 Border、自己的 TemplatedControl 都是（FluentTheme 的 DefaultFocusAdorner
+    //   畫在誰外面都一樣）；換範本、換 Theme 也照樣看得見 —— 所以這一組只判「有人把 FocusAdorner 關掉」。
+
+    /// <summary>
+    /// <c>FocusAdorner="{x:Null}"</c> 之後**還是看得見**的型別：自己的框線會變色（Fc_NoAdornerTextBox、ComboBox、NumericUpDown），
+    /// 或焦點落在項目上、項目的焦點框還在（Fc_NoAdornerListBox）。
+    /// </summary>
+    public static readonly HashSet<string> FocusOwnLook = new(StringComparer.Ordinal) { "TextBox", "ComboBox", "NumericUpDown", "ListBox" };
+
+    /// <summary><c>FocusAdorner="{x:Null}"</c> 之後**一個像素都不變**的型別（focus|Fc_NoAdorner*|none）。</summary>
+    public static readonly HashSet<string> FocusOffHides = new(StringComparer.Ordinal)
+    {
+        "Button", "RepeatButton", "ToggleButton", "CheckBox", "RadioButton", "ToggleSwitch", "HyperlinkButton", "SplitButton",
+        "DropDownButton", "Slider", "SelectableTextBlock", "ListBoxItem", "Border", "Grid", "TextBlock", "ContentControl",
+        "UserControl", "TemplatedControl",
+    };
+
+    /// <summary>焦點那一組認得的型別（專案自己的類別沿基底往上找到這裡面的第一個）。</summary>
+    public static bool FocusKnown(string control) => FocusOwnLook.Contains(control) || FocusOffHides.Contains(control) || KeyboardKnown(control);
 }

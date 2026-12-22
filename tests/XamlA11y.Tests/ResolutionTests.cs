@@ -259,8 +259,9 @@ public sealed class ResolutionTests
         using var av = new Folder();
         for (var i = 0; i < 6; i++) av.Add($"Av{i}.axaml", AvaloniaFile);
         var a = av.Run("audit", av.Root).Out + av.Run("audit", av.Root).Err;
-        // 量過的那幾組（名稱四組 ＋ target-size ＋ 名稱含畫面的字 ＋ 名稱一樣 ＋ 鍵盤三組）在 Avalonia 上真的跑了，其餘的沒跑：照實講，不要說成「一個都不是 WPF」那種什麼都沒查的話
-        Assert.Contains("all 6 XAML file(s) are Avalonia: the 10 group(s) measured on Avalonia did run on them, but the other 1 group(s)", a, StringComparison.Ordinal);
+        // 第六輪之後十一組都在 Avalonia 上跑了：照實講，不要說成「一個都不是 WPF」那種什麼都沒查的話，也不要說「其餘 0 組沒跑」
+        Assert.Contains($"all 6 XAML file(s) are Avalonia: all {XamlA11y.Core.Rules.AvaloniaRules.Ran.Length} rule groups ran on them, but Avalonia files do not count toward the share", a, StringComparison.Ordinal);
+        Assert.DoesNotContain("did not run at all", a, StringComparison.Ordinal);
         // ⚠ 對照組：Avalonia 那邊**不准**出現 WinUI 那句，不然兩種又混成一句了
         Assert.DoesNotContain("WinUI/UWP", a, StringComparison.Ordinal);
     }

@@ -128,9 +128,9 @@ public static class Auditor
 
         // ⚠ Avalonia：只跑量過的那幾組 —— 名稱那四組（AvaloniaOracle 第二輪，facts/avalonia-names.txt）、
         //   target-size（第三輪，facts/avalonia-sizes.txt）、名稱含畫面的字與名稱一樣（第四輪，facts/avalonia-texts.txt）、
-        //   鍵盤三組（第五輪，facts/avalonia-keys.txt）。
-        //   其餘幾組在 Avalonia 上一條都沒量過，不套。
+        //   鍵盤三組（第五輪，facts/avalonia-keys.txt）、焦點看得見（第六輪，facts/avalonia-focus.txt）。十一組都跑了。
         ctx.RanOn(AvaloniaRules.Ran, project.AvaloniaDocs.Count);
+        var avaloniaFocusReported = new HashSet<System.Xml.Linq.XElement>(ReferenceEqualityComparer.Instance);
         foreach (var doc in project.AvaloniaDocs)
             foreach (var e in doc.Root.DescendantsAndSelf())
             {
@@ -140,6 +140,7 @@ public static class Auditor
                 AvaloniaVisibleTextRule.Check(ctx, doc.Doc, doc.File, e);
                 AvaloniaSameNameRule.Check(ctx, doc.Doc, doc.File, e);
                 AvaloniaKeyboardRule.Check(ctx, doc.Doc, doc.File, e);
+                AvaloniaFocusRule.Check(ctx, doc.File, e, avaloniaFocusReported);
             }
 
         FocusRule.Check(ctx);

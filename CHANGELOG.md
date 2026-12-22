@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **Avalonia 的檔也判焦點看得見（`focus`）了，十一組都在 Avalonia 上跑**：照對 Avalonia 12.2.2（FluentTheme、headless Skia）實量的第六輪探針
+  （`prototype/AvaloniaOracle/facts/avalonia-focus.txt`：52 支，焦點從中性按鈕移進來前後比那一格的像素，預設 Button 是正向對照，
+  另有一支真的按 Tab 走進來的）。只判有人寫了「關掉」的：`FocusAdorner="{x:Null}"`（本地、或確定套得到的樣式），
+  或換成一個什麼都不畫的 `FocusAdornerTemplate`。量到的：Button、CheckBox、RadioButton、ToggleSwitch、Slider、ListBoxItem 等關掉就看不見；
+  **TextBox、ComboBox、NumericUpDown、ListBox 自己的框還會變色**（Pass）；換掉範本或 Theme 照樣看得見；**`FocusAdorner` 不會從容器往下傳**；
+  換成一個看得見的框、或另寫 `:focus-visible` 樣式自己畫，都看得見（前者不是候選、後者擋著）。
+  沒量過的型別、讀不懂的值、可能套得到的樣式、程式碼改外觀的都不判或擋著；主題不是 FluentTheme 的不判。
+  「N 組跑了、M 組沒跑」那句在十一組都跑時改講機制：**Avalonia 的檔照舊不算進分析得到的那一份，整包都是 Avalonia 的專案照樣 exit 3**
+  （WinUI 走到同一步時改不改分母是使用者定的，這裡沒有動）。
+  語料：**0 筆新 finding、退出碼與可解析率一個都沒變、兩張凍結表 0 列漂移**。候選 538 個（avalonia 299、semi-avalonia 182、fluentavalonia 36、
+  ursa 12、sukiui 9）全部不判：幾乎都是主題不是 FluentTheme，其次是專案樣式可能關掉焦點框、範本零件。語料上沒有一處本地寫 `FocusAdorner`，
+  寫在樣式裡的都在主題函式庫，imageglass 那幾份是換成一個看得見的雙層框。
 - **Avalonia 的檔也判鍵盤三組了**：只能用滑鼠（`mouse`）、Tab 到不了（`tab-order`）、停到了卻沒聲音（`silent-stops`），
   照對 Avalonia 12.2.2（FluentTheme、headless）實量的第五輪探針（`prototype/AvaloniaOracle/facts/avalonia-keys.txt`：
   113 支真的按 Tab 的探針、25 支按 Enter／空白鍵的探針，Button 的 Click 是正向對照）。**不是從 WPF 或 WinUI 搬過來的**，量到不一樣的：
