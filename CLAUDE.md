@@ -38,6 +38,7 @@
 | 匯出端怎麼量文字排出來多寬多高 | `prototype/UiaOracle/TextCapture.cs`（字型一定要帶到畫面上；「被切掉」是觀測不是推論；可用寬與可用高**同一趟**取祖先交集 —— `actualHeight` 不是可用高，那是文字自己的高度） |
 | Avalonia 的名稱（名稱那四組） | `Rules/AvaloniaNameRule.cs`＋`Analysis/AvaloniaNames.cs`，真值 `prototype/AvaloniaOracle/facts/avalonia-names.txt`（`AvaloniaNameTests` 逐支對），見「Avalonia：名稱那四組接上」 |
 | Avalonia 的點擊目標大小 | `SizeRule`（`Fw.Avalonia`）＋`AvaloniaNames.ThemeMinimum`＋`AvaloniaNameRule.SizeGate`，真值 `prototype/AvaloniaOracle/facts/avalonia-sizes.txt`（`--sizes` 重量，`AvaloniaTargetSizeTests` 逐列對），見「Avalonia：target-size 接上」 |
+| Avalonia 的鍵盤三組 | `Rules/AvaloniaKeyboardRule.cs`＋`AvaloniaNames` 的鍵盤表，真值 `prototype/AvaloniaOracle/facts/avalonia-keys.txt`（`--keys` 重量，`AvaloniaKeyboardTests` 逐列對），見「Avalonia：鍵盤三組接上」 |
 | Avalonia 的名稱含畫面的字、名稱一樣 | `Rules/AvaloniaVisibleTextRule.cs`、`Rules/AvaloniaSameNameRule.cs`＋`AvaloniaNames.Drawn`，真值 `prototype/AvaloniaOracle/facts/avalonia-texts.txt`（`--texts` 重量，`AvaloniaTextRulesTests` 逐支對），見「Avalonia：名稱含畫面的字、名稱一樣接上」 |
 | 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
@@ -1584,6 +1585,63 @@ target-size 在 7 個有 Avalonia 檔的專案上多了候選：imageglass 5 筆
 名稱含畫面的字有 193 個走到「沒有明寫名稱」、3565 個被門擋下（幾乎全是主題不是 FluentTheme），**沒有一個走到比對**。
 路徑真的被跑到是測試與 12 個變異證明的（拿掉底線處理、RepeatButton、Focusable、Classes、樣式、程式碼、主題、LabeledBy、
 `.axaml.cs`、VaryProps、ContentTemplate、GroupName —— 每一個都至少紅 1 條）。
+
+## Avalonia：鍵盤三組接上（2026-12-22，AvaloniaOracle 第五輪）
+
+mouse（只能用滑鼠）、tab-order（Tab 到不了）、silent-stops（停到了卻沒聲音）。規則在 `Rules/AvaloniaKeyboardRule.cs`，
+量過的表在 `AvaloniaNames` 的鍵盤那一段（`TabStops`、`NotTabStops`、`FocusableStops`、`SilentStops`、`KeysDoNotTap`、
+`TabStopFalseMeasured`、`AccessKeyWorks`、`HotKeyWorks`）。真值是 `prototype/AvaloniaOracle/Keys.cs`
+（`--keys`），凍在 `facts/avalonia-keys.txt`：`tab|` 從 `Kt_Start` 真的按 Tab 停在哪、`view|` 在不在自動化樹上、
+`act|` 按 Enter／空白鍵滑鼠的處理器跑幾次。`AvaloniaKeyboardTests` 前半段逐張表對凍結表（兩個方向都釘），後半段是規則。
+跑完之後 `AvaloniaRules.Ran` 是 10 組，那句話變成「10 組跑了、1 組沒跑」（焦點）；**那道 exit 3 的門照舊。**
+
+### 量到跟 WPF、WinUI 不一樣的
+
+| | Avalonia | WPF | WinUI |
+|---|---|---|---|
+| `ContentControl` 預設停得到 Tab | **不會** | 會 | 會 |
+| `UserControl` 預設停得到 Tab | 不會 | 會 | 不會 |
+| 停得到的 `ContentControl`／`Border` 寫了 `AutomationProperties.Name` | **還是不在樹上** | 不在 | 進樹 |
+| 停得到的 `UserControl` | 在樹上 | — | 不在 |
+| 讓它停 | `Focusable="True"`；Label 還要 `IsTabStop="True"`；只寫 `IsTabStop="True"` 不夠 | — | `IsTabStop="True"` |
+| 放回樹上 | `AutomationProperties.AccessibilityView="Control"` | — | — |
+| `IsTabStop="False"` 的 `NumericUpDown`、`ListBox` | **照樣停在裡面** | — | — |
+| `RepeatButton` 的存取鍵 | **按不下去** | — | — |
+| `SelectableTextBlock` | 預設就停得到 | — | TextBlock 開選取也停不到 |
+
+### 門
+
+- **mouse-only**：真的控制項（`TabStops` 去掉 SelectableTextBlock、項目、MenuItem）不是候選；型別不在 `NotTabStops` → Blocked。
+  依序：根元素、拖曳、包著真的控制項（**含專案自己的類別**，沿 C# 基底走 `Project.AvaloniaBaseOf`）、清單項目範本、
+  在真的控制項裡、範本零件 → NotJudged；**主題不是 FluentTheme → NotJudged**（「預設停不停得到」是在 FluentTheme 底下量的，
+  不套主題的對照崩潰了所以沒證明跟主題無關）；Focusable／IsTabStop 綁定、本地 Theme、樣式可能設 → NotJudged；
+  停得到又有 KeyDown／KeyBindings → NotJudged；停得到而型別不在 `KeysDoNotTap` → Blocked；同一個動作 → NotJudged；
+  code-behind 處理按鍵 → Blocked。訊息分「cannot reach it」與「can only focus it, not activate it」。
+- **tab-order**：候選只有 `TabStopFalseMeasured`（十二種），沒寫任何開關的不算檢查過（坑 26）。
+  `IsTabStop`、`KeyboardNavigation.IsTabStop`、`Focusable` 三種寫法十二種都量過（第一版只量了四種，語料上一百多處落在「沒量過」，補量之後全部是跳過）；
+  停用或藏起來的（自己或祖先 `IsEnabled`／`IsVisible` 是 False）不是候選 —— 本來就停不到，imageglass 的唯讀摘要就是這樣被誤報的。存取鍵（量過的五種，**`__` 不算**）、
+  Button 的 HotKey、同一個命令（Button 或 KeyBinding）→ Pass。
+- **silent-stops**：只看**明寫** `Focusable="True"` 而型別（或專案類別的基底）在 `SilentStops` 的；類別鏈上自己處理 peer 的不是候選。
+  `AccessibilityView="Control"` → Pass、別的值 → NotJudged；TabNavigation 是 None／Once 的容器、範本、GotFocus、程式碼、樣式 → NotJudged；
+  已經報了 mouse-only 的不重報。專案自己的類別一個類別報一次（跟 WPF、WinUI 同形狀）。
+- 樣式查詢走 `Scope.SetsOf`，這一輪多收了 `KeyProps`（Focusable、IsTabStop、KeyboardNavigation.*、AccessibilityView）。
+  只會讓多一些樣式被記住，名稱、大小那幾支問的屬性沒變。
+
+### 語料：+10 筆、退出碼與可解析率一個都沒變
+
+sukiui +7、avalonia +3，每一筆都開過原始檔：sukiui 的擬物控制項（GuardedToggle、HingeSlider、RotaryKnob…）與 avalonia 的
+KeyEventsPage、WinUIEmbedSample 是**可聚焦、自己處理 KeyDown 的 Canvas／Grid／Border** —— 鍵盤用得了，但不在自動化樹上，
+螢幕閱讀器停在那裡什麼都不念，code-behind 也沒有任何 Automation 的東西。avalonia 那 1 筆 not-in-tab-order 是 ButtonsPage 刻意示範的
+`KeyboardNavigation.IsTabStop="False"`。tab-order 的候選其餘幾乎全是範本零件（NotJudged）。
+⚠ 第一版多 4 筆 imageglass 的假紅燈：`IsEnabled="False" IsHitTestVisible="False" Focusable="False"` 的勾選框是唯讀摘要。
+停用的本來就停不到（第四輪量過），所以停用或藏起來的不是候選 —— WPF 那支 TabRule 沒這道門，**沒有順手改它**（會搬它的語料基準）。
+⚠ 第一版 `KeyboardNavigation.IsTabStop`／`Focusable` 只量了四種，語料上一百多處落在「沒量過」；補量剩下八種（16 支探針）全部是跳過，
+那張四種的表與那道門拿掉了。
+
+### 為什麼 tab-order 與 silent-stops 不套主題門
+
+它們靠的是本地寫的值（`IsTabStop="False"`、`Focusable="True"`）加 AutomationPeer 的程式碼（`IsControlElement`），不是主題給的預設。
+主題能改的那一半（樣式設 Focusable／IsTabStop／AccessibilityView）由「樣式可能設」那一道門接。
 
 ## 不要「修正」的設計
 

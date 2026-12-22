@@ -199,7 +199,7 @@ Every rule group now runs on WinUI files, and they count toward the share of the
 analyses, the same as WPF files. A project whose judged share is below `--min-coverage` (default 60%)
 still gives exit 3, with that as the reason.
 
-**On Avalonia files the name groups, target size, visible text and same names run**, measured on Avalonia itself: a headless Avalonia 12 with
+**On Avalonia files the name groups, target size, visible text, same names and the three keyboard groups run**, measured on Avalonia itself: a headless Avalonia 12 with
 FluentTheme, asking each control's `AutomationPeer` for its name and where Tab stops. Avalonia
 flattens nested content into one string the way WPF does, but an `Expander`'s focus stops on its
 header button (a name on the `Expander` itself does not reach it), a `TreeViewItem`'s `Header` is
@@ -208,10 +208,15 @@ not its name, a `MenuItem` only takes a string `Header`, and `Label.Target`, `Wa
 not others — and not the same ones as WinUI: a `<CheckBox Height="20"/>` lays out 32 high, a `TextBox` at
 least 64×32, while a `RadioButton` written 20 wide stays 20 (on WinUI it becomes 120). Visible text and same names
 read the text Avalonia really draws: `Content="_Save"` is drawn as *Save* while the accessible name keeps the
-underscore (a `RepeatButton` draws it as written), and real Tab presses decide which controls can be reached. What was measured is the `AutomationPeer` layer; how Avalonia hands it to
-UIA, AT-SPI or NSAccessibility was not. Names and sizes are only judged under an `App.axaml` that applies
+underscore (a `RepeatButton` draws it as written), and real Tab presses decide which controls can be reached.
+The keyboard groups come from real Tab, Enter and Space presses too, and two answers differ from WPF: a
+`ContentControl` or `UserControl` is **not** a Tab stop until it says `Focusable="True"`, and a focusable
+`Border` or `ContentControl` stays out of the automation tree **even with an `AutomationProperties.Name`**
+(`AutomationProperties.AccessibilityView="Control"` puts it back). `IsTabStop="False"` does not take a
+`NumericUpDown` or `ListBox` out of the Tab order — its text box or items still stop — so those are not reported. What was measured is the `AutomationPeer` layer; how Avalonia hands it to
+UIA, AT-SPI or NSAccessibility was not. Names, sizes and mouse-only controls are only judged under an `App.axaml` that applies
 `FluentTheme` — another theme, or no `App.axaml` above the file (a control library), is reported as
-*not judged*, not guessed. The other groups were measured on WPF and do not run on Avalonia files,
+*not judged*, not guessed. Visible focus was measured on WPF only and does not run on Avalonia files,
 so a project that is entirely Avalonia still gives exit 3.
 
 MAUI means TalkBack and VoiceOver: two more sets of rules, not a port.

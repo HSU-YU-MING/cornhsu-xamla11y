@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **Avalonia 的檔也判鍵盤三組了**：只能用滑鼠（`mouse`）、Tab 到不了（`tab-order`）、停到了卻沒聲音（`silent-stops`），
+  照對 Avalonia 12.2.2（FluentTheme、headless）實量的第五輪探針（`prototype/AvaloniaOracle/facts/avalonia-keys.txt`：
+  113 支真的按 Tab 的探針、25 支按 Enter／空白鍵的探針，Button 的 Click 是正向對照）。**不是從 WPF 或 WinUI 搬過來的**，量到不一樣的：
+  `ContentControl`、`UserControl` 預設停不到 Tab，寫 `Focusable="True"` 才停（Label 還要 `IsTabStop="True"`）；
+  停得到的 `Border`、`ContentControl`、面板、圖形**寫了 `AutomationProperties.Name` 也不在自動化樹上**（WinUI 相反），
+  `AccessibilityView="Control"` 才放回去；`NumericUpDown`、`ListBox` 寫了 `IsTabStop="False"` 裡面照樣停，不報；
+  HotKey 與按住 Alt 的存取鍵連 `Focusable="False"` 都按得到，**`RepeatButton` 的存取鍵不按**。
+  只能用滑鼠那一組只在套 FluentTheme 的 `App.axaml` 底下判（預設停不停得到是在那底下量的）。
+  「N 組跑了、M 組沒跑」從 7／4 變 10／1（只剩焦點看得見），`rules` 的框架那一段跟著改；**整包都是 Avalonia 的專案照樣 exit 3**。
+  語料：**+10 筆、退出碼與可解析率一個都沒變**，每一筆都開過原始檔 —— sukiui 7 筆、avalonia 2 筆是可聚焦又自己處理按鍵的
+  Canvas／Grid／Border（鍵盤用得了，螢幕閱讀器停在那裡沒聲音），avalonia 1 筆是範例刻意示範的 `KeyboardNavigation.IsTabStop="False"`。
+  第一版還有 imageglass 4 筆假紅燈（`IsEnabled="False"` 的唯讀勾選框又寫 `Focusable="False"`），停用或藏起來的現在不是候選。
 - **Avalonia 的檔也判名稱含畫面的字（`visible-text`）與名稱一樣（`same-names`）了**，照對 Avalonia 12.2.2（FluentTheme、headless）實量的第四輪探針
   （`prototype/AvaloniaOracle/facts/avalonia-texts.txt`：28 支畫字探針、17 支真的按 Tab 的探針）。比法跟 WPF、WinUI 共用，不一樣的只有「兩段字從哪裡讀」：
   畫面那一側照**畫出來的字**（`Content="_Save"` 畫出來是 Save、名稱卻留著底線；`RepeatButton` 照寫的畫，沒量過的型別遇到底線不比）；

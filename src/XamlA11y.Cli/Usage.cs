@@ -108,7 +108,7 @@ internal static class Usage
             o.WriteLine(skipped.Length == 0
                 ? $"  讀，{ran.Length} 組都查          WinUI／UWP（每一組都量過 WinUI，見下面）"
                 : $"  讀，但只查 {ran.Length} 組       WinUI／UWP（量過的那幾組；其餘 {skipped.Length} 組不跑，見下面）");
-            o.WriteLine($"  讀，但只查 {avRan.Length} 組       Avalonia（名稱、點擊目標大小、名稱含畫面的字與名稱一樣，對 Avalonia 量過；其餘 {avSkipped.Length} 組不跑，見下面）");
+            o.WriteLine($"  讀，但只查 {avRan.Length} 組       Avalonia（名稱、點擊目標大小、名稱含畫面的字、名稱一樣與鍵盤，對 Avalonia 量過；其餘 {avSkipped.Length} 組不跑，見下面）");
             o.WriteLine("  找到、點名、不稽核    .NET MAUI、Xamarin.Forms");
             o.WriteLine("  .xaml 與 .axaml 都會掃。.axaml 是 Avalonia 的慣用副檔名 —— 從來不看它的工具會對一個");
             o.WriteLine("  Avalonia 專案說「找不到 XAML 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。");
@@ -138,6 +138,8 @@ internal static class Usage
             o.WriteLine("  TextBox 撐到 64×32），跟 WPF、WinUI 都不一樣；RadioButton 明寫 20 就是 20。");
             o.WriteLine("  名稱含畫面的字、名稱一樣也對 Avalonia 量過：Content=\"_Save\" 畫出來是 Save、名稱卻留著底線");
             o.WriteLine("  （RepeatButton 不拿），Tab 真的按過一遍，IsTabStop、Focusable、IsEnabled、IsVisible 是 False 的會跳過。");
+            o.WriteLine("  鍵盤三組也是真的按 Tab、Enter、空白鍵量的：ContentControl、UserControl 要寫 Focusable=\"True\" 才停，");
+            o.WriteLine("  停得到的 Border、ContentControl 寫了 AutomationProperties.Name 也不在自動化樹上（WinUI 相反）。");
             o.WriteLine($"  在 Avalonia 上會跑的 {avRan.Length} 組：{string.Join("、", avRan.Select(c => c.Zh))}。");
             o.WriteLine($"  其餘那 {avSkipped.Length} 組一條都不跑，所以整包都是 Avalonia 的專案照樣回 exit 3。");
             o.WriteLine("  量的是 AutomationPeer 那一層；它再交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。");
@@ -149,7 +151,7 @@ internal static class Usage
             o.WriteLine(skipped.Length == 0
                 ? $"  reads, all {ran.Length} groups          WinUI/UWP (every group was measured on WinUI, see below)"
                 : $"  reads, {ran.Length} groups only         WinUI/UWP (the groups measured on WinUI; the other {skipped.Length} do not run, see below)");
-            o.WriteLine($"  reads, {avRan.Length} groups only         Avalonia (names, target size, visible text and same names, measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
+            o.WriteLine($"  reads, {avRan.Length} groups only         Avalonia (names, target size, visible text, same names and keyboard, measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
             o.WriteLine("  found, named, not audited    .NET MAUI, Xamarin.Forms");
             o.WriteLine("  Both .xaml and .axaml are scanned. .axaml is Avalonia's own extension, and a tool that");
             o.WriteLine("  never looks at it tells an Avalonia project 'no XAML files found' — which reads exactly");
@@ -190,6 +192,9 @@ internal static class Usage
             o.WriteLine("  Visible text and same names were measured on Avalonia too: Content=\"_Save\" draws Save while the name");
             o.WriteLine("  keeps the underscore (not on a RepeatButton), and real Tab presses skip IsTabStop, Focusable, IsEnabled");
             o.WriteLine("  and IsVisible set to False.");
+            o.WriteLine("  The keyboard groups were measured with real Tab, Enter and Space presses: a ContentControl or UserControl");
+            o.WriteLine("  stops only with Focusable=\"True\", and a focusable Border or ContentControl stays out of the automation");
+            o.WriteLine("  tree even with an AutomationProperties.Name (WinUI puts it in).");
             o.WriteLine($"  The {avRan.Length} group(s) measured on Avalonia, which do run: {string.Join(", ", avRan.Select(c => c.En))}.");
             o.WriteLine($"  The other {avSkipped.Length} do not run at all, so a project that is entirely Avalonia still gives exit 3.");
             o.WriteLine("  What was measured is the AutomationPeer layer; how it is handed to UIA, AT-SPI or");

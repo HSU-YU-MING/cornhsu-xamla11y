@@ -286,6 +286,31 @@ public sealed partial class Project
     /// <summary>型別名字（範本的 TargetType）行為上是哪個 WPF 控制項；不認得就是它自己的名字。</summary>
     public string BaseOfName(string name) => TreatAs.TryGetValue(name, out var declared) ? declared : DerivedFrom(name, named: false, 0) ?? name;
 
+    /// <summary>
+    /// Avalonia：專案自己的類別沿著 C# 的基底往上走，走到第一個 <paramref name="known"/> 認得的型別就停。
+    /// 回 (那個型別, 一路上有沒有哪個類別自己處理 AutomationPeer 或 AutomationProperties)。
+    /// 鏈分岔（同名類別的基底不一樣）、走不到、繞回自己 → Base 是 null。
+    /// ⚠ 不走 <see cref="ControlOf"/>：那一條認的是 WPF 的型別表，Avalonia 的 TemplatedControl 它不認得。
+    /// </summary>
+    public (string? Base, bool OwnPeer) AvaloniaBaseOf(string name, Func<string, bool> known)
+    {
+        if (TreatAs.TryGetValue(name, out var declared)) return (declared, false);
+        var own = false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var n = name;
+        while (seen.Add(n))
+        {
+            if (seen.Count > 12 || !_classes.TryGetValue(n, out var info)) return (null, own);
+            own |= info.OwnName;
+            if (info.Bases.Count != 1) return (null, own);
+            var b = info.Bases[0];
+            // 基底跟自己同名（class Border : Avalonia.Controls.Border）或專案裡沒有這個類別 → 就是框架的
+            if (known(b) && (b == n || !_classes.ContainsKey(b))) return (b, own);
+            n = b;
+        }
+        return (null, own);
+    }
+
     /// <summary>這個元素的類別（或它在專案裡的基底）在程式碼裡設了這個內容屬性。</summary>
     public bool ClassSets(XElement e, string property)
     {
