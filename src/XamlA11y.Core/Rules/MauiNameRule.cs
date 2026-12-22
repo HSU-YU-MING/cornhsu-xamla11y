@@ -1,0 +1,377 @@
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
+using XamlA11y.Core.Analysis;
+using XamlA11y.Core.Xaml;
+
+namespace XamlA11y.Core.Rules;
+
+/// <summary>
+/// **.NET MAUI 的檔上，哪幾組檢查真的跑過。** 給 `Trust` 與報告算「N 組跑了、M 組沒跑」用。
+/// ⚠ 只有名稱那四組（<c>prototype/MauiOracle/facts/maui-names.txt</c>，Windows 上量的）。
+/// 其餘幾組在 MAUI 上一條都沒量過，**不要為了讓那道門不開火往這裡加**。
+/// </summary>
+public static class MauiRules
+{
+    public static readonly string[] Ran = [.. WinUiNameRule.Reports];
+}
+
+/// <summary>
+/// .NET MAUI 的名稱規則（Windows 上的答案）。每一條都對應 <see cref="MauiNames"/> 那張量到的表；沒量過的一律 <c>Blocked</c>。
+/// 名稱的優先序是量出來的：<c>SemanticProperties.Description</c>（不是空字串）贏過一切，沒有才看那個型別自己的那一格。
+/// </summary>
+internal static class MauiNameRule
+{
+    private static readonly XNamespace Maui = MauiNames.Ns;
+    private static readonly XName XKey = XName.Get("Key", MauiNames.XamlNamespace);
+
+    // ── 擋著、不判的理由（每一句都要在 Zh.Reasons 裡有對應，MauiNameTests 從原始碼抽出來查）──
+    private const string ForeignHint = "a control from another namespace that shares a .NET MAUI control's name; not measured";
+    private const string TemplatePartHint = "a part of a control template or a style; not measured on .NET MAUI";
+    private const string UnmeasuredHint = "a .NET MAUI control no oracle probe has measured yet";
+    private const string MarkupHint = "the text comes from a binding or a resource this tool does not resolve";
+    private const string PlatformHint = "the value is set per platform or in an element this tool does not read";
+    private const string StyleHint = "a style in this project may set its text, content, template or SemanticProperties.Description";
+    private const string OutsideStyleHint = "its style is not in the scanned files";
+    private const string OwnTemplateHint = "it sets its own ControlTemplate, which may draw different text";
+    private const string ContentElementHint = "its content is an element other than a Label or a layout, which has not been measured";
+    private const string TreeBoundHint = "whether it is in the accessibility tree is decided at run time";
+    private const string ItemDataHint = "the items are read from the data itself (ToString) at run time, which the XAML cannot tell";
+    private const string ItemTemplateResourceHint = "its ItemTemplate is a resource or a selector this tool does not follow";
+    private const string ItemRootHint = "the root of its ItemTemplate is a kind whose item names have not been measured";
+
+    // ── 「沒有名稱」後面接的那一句 ──
+    private const string AutomationHint = "AutomationProperties.Name and LabeledBy do nothing in .NET MAUI on Windows; use SemanticProperties.Description";
+    private const string TipHint = "ToolTipProperties.Text does not become the name in .NET MAUI on Windows";
+    private const string HintHint = "SemanticProperties.Hint is read as help text, not as the name; use SemanticProperties.Description";
+    private const string NoTextHint = "this kind has no text of its own in .NET MAUI, so set SemanticProperties.Description";
+    private const string ImageHint = "an image is not a name; set Text or SemanticProperties.Description";
+    private const string RadioLayoutHint = "only a string or a single Label as Content becomes a RadioButton's name in .NET MAUI";
+    private const string StepperHint = "its two buttons are read as \"-\" and \"+\"; set SemanticProperties.Description";
+    private const string TextNotNameHint = "the typed Text is not its name; set Placeholder or SemanticProperties.Description";
+    private const string SelectedNotNameHint = "the selected item is not its name; set Title or SemanticProperties.Description";
+
+    internal static string? CheckOf(string control) =>
+        MauiNames.Inputs.Contains(control) ? Checks.InputNames
+        : MauiNames.Lists.Contains(control) ? Checks.ListNames
+        : MauiNames.Interactive.Contains(control) || MauiNames.Unmeasured.Contains(control) ? Checks.ControlNames
+        : null;
+
+    private static Kind KindOf(string check) =>
+        check == Checks.InputNames ? Kinds.InputNoName
+        : check == Checks.ListNames ? Kinds.ListNoName
+        : Kinds.MissingName;
+
+    public static void Check(Context ctx, XElement e)
+    {
+        var control = e.Name.LocalName;
+        var check = CheckOf(control);
+        if (check is null) return;
+
+        if (e.Name.Namespace != Maui) { ctx.Blocked(check, e, ForeignHint); return; }
+        if (e.Ancestors().Any(a => a.Name.LocalName is "ControlTemplate" or "Style" or "Setter"))
+        {
+            ctx.Blocked(check, e, TemplatePartHint);
+            return;
+        }
+        // AutomationProperties.IsInAccessibleTree="False"：不在樹上（P_ButtonNotInTree），沒有名稱可言 → 不是候選
+        var inTree = (string?)e.Attribute("AutomationProperties.IsInAccessibleTree");
+        if (inTree is not null && inTree.Trim().Equals("False", StringComparison.OrdinalIgnoreCase)) return;
+        // IsVisible="False" 也一樣不在樹上（P_ButtonInvisible）。綁定的照判：看得見的時候就要有名稱
+        if (((string?)e.Attribute("IsVisible"))?.Trim().Equals("False", StringComparison.OrdinalIgnoreCase) == true) return;
+        if (Markup.IsMarkup(inTree)) { ctx.NotJudged(check, e, TreeBoundHint); return; }
+
+        if (MauiNames.Unmeasured.Contains(control)) { ctx.Blocked(check, e, UnmeasuredHint); return; }
+        var source = MauiNames.Sources[control];
+
+        var styles = Styles.Of(ctx.Project);
+        if (styles.Why(e) is { } styled) { ctx.Blocked(check, e, styled); return; }
+        if (e.Attribute("ControlTemplate") is not null || Prop(e, "ControlTemplate") is not null) { ctx.Blocked(check, e, OwnTemplateHint); return; }
+
+        NameOf(ctx, e, control, check, source);
+        if (MauiNames.TemplatedItems.Contains(control) || control == "ListView") Items(ctx, e, control, styles);
+    }
+
+    private static void NameOf(Context ctx, XElement e, string control, string check, MauiSource source)
+    {
+        // SemanticProperties.Description 贏過一切（P_ButtonDesc、P_EntryDesc、P_PickerDesc、P_RadioDesc…）
+        var desc = Value(e, "SemanticProperties.Description");
+        if (desc.Why is not null) { ctx.Blocked(check, e, desc.Why); return; }
+        if (MauiNames.DescriptionCounts(desc.Text)) { Say(ctx, e, control, check, desc.Text!); return; }
+
+        switch (source)
+        {
+            case MauiSource.SelfNaming:
+                ctx.Pass(check, e);
+                return;
+            case MauiSource.Text:
+                {
+                    var text = Value(e, "Text");
+                    if (text.Why is not null) { ctx.Blocked(check, e, text.Why); return; }
+                    if (!string.IsNullOrEmpty(text.Text)) { Say(ctx, e, control, check, text.Text); return; }
+                    var image = e.Attribute("ImageSource") is not null || Prop(e, "ImageSource") is not null;
+                    Missing(ctx, e, control, check, image ? ImageHint : null);
+                    return;
+                }
+            case MauiSource.Placeholder:
+                {
+                    var p = Value(e, "Placeholder");
+                    if (p.Why is not null) { ctx.Blocked(check, e, p.Why); return; }
+                    if (!string.IsNullOrEmpty(p.Text)) { Say(ctx, e, control, check, p.Text); return; }
+                    Missing(ctx, e, control, check, e.Attribute("Text") is not null ? TextNotNameHint : null);
+                    return;
+                }
+            case MauiSource.Title:
+                {
+                    var t = Value(e, "Title");
+                    if (t.Why is not null) { ctx.Blocked(check, e, t.Why); return; }
+                    if (!string.IsNullOrEmpty(t.Text)) { Say(ctx, e, control, check, t.Text); return; }
+                    var selected = e.Attribute("SelectedIndex") is not null || e.Attribute("SelectedItem") is not null;
+                    Missing(ctx, e, control, check, selected ? SelectedNotNameHint : null);
+                    return;
+                }
+            case MauiSource.Content:
+                RadioContent(ctx, e, control, check);
+                return;
+            case MauiSource.Stepper:
+                Missing(ctx, e, control, check, StepperHint);
+                return;
+            case MauiSource.List:
+                Missing(ctx, e, control, check);
+                return;
+            default:
+                Missing(ctx, e, control, check, NoTextHint);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// RadioButton：字串的 Content 是名稱（P_RadioText），內容是一個 Label 時是那個 Label 的字（P_RadioView）；
+    /// 內容是版面（圖示＋字 P_RadioIconText、兩個 Label P_RadioTwoLabels）名稱是空的。其他元素沒量過。
+    /// </summary>
+    private static void RadioContent(Context ctx, XElement e, string control, string check)
+    {
+        // ⚠ 屬性元素 <RadioButton.Content> 裡放元素是常見寫法（P_RadioView），不能走 Value 那條「元素 = 讀不懂」
+        var attr = (string?)e.Attribute("Content");
+        if (attr is not null)
+        {
+            if (Markup.IsMarkup(attr)) { ctx.Blocked(check, e, MarkupHint); return; }
+            if (Markup.Literal(attr).Length > 0) { Say(ctx, e, control, check, Markup.Literal(attr)); return; }
+        }
+        var slot = Prop(e, "Content");
+        if (slot is not null && !slot.HasElements && slot.Value.Length > 0) { Say(ctx, e, control, check, slot.Value); return; }
+        var kids = slot is not null ? slot.Elements().ToList() : Markup.ContentElements(e);
+        if (kids.Count == 0) { Missing(ctx, e, control, check); return; }
+        if (kids.Count > 1) { Missing(ctx, e, control, check, RadioLayoutHint); return; }
+        var only = kids[0];
+        if (only.Name.Namespace != Maui) { ctx.Blocked(check, e, ContentElementHint); return; }
+        if (only.Name.LocalName == "Label")
+        {
+            var t = Value(only, "Text");
+            if (t.Why is not null) { ctx.Blocked(check, e, t.Why); return; }
+            if (!string.IsNullOrEmpty(t.Text)) { Say(ctx, e, control, check, t.Text); return; }
+            Missing(ctx, e, control, check);
+            return;
+        }
+        if (only.Name.LocalName.EndsWith("Layout", StringComparison.Ordinal) || only.Name.LocalName is "Grid" or "FlexLayout")
+        {
+            Missing(ctx, e, control, check, RadioLayoutHint);
+            return;
+        }
+        ctx.Blocked(check, e, ContentElementHint);
+    }
+
+    /// <summary>
+    /// 項目的名稱（item-names）。CollectionView／CarouselView 的項目由 ItemTemplate 畫：範本最外層沒有
+    /// Description 時每一項都念型別名（量過的最外層見 <see cref="MauiNames.TypeNameRoots"/>）；
+    /// 最外層有 Description 時念那一段（綁定也一樣：綁的就是那一項的字）。ListView 的項目念資料自己。
+    /// </summary>
+    private static void Items(Context ctx, XElement e, string control, Styles styles)
+    {
+        const string check = Checks.ItemNames;
+        if (control == "ListView") { ctx.NotJudged(check, e, ItemDataHint); return; }
+
+        var attr = (string?)e.Attribute("ItemTemplate");
+        var slot = Prop(e, "ItemTemplate");
+        XElement? template = null;
+        if (slot is not null)
+            template = slot.Elements().SingleOrDefault() is { } only && only.Name == Maui + "DataTemplate" ? only : null;
+        else if (attr is not null)
+            template = Resource(e, attr);
+        if (slot is null && attr is null) { ctx.NotJudged(check, e, ItemDataHint); return; }
+        if (template is null) { ctx.Blocked(check, e, ItemTemplateResourceHint); return; }
+
+        var root = template.Elements().FirstOrDefault(c => !Markup.IsPropertyElement(c));
+        if (root is null || root.Name.Namespace != Maui) { ctx.Blocked(check, e, ItemRootHint); return; }
+        var desc = Value(root, "SemanticProperties.Description");
+        if (desc.Why == PlatformHint) { ctx.Blocked(check, e, desc.Why); return; }
+        // 綁定的 Description 也算：那一項念的就是綁的那段字（C_CollectionTemplateDesc、C_RootStackDesc…）
+        if (MauiNames.DescriptionCounts((string?)root.Attribute("SemanticProperties.Description"))) { ctx.Pass(check, e); return; }
+        if (styles.Why(root) is { } styled) { ctx.Blocked(check, e, styled); return; }
+        var kind = root.Name.LocalName;
+        if (MauiNames.DataRoots.Contains(kind)) { ctx.NotJudged(check, e, ItemDataHint); return; }
+        if (!MauiNames.TypeNameRoots.Contains(kind)) { ctx.Blocked(check, e, ItemRootHint); return; }
+        ctx.Report(Kinds.ItemTypeName, e,
+            $"<{control}> items are read as their type name ({MauiNames.ItemTypeName}) on Windows; set SemanticProperties.Description on the root of its ItemTemplate",
+            check: check, control: control, spokenName: MauiNames.ItemTypeName);
+    }
+
+    /// <summary>同一份檔裡 x:Key 對得上的 DataTemplate（往上找每一層的 Resources）。找不到或不是 DataTemplate → null。</summary>
+    private static XElement? Resource(XElement e, string markup)
+    {
+        var ext = Markup.ExtensionName(markup);
+        if (ext is not ("StaticResource" or "DynamicResource")) return null;
+        var key = Markup.ExtensionBody(markup).Trim();
+        foreach (var a in e.AncestorsAndSelf())
+            foreach (var res in a.Elements().Where(c => c.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
+                foreach (var d in res.DescendantsAndSelf().Where(d => (string?)d.Attribute(XKey) == key))
+                    return d.Name == Maui + "DataTemplate" ? d : null;
+        return null;
+    }
+
+    // ── 讀一個屬性的值 ──
+
+    private readonly record struct Read(string? Text, string? Why);
+
+    /// <summary>屬性或屬性元素的字面值。標記延伸（綁定、x:Static、資源）→ 讀不出來；屬性元素裡放元素（OnPlatform）→ 讀不出來。</summary>
+    private static Read Value(XElement e, string property)
+    {
+        var a = (string?)e.Attribute(property);
+        if (a is not null) return Markup.IsMarkup(a) ? new Read(null, MarkupHint) : new Read(Markup.Literal(a), null);
+        var slot = Prop(e, property);
+        if (slot is null) return new Read(null, null);
+        if (slot.HasElements) return new Read(null, PlatformHint);
+        return new Read(slot.Value, null);
+    }
+
+    /// <summary>&lt;Button.Text&gt; 這種屬性元素（附加屬性 &lt;SemanticProperties.Description&gt; 也認）。</summary>
+    private static XElement? Prop(XElement e, string property) =>
+        e.Elements().FirstOrDefault(c => c.Name.LocalName == (property.Contains('.') ? property : e.Name.LocalName + "." + property));
+
+    // ── 報告 ──
+
+    private static void Missing(Context ctx, XElement e, string control, string check, string? hint = null)
+    {
+        var why =
+            e.Attribute("AutomationProperties.Name") is not null || e.Attribute("AutomationProperties.LabeledBy") is not null ? AutomationHint
+            : e.Attribute("ToolTipProperties.Text") is not null ? TipHint
+            : e.Attribute("SemanticProperties.Hint") is not null ? HintHint
+            : hint;
+        var msg = why is null ? $"<{control}> has no accessible name on Windows" : $"<{control}> has no accessible name on Windows; {why}";
+        ctx.Report(KindOf(check), e, msg, check: check, control: control);
+    }
+
+    private static void Say(Context ctx, XElement e, string control, string check, string text)
+    {
+        var judged = NameResolver.Judge(text, null);
+        switch (judged.Kind)
+        {
+            case NameKind.Named: ctx.Pass(check, e); return;
+            case NameKind.DataBound: ctx.Blocked(check, e, MarkupHint); return;
+            case NameKind.Missing: Missing(ctx, e, control, check); return;
+            default:
+                ctx.Report(Kinds.MeaninglessName, e, $"<{control}> has an unreadable accessible name ({NameResolver.Escape(judged.Text ?? text)}): {judged.Why}", check: check, control: control);
+                return;
+        }
+    }
+
+    // ── 專案的樣式 ──
+
+    /// <summary>
+    /// MAUI 檔裡的 <c>&lt;Style&gt;</c>：隱含的（沒有 x:Key）照 TargetType 套、具名的照 <c>Style="{StaticResource 鍵}"</c> 找。
+    /// 只回答一件事：它（或它 BasedOn 的）有沒有設 <see cref="MauiNames.NameProperties"/> 之一。
+    /// ⚠ 範圍照 MAUI 的資源查找：頁面（不是 Application、不是 ResourceDictionary 的檔）的 <c>X.Resources</c> 裡的
+    ///   樣式只管那個 X 底下；App.xaml 與獨立的資源字典管它所在的專案（最近的專案檔）。
+    ///   第一版不分範圍，dotnet/maui 一個測試頁（Maui34039.xaml）設了隱含 Button 的 ImageSource，
+    ///   整個 repo 的 1,500 多顆 Button 就全部被擋（語料實測）。具名的找不到同範圍的才退回整個掃描範圍：多算只會多擋。
+    /// </summary>
+    private sealed class Styles
+    {
+        private static readonly ConditionalWeakTable<Project, Styles> Cache = [];
+        private readonly Dictionary<string, List<Scoped>> _implicit = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<Scoped>> _keyed = new(StringComparer.Ordinal);
+        private readonly Project _project;
+
+        /// <summary>Owner 不是 null：只管它底下；是 null：管 Project 那個專案（null = 找不到專案檔，當成整個掃描範圍）。</summary>
+        private readonly record struct Scoped(XElement Style, XElement? Owner, string? Project);
+
+        public static Styles Of(Project p) => Cache.GetValue(p, x => new Styles(x));
+
+        private Styles(Project p)
+        {
+            _project = p;
+            foreach (var doc in p.MauiDocs)
+            {
+                var shared = doc.Root.Name.LocalName is "Application" or "ResourceDictionary";
+                var project = p.Resw.ProjectOf(doc.File);
+                foreach (var s in doc.Root.DescendantsAndSelf().Where(d => d.Name == Maui + "Style"))
+                {
+                    // <Button.Style><Style …/></Button.Style> 只屬於那一個元素，Why 另外看（Maui34039.xaml 那一種）
+                    if (s.Parent?.Name.LocalName.EndsWith(".Style", StringComparison.Ordinal) == true) continue;
+                    // 頁面裡的：管 Resources 的主人底下；不在任何 Resources 裡的（少見）管整頁
+                    var owner = shared ? null : s.Ancestors().FirstOrDefault(a => a.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal))?.Parent ?? doc.Root;
+                    var scoped = new Scoped(s, owner, project);
+                    var key = (string?)s.Attribute(XKey);
+                    if (key is not null) Add(_keyed, key, scoped);
+                    else if (TargetOf(s) is { } t) Add(_implicit, t, scoped);
+                }
+            }
+        }
+
+        private static void Add(Dictionary<string, List<Scoped>> d, string k, Scoped s)
+        {
+            if (!d.TryGetValue(k, out var l)) d[k] = l = [];
+            l.Add(s);
+        }
+
+        private bool Reaches(Scoped s, XElement e) =>
+            s.Owner is { } owner
+                ? e.AncestorsAndSelf().Contains(owner)
+                : s.Project is null || string.Equals(s.Project, _project.Resw.ProjectOf(StyleIndex.FileOf(e)), StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>具名的：同範圍找得到就用那些，找不到退回整個掃描範圍（多算只會多擋）。</summary>
+        private List<XElement>? Keyed(string key, XElement e)
+        {
+            if (!_keyed.TryGetValue(key, out var all)) return null;
+            var near = all.Where(s => Reaches(s, e)).ToList();
+            return [.. (near.Count > 0 ? near : all).Select(s => s.Style)];
+        }
+
+        private static string? TargetOf(XElement s)
+        {
+            var t = (string?)s.Attribute("TargetType");
+            if (t is null) return null;
+            if (Markup.IsMarkup(t)) t = Markup.ExtensionBody(t);
+            var colon = t.LastIndexOf(':');
+            return colon >= 0 ? t[(colon + 1)..].Trim() : t.Trim();
+        }
+
+        /// <summary>擋著的理由；樣式不碰名稱相關的屬性回 null。</summary>
+        public string? Why(XElement e)
+        {
+            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, e, 0) ? StyleHint : null;
+            if (_implicit.TryGetValue(e.Name.LocalName, out var imp) && imp.Any(s => Reaches(s, e) && Sets(s.Style, e, 0))) return StyleHint;
+            var style = (string?)e.Attribute("Style");
+            if (style is null) return null;
+            if (Markup.ExtensionName(style) is not ("StaticResource" or "DynamicResource")) return OutsideStyleHint;
+            var key = Markup.ExtensionBody(style).Trim();
+            if (Keyed(key, e) is not { } found) return OutsideStyleHint;
+            return found.Any(s => Sets(s, e, 0)) ? StyleHint : null;
+        }
+
+        private bool Sets(XElement s, XElement e, int depth)
+        {
+            if (depth > 10) return true;
+            // 觸發器、視覺狀態裡的 Setter 也算（執行時會換掉那段字）
+            foreach (var setter in s.Descendants(Maui + "Setter"))
+                if ((string?)setter.Attribute("Property") is { } prop && MauiNames.NameProperties.Contains(prop.Trim())) return true;
+            if ((string?)s.Attribute("BasedOn") is { } basedOn)
+            {
+                if (Markup.ExtensionName(basedOn) is not ("StaticResource" or "DynamicResource")) return true;
+                var key = Markup.ExtensionBody(basedOn).Trim();
+                if (Keyed(key, e) is not { } parents) return true;
+                return parents.Any(p => Sets(p, e, depth + 1));
+            }
+            return false;
+        }
+    }
+}

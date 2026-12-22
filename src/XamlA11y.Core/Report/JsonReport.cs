@@ -39,6 +39,8 @@ public static class JsonReport
             namesOnlyFiles = r.NamesOnly.Count,
             // ⚠ foreignFiles 的子集：Avalonia 的檔只跑了量過的那幾組（名稱四組 ＋ target-size；欄位名是歷史，消費端看得到）
             avaloniaNamesFiles = r.AvaloniaNamed.Count,
+            // ⚠ foreignFiles 的子集：.NET MAUI 的檔只跑了名稱那四組（只量了 Windows）
+            mauiNamesFiles = r.MauiNamed.Count,
             candidates = r.Candidates,
             judged = r.Judged,
             blocked = r.Blocked,

@@ -1,0 +1,203 @@
+# .NET MAUI 10.0.130 on Windows (Windows App SDK 1.8.260529003, WinUI 3): which property becomes the UIA name.
+# Measured by read-names.ps1 from a real window (2026-12-22). Probes are in Probes.xaml; '[empty]' means no name.
+# ONLY the Windows target: Android (TalkBack) and iOS / Mac Catalyst (VoiceOver) use other handlers and were not measured.
+#
+# What these rows say, in short:
+# - SemanticProperties.Description is the name and beats everything (Text, Placeholder, Title, Content).
+#   Description="" counts as not set; Description=" " is a name of one space.
+# - The legacy AutomationProperties.Name / LabeledBy / HelpText do nothing on Windows. ToolTipProperties.Text is
+#   neither name nor help text. SemanticProperties.Hint goes to HelpText only.
+# - Entry / Editor / SearchBar take their Placeholder as the name; Picker takes Title. Entry.Text is not the name.
+# - No name of their own: CheckBox, Switch, Slider, ImageButton, an image-only Button, a bare DatePicker.
+#   A TimePicker names itself (a framework string, in the display language: do not compare its text).
+# - RadioButton: a string Content or a single Label is the name; a layout with an image and a label, or two labels, is not.
+# - CollectionView / CarouselView with an ItemTemplate: every item reads the type name
+#   Microsoft.Maui.Controls.Platform.ItemTemplateContext, unless the template's ROOT has SemanticProperties.Description
+#   (a Description on an inner element does not count). A Button inside the template does not help either.
+#   Roots measured to read the type name: Grid, StackLayout, VerticalStackLayout, HorizontalStackLayout, Border, Frame,
+#   ContentView, Label, Image, Button. WARNING: a SwipeView root is DIFFERENT -- its items read the data itself
+#   (ToString), which the XAML cannot tell.
+# - IsInAccessibleTree="False" and IsVisible="False" take the element out of the tree; a Border with a
+#   TapGestureRecognizer is not in the tree at all unless it has a Description. ExcludedWithChildren on a layout
+#   did NOT remove the button inside it. A bare Stepper is not in the tree; its two buttons are named "-" and "+".
+name|P_ButtonText|Button|按鈕的字
+name|P_ButtonBare|Button|[empty]
+name|P_ButtonTextEmpty|Button|[empty]
+name|P_ButtonTextSpace|Button| 
+name|P_ButtonIcon|Button|[empty]
+name|P_ButtonIconText|Button|圖示旁的字
+name|P_ButtonDesc|Button|語意描述
+name|P_ButtonDescOnly|Button|只有描述
+name|P_ButtonDescEmpty|Button|描述是空的時候的字
+name|P_ButtonDescSpace|Button| 
+name|P_ButtonHint|Button|[empty]
+help|P_ButtonHint|只有提示
+name|P_ButtonTextHint|Button|有字也有提示
+help|P_ButtonTextHint|附加的提示
+name|P_ButtonTip|Button|[empty]
+name|P_ButtonTextTip|Button|有字也有工具提示
+name|P_ButtonAutoName|Button|[empty]
+name|P_ButtonAutoNameDesc|Button|新式贏嗎
+name|P_ButtonAutoHelp|Button|[empty]
+name|L_For|Text|被指的標籤
+name|P_ButtonLabeledBy|Button|[empty]
+name|P_ButtonTextLabeledBy|Button|有字也被指
+name|P_ButtonExcluded|Button|祖先排除的字
+name|P_ButtonHintDesc|Button|描述與提示
+help|P_ButtonHintDesc|提示在描述旁
+name|P_ButtonDescNoText|Button|沒有字的描述
+name|P_ButtonDisabled|Button|停用的字
+name|P_ImageButtonBare|Button|[empty]
+name|P_ImageButtonDesc|Button|圖片按鈕的描述
+name|P_ImageButtonTip|Button|[empty]
+name|P_CheckBoxBare|CheckBox|[empty]
+name|P_CheckBoxDesc|CheckBox|勾選框的描述
+name|P_CheckBoxBesideLabel|CheckBox|[empty]
+name|P_SwitchBare|Button|[empty]
+name|P_SwitchDesc|Button|開關的描述
+name|P_RadioText|RadioButton|選項的字
+name|P_RadioBare|RadioButton|[empty]
+name|P_RadioView|RadioButton|元素當內容
+name|P_RadioDesc|RadioButton|選項的描述
+name|P_RadioIconText|RadioButton|[empty]
+name|P_RadioTwoLabels|RadioButton|[empty]
+name|P_EntryBare|Edit|[empty]
+name|P_EntryPlaceholder|Edit|輸入框的預留字
+name|P_EntryText|Edit|[empty]
+name|P_EntryDesc|Edit|輸入框的描述
+name|P_EntryHint|Edit|[empty]
+help|P_EntryHint|輸入框的提示
+name|P_EntryDescEmpty|Edit|描述空時的預留字
+name|P_EntryTip|Edit|[empty]
+name|P_EntryLabeledBy|Edit|[empty]
+name|P_EntryPassword|Edit|密碼的預留字
+name|P_EditorBare|Edit|[empty]
+name|P_EditorPlaceholder|Edit|多行的預留字
+name|P_SearchBarBare|Group|[empty]
+inner|P_SearchBarBare|Edit|[empty]
+name|P_SearchBarPlaceholder|Group|[empty]
+inner|P_SearchBarPlaceholder|Edit|搜尋的預留字
+name|P_SearchBarDesc|Group|搜尋的描述
+inner|P_SearchBarDesc|Edit|搜尋的描述
+name|P_PickerBare|ComboBox|[empty]
+name|P_PickerTitle|ComboBox|選擇器的標題
+name|P_PickerSelected|ComboBox|[empty]
+name|P_PickerDesc|ComboBox|選擇器的描述
+name|P_DatePickerBare|Button|[empty]
+name|P_DatePickerDesc|Button|日期的描述
+name|P_TimePickerBare|Group|時間選擇器
+name|P_SliderBare|Slider|[empty]
+name|P_SliderDesc|Slider|滑桿的描述
+name|P_StepperBareMinus|Button|-
+name|P_StepperBarePlus|Button|+
+name|P_StepperDesc|Group|步進器的描述
+name|P_StepperDescMinus|Button|-
+name|P_StepperDescPlus|Button|+
+name|P_Label|Text|標籤的字
+name|P_LabelDesc|Text|標籤的描述
+name|P_ProgressBar|ProgressBar|[empty]
+name|P_Image|Image|[empty]
+name|P_TapBorderDesc|Pane|可點的框的描述
+name|P_TapLabel|Text|可點的字
+name|C_CollectionStrings|List|[empty]
+item|C_CollectionStrings[0]|ListItem|項目一
+item|C_CollectionStrings[1]|ListItem|項目二
+item|C_CollectionStrings[2]|ListItem|項目三
+name|C_CollectionTemplate|List|[empty]
+item|C_CollectionTemplate[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_CollectionTemplate[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_CollectionTemplate[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_CollectionTemplateDesc|List|[empty]
+item|C_CollectionTemplateDesc[0]|ListItem|項目一
+item|C_CollectionTemplateDesc[1]|ListItem|項目二
+item|C_CollectionTemplateDesc[2]|ListItem|項目三
+name|C_CollectionTemplateLabelDesc|List|[empty]
+item|C_CollectionTemplateLabelDesc[0]|ListItem|項目一
+item|C_CollectionTemplateLabelDesc[1]|ListItem|項目二
+item|C_CollectionTemplateLabelDesc[2]|ListItem|項目三
+name|C_CollectionTemplateInnerDesc|List|[empty]
+item|C_CollectionTemplateInnerDesc[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_CollectionTemplateInnerDesc[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_CollectionTemplateInnerDesc[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_CollectionTemplateLiteralDesc|List|[empty]
+item|C_CollectionTemplateLiteralDesc[0]|ListItem|寫死的項目描述
+item|C_CollectionTemplateLiteralDesc[1]|ListItem|寫死的項目描述
+item|C_CollectionTemplateLiteralDesc[2]|ListItem|寫死的項目描述
+name|C_RootSwipe|List|[empty]
+item|C_RootSwipe[0]|ListItem|項目一
+item|C_RootSwipe[1]|ListItem|項目二
+item|C_RootSwipe[2]|ListItem|項目三
+name|C_RootSwipeDesc|List|[empty]
+item|C_RootSwipeDesc[0]|ListItem|項目一
+item|C_RootSwipeDesc[1]|ListItem|項目二
+item|C_RootSwipeDesc[2]|ListItem|項目三
+name|C_RootBorder|List|[empty]
+item|C_RootBorder[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootBorder[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootBorder[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootBorderDesc|List|[empty]
+item|C_RootBorderDesc[0]|ListItem|項目一
+item|C_RootBorderDesc[1]|ListItem|項目二
+item|C_RootBorderDesc[2]|ListItem|項目三
+name|C_RootStack|List|[empty]
+item|C_RootStack[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootStack[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootStack[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootStackDesc|List|[empty]
+item|C_RootStackDesc[0]|ListItem|項目一
+item|C_RootStackDesc[1]|ListItem|項目二
+item|C_RootStackDesc[2]|ListItem|項目三
+name|C_RootStackLayout|List|[empty]
+item|C_RootStackLayout[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootStackLayout[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootStackLayout[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootStackLayoutDesc|List|[empty]
+item|C_RootStackLayoutDesc[0]|ListItem|項目一
+item|C_RootStackLayoutDesc[1]|ListItem|項目二
+item|C_RootStackLayoutDesc[2]|ListItem|項目三
+name|C_RootHStack|List|[empty]
+item|C_RootHStack[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootHStack[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootHStack[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootFrame|List|[empty]
+item|C_RootFrame[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootFrame[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootFrame[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootContentView|List|[empty]
+item|C_RootContentView[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootContentView[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootContentView[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootImage|List|[empty]
+item|C_RootImage[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootImage[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootImage[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_CollectionTemplateButton|List|[empty]
+item|C_CollectionTemplateButton[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_CollectionTemplateButton[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_CollectionTemplateButton[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_CollectionDesc|List|清單的描述
+item|C_CollectionDesc[0]|ListItem|項目一
+item|C_CollectionDesc[1]|ListItem|項目二
+item|C_CollectionDesc[2]|ListItem|項目三
+name|C_ListViewStrings|List|[empty]
+item|C_ListViewStrings[0]|ListItem|項目一
+item|C_ListViewStrings[1]|ListItem|項目二
+item|C_ListViewStrings[2]|ListItem|項目三
+name|C_ListViewTextCell|List|[empty]
+item|C_ListViewTextCell[0]|ListItem|項目一
+item|C_ListViewTextCell[1]|ListItem|項目二
+item|C_ListViewTextCell[2]|ListItem|項目三
+name|C_ListViewViewCell|List|[empty]
+item|C_ListViewViewCell[0]|ListItem|項目一
+item|C_ListViewViewCell[1]|ListItem|項目二
+item|C_ListViewViewCell[2]|ListItem|項目三
+name|C_Carousel|List|[empty]
+item|C_Carousel[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_Carousel[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_Carousel[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+help|[count]|4 with help text
+peer|P_ButtonNotInTree|absent|[empty]
+peer|P_ButtonInvisible|absent|[empty]
+peer|P_StepperBare|absent|[empty]
+peer|P_TapBorder|absent|[empty]
+peer|[count]|96 declared|4 absent

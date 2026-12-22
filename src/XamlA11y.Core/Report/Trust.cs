@@ -88,7 +88,9 @@ public static class Trust
         var analysed = r.Files - notAnalysed;
         var what = Names(winUiAnalysed && namesOnly > 0 ? "WinUI/UWP" : null, winUiAnalysed && namesOnly > 0 ? "WinUI／UWP" : null, avaloniaCounted > 0);
         // 有一組不跑的時候，WinUI／Avalonia 的檔算「只查了部分組」、不進分析得到的那一份（WinUI 第十二輪、Avalonia 第六輪之後兩邊都每一組都跑）
-        var partial = (winUiAnalysed ? 0 : namesOnly) + (avaloniaAnalysed ? 0 : avalonia);
+        // ⚠ .NET MAUI 只跑名稱那四組（只量了 Windows），所以它的檔永遠是「只查了部分組」、不進分析得到的那一份
+        var maui = r.MauiNamed.Count;
+        var partial = (winUiAnalysed ? 0 : namesOnly) + (avaloniaAnalysed ? 0 : avalonia) + maui;
         // 「只有 X% 是 …」那句講的是這支真的分析的框架：WPF，加上每一組都跑的那幾個
         string Names(string? winUiEn, string? winUiZh, bool withAvalonia)
         {
@@ -114,6 +116,15 @@ public static class Trust
                 return Say(
                     string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia: the {ranOnAvalonia} group(s) measured on Avalonia did run on them, but the other {notOnAvalonia} group(s) were measured on WPF and did not run at all"),
                     string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia：量過 Avalonia 的那 {ranOnAvalonia} 組真的跑過了，但其餘 {notOnAvalonia} 組是對 WPF 實查出來的、一條都沒跑"));
+            }
+            // 純 MAUI：名稱那幾組真的跑過、報的是真的，但其餘幾組一條都沒跑，而且量的只有 Windows
+            if (maui > 0 && maui == r.Foreign.Count && maui + r.ParseErrors.Count == r.Files)
+            {
+                var ranOnMaui = r.On.Count(c => Rules.MauiRules.Ran.Contains(c.Check));
+                var notOnMaui = r.On.Count() - ranOnMaui;
+                return Say(
+                    string.Create(inv, $"all {r.Files} XAML file(s) are .NET MAUI: the {ranOnMaui} group(s) measured on .NET MAUI (Windows only) did run on them, but the other {notOnMaui} group(s) were measured on WPF and did not run at all"),
+                    string.Create(inv, $"{r.Files} 個 XAML 檔全是 .NET MAUI：在 .NET MAUI 上量過的那 {ranOnMaui} 組（只量了 Windows）真的跑過了，但其餘 {notOnMaui} 組是對 WPF 實查出來的、一條都沒跑"));
             }
             if (namesOnly > 0 && namesOnly == r.Foreign.Count)
                 return Say(

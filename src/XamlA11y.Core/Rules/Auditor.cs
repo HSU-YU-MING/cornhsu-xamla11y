@@ -143,6 +143,15 @@ public static class Auditor
                 AvaloniaFocusRule.Check(ctx, doc.File, e, avaloniaFocusReported);
             }
 
+        // ⚠ .NET MAUI：只跑名稱那四組（MauiOracle，facts/maui-names.txt，只量了 Windows）。
+        ctx.RanOn(MauiRules.Ran, project.MauiDocs.Count);
+        foreach (var doc in project.MauiDocs)
+            foreach (var e in doc.Root.DescendantsAndSelf())
+            {
+                if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
+                MauiNameRule.Check(ctx, e);
+            }
+
         FocusRule.Check(ctx);
         ctx.RunLater();
         return ctx.Finish();
@@ -257,6 +266,8 @@ public sealed class Context(Project project, AuditOptions options)
     /// <summary>沒有是 ""，不確定是 null。UIA 的 HelpText：AutomationProperties.HelpText，空的話是字串 ToolTip（WPF 原始碼，NVDA 實跑）。</summary>
     internal string? DescriptionOf(XElement e)
     {
+        // ⚠ .NET MAUI 上 NVDA 怎麼念從來沒量過（MauiOracle 只讀 UIA），所以不猜念法
+        if (e.Name.NamespaceName == MauiNames.Namespace) return null;
         foreach (var property in (ReadOnlySpan<string>)["AutomationProperties.HelpText", "ToolTip"])
         {
             var r = Project.Styles.Resolve(e, property);
@@ -311,6 +322,7 @@ public sealed class Context(Project project, AuditOptions options)
             Foreign = Project.Foreign,
             NamesOnly = [.. Project.NamesOnlyDocs.Select(d => d.File)],
             AvaloniaNamed = [.. Project.AvaloniaDocs.Select(d => d.File)],
+            MauiNamed = [.. Project.MauiDocs.Select(d => d.File)],
             AvaloniaMeasured = [.. Project.AvaloniaDocs.Select(d => d.File).Where(f => AvaloniaNameRule.ThemeReason(this, f) is null)],
             Themes = Project.Themes,
             Gaps = Project.Gaps,

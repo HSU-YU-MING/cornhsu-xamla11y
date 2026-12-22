@@ -262,18 +262,26 @@ public sealed class HtmlReportTests
     {
         // ⚠ 第十二輪之後 WinUI 的檔上十一組全跑，同一份報告裡再也湊不出兩種 —— 所以拆成兩份：
         //   一個檔都沒跑的對純 WinUI（全跑過、候選 0）。兩份要講不同的話。
-        // ⚠ 一個檔都沒跑的那一份原本是純 Avalonia；Avalonia 第六輪之後十一組也全跑了，改用純 MAUI（找到、點名、不稽核）。
+        // ⚠ 一個檔都沒跑的那一份原本是純 Avalonia，後來是純 MAUI；兩個都接上了（MAUI 2026-12-22 接名稱四組），改用 Xamarin.Forms（找到、點名、不稽核）。
         using var av = new Folder();
         for (var i = 0; i < 3; i++)
-            av.Add($"A{i}.xaml", "<ContentPage xmlns=\"http://schemas.microsoft.com/dotnet/2021/maui\"><Button/></ContentPage>");
+            av.Add($"A{i}.xaml", "<ContentPage xmlns=\"http://xamarin.com/schemas/2014/forms\"><Button/></ContentPage>");
         av.Run("audit", av.Root, "--html", av.At("r.html"));
         var notRun = File.ReadAllText(av.At("r.html"));
         Assert.Contains("<th scope=\"row\">visible focus (did not run: this project has no file it checks)</th>", notRun, StringComparison.Ordinal);
         // ⚠ 這一句是關鍵：沒跑的那幾組**不准**被說成「沒有東西可查」。MAUI 的檔上一組都不跑，所以每一組都看。
         foreach (var c in Kinds.StaticChecks)
             Assert.DoesNotContain($"<th scope=\"row\">{c.En} (ran, nothing to check)</th>", notRun, StringComparison.Ordinal);
-        // 「跑過了、沒有東西可查」的對照在下面 WinUI 那一份（MAUI 上連名稱那幾組都沒跑）
+        // 「跑過了、沒有東西可查」的對照在下面 WinUI 那一份（Xamarin.Forms 上連名稱那幾組都沒跑）
         Assert.Contains("<th scope=\"row\">names of inputs (did not run: this project has no file it checks)</th>", notRun, StringComparison.Ordinal);
+
+        // .NET MAUI：同一份報告裡兩種都有 —— 名稱四組跑過了（輸入框 0 個），其餘幾組沒跑
+        using var m = new Folder();
+        m.Add("M.xaml", "<ContentPage xmlns=\"http://schemas.microsoft.com/dotnet/2021/maui\"><Button Text=\"Go\"/></ContentPage>");
+        m.Run("audit", m.Root, "--html", m.At("r.html"));
+        var maui = File.ReadAllText(m.At("r.html"));
+        Assert.Contains("<th scope=\"row\">names of inputs (ran, nothing to check)</th>", maui, StringComparison.Ordinal);
+        Assert.Contains("<th scope=\"row\">visible focus (did not run: this project has no file it checks)</th>", maui, StringComparison.Ordinal);
 
         using var p = new Folder();
         for (var i = 0; i < 3; i++)

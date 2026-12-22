@@ -21,7 +21,7 @@ xamla11y walk ./src/Views/Main.xaml                     # where Tab stops, in or
 > Requires the **.NET 10 runtime**. Reads XML, not WPF: it runs on Linux, Windows and macOS.
 > The tool is **0.x**: pin the version, a release can change which findings you get.
 >
-> **WPF, and the groups that were measured on WinUI/UWP and on Avalonia.** MAUI files are recognised and reported as *not checked*.
+> **WPF, and the groups that were measured on WinUI/UWP, on Avalonia and on .NET MAUI (Windows only).** Xamarin.Forms files are recognised and reported as *not checked*.
 
 **On an existing project, the second line comes before CI.** Most WPF projects have never named a single input, so the
 first run can list dozens of findings. A gate that is red from day one gets switched off; the baseline
@@ -161,7 +161,8 @@ xamla11y --rules      # the frameworks section is in here, next to what it looks
 | **reads** | WPF |
 | **reads, the groups measured on WinUI** | WinUI/UWP |
 | **reads, the groups measured on Avalonia** | Avalonia |
-| **found, named, not audited** | .NET MAUI, Xamarin.Forms |
+| **reads, the four name groups measured on .NET MAUI (Windows only)** | .NET MAUI |
+| **found, named, not audited** | Xamarin.Forms |
 
 Both `.xaml` and `.axaml` are scanned. `.axaml` is Avalonia's own extension. A tool that never
 looks at `.axaml` tells an Avalonia project `no .xaml files found`, which reads exactly like *you
@@ -224,7 +225,16 @@ tool analyses, the same as WPF and WinUI files; files under another theme, or wi
 do not, so a project that is entirely Semi or SukiUI still gives exit 3. A project whose judged share is
 below `--min-coverage` (default 60%) still gives exit 3, with that as the reason.
 
-MAUI means TalkBack and VoiceOver: two more sets of rules, not a port.
+.NET MAUI naming was measured **on Windows only**: MAUI controls hosted in a WinUI 3 window, the UI Automation
+tree read from outside. `SemanticProperties.Description` wins over everything (an empty one counts as unset);
+the old `AutomationProperties.Name` and `LabeledBy` do nothing there, `ToolTipProperties.Text` is not a name and
+`SemanticProperties.Hint` is only help text. An `Entry` or `Editor` takes its `Placeholder`, a `Picker` its `Title`,
+a `RadioButton` a string or a single `Label` as content; a `CheckBox`, `Switch`, `Slider`, `ImageButton` or
+`DatePicker` has only its `Description`. Every item of a `CollectionView` or `CarouselView` with an `ItemTemplate`
+reads as the type name `Microsoft.Maui.Controls.Platform.ItemTemplateContext` unless the template's root has a
+`Description`. Only those four name groups run on MAUI files, so a project that is entirely MAUI still gives exit 3.
+On Android (TalkBack), iOS and Mac Catalyst (VoiceOver) MAUI uses other handlers, which this machine cannot measure —
+every MAUI finding says *on Windows*.
 
 ## How far to trust it
 

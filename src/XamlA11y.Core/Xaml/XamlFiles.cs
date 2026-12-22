@@ -105,6 +105,7 @@ public static class XamlFiles
     /// <summary>⚠ 這個字串是報告裡的方言名，也是「只查名稱」那條路的判斷依據 —— 兩邊要對得起來。</summary>
     public const string WinUiDialect = "WinUI/UWP";
     public const string AvaloniaDialect = "Avalonia";
+    public const string MauiDialect = ".NET MAUI";
 
     public static List<string> Enumerate(string root, string extension, IReadOnlyList<string> exclude, ScanGaps? gaps = null)
         => Enumerate(root, [extension], exclude, gaps);
@@ -276,7 +277,7 @@ public static class XamlFiles
     /// <summary>一個命名空間 URI 說得出哪個框架嗎（說不出 = null，也就是 WPF 或 WinUI —— 那兩個共用同一個 URI）。</summary>
     private static string? FrameworkOf(string ns) =>
         ns.Contains("avaloniaui", StringComparison.OrdinalIgnoreCase) ? AvaloniaDialect
-        : ns.Contains("/dotnet/2021/maui", StringComparison.OrdinalIgnoreCase) ? ".NET MAUI"
+        : ns.Contains("/dotnet/2021/maui", StringComparison.OrdinalIgnoreCase) ? MauiDialect
         : ns.Contains("xamarin.com/schemas", StringComparison.OrdinalIgnoreCase) ? "Xamarin.Forms"
         : null;
 

@@ -18,7 +18,7 @@ xamla11y walk ./src/Views/Main.xaml                     # 按 Tab 依序停在�
 > 需要 **.NET 10 runtime**。只讀 XML、不相依 WPF，Linux、Windows、macOS 都能跑。
 > 還在 **0.x**：請釘確切版本，新版可能改變你會拿到哪些結果。
 >
-> **檢查 WPF，以及對 WinUI／UWP、Avalonia 量過的那幾組。** MAUI 的檔案會認出來並回報「沒檢查」。
+> **檢查 WPF，以及對 WinUI／UWP、Avalonia、.NET MAUI（只量了 Windows）量過的那幾組。** Xamarin.Forms 的檔案會認出來並回報「沒檢查」。
 
 **既有的專案，第二行要在接 CI 之前做。** 多數 WPF 專案的輸入框一個名稱都沒寫，第一次跑會一口氣列出幾十筆。
 一上來就紅的閘門會被關掉；先記成已知，之後不再變多、改到哪個畫面就順手修。
@@ -121,7 +121,8 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 | **讀** | WPF |
 | **讀，查量過 WinUI 的那幾組** | WinUI／UWP |
 | **讀，查量過 Avalonia 的那幾組** | Avalonia |
-| **找到、點名、不稽核** | .NET MAUI、Xamarin.Forms |
+| **讀，查在 .NET MAUI 上量過的名稱四組（只量了 Windows）** | .NET MAUI |
+| **找到、點名、不稽核** | Xamarin.Forms |
 
 `.xaml` 與 `.axaml` 都會掃。`.axaml` 是 Avalonia 的慣用副檔名。從來不看 `.axaml` 的工具會對一個 Avalonia 專案說
 「找不到 .xaml 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。直接指一個 `.axaml` 檔也行，
@@ -171,7 +172,13 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 套 `FluentTheme` 的 Avalonia 檔跟 WPF、WinUI 的檔一樣算進這支工具分析得到的那一份；套別的主題、或上面沒有 `App.axaml` 的不算，
 所以整包套 Semi、SukiUI 的專案照樣 exit 3。判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
 
-MAUI 則是 TalkBack 與 VoiceOver 各一套規則，那是兩個新題目，不是移植。
+.NET MAUI 的名稱**只在 Windows 上量過**：一個 WinUI 3 視窗裡放 MAUI 的控制項，從外面讀 UI Automation 樹。
+`SemanticProperties.Description` 蓋過一切（寫空字串等於沒寫）；舊的 `AutomationProperties.Name`、`LabeledBy` 在那裡什麼都不做，
+`ToolTipProperties.Text` 不是名稱，`SemanticProperties.Hint` 只是說明文字。`Entry`、`Editor` 看 `Placeholder`，`Picker` 看 `Title`，
+`RadioButton` 看字串或單一個 `Label` 的內容；`CheckBox`、`Switch`、`Slider`、`ImageButton`、`DatePicker` 只能靠 `Description`。
+用 `ItemTemplate` 的 `CollectionView`、`CarouselView`，每一項念的是型別名 `Microsoft.Maui.Controls.Platform.ItemTemplateContext`，
+除非範本最外層有 `Description`。MAUI 的檔只跑這名稱四組，所以整包都是 MAUI 的專案照樣 exit 3。
+Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）上 MAUI 走的是別的 handler，這台機器量不了 —— MAUI 的每一筆 finding 都寫「在 Windows 上」。
 
 ## 能信到什麼程度
 
