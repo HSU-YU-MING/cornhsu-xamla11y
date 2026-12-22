@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- 標題列上的探針：ToolbarItem 與 MenuBarItem 只在頁面放進 NavigationPage、而且是真的 MAUI 視窗時才畫得出來（見 App.xaml.cs）。
+     其餘的探針在 Probes.xaml，是這一頁的內容。
+     ⚠ MenuBarItem 與它底下的項目 MAUI 不把 AutomationId 交給 UIA（2026-12-22 實測），read-names.ps1 照順序讀（bar| 那幾列）：
+       這一頁的 MenuBarItem 順序改了，凍結檔就要重貼。 -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:MauiOracle"
+             x:Class="MauiOracle.BarProbes"
+             Title="標題列">
+  <ContentPage.Resources>
+    <FontImageSource x:Key="BarGlyph" Glyph="&#xE710;" FontFamily="Segoe MDL2 Assets" Color="Black" />
+  </ContentPage.Resources>
+  <ContentPage.ToolbarItems>
+    <ToolbarItem AutomationId="P_TbText" Text="工具列的字" />
+    <ToolbarItem AutomationId="P_TbIcon" IconImageSource="{StaticResource BarGlyph}" />
+    <ToolbarItem AutomationId="P_TbTextIcon" Text="工具列字與圖示" IconImageSource="{StaticResource BarGlyph}" />
+    <ToolbarItem AutomationId="P_TbIconDesc" IconImageSource="{StaticResource BarGlyph}" SemanticProperties.Description="工具列的描述" />
+    <ToolbarItem AutomationId="P_TbTextDesc" Text="被蓋的工具列字" SemanticProperties.Description="蓋過去的工具列描述" />
+    <ToolbarItem AutomationId="P_TbIconName" IconImageSource="{StaticResource BarGlyph}" AutomationProperties.Name="工具列的舊名稱" />
+    <ToolbarItem AutomationId="P_TbIconTip" IconImageSource="{StaticResource BarGlyph}" ToolTipProperties.Text="工具列的提示" />
+    <ToolbarItem AutomationId="P_TbTextEmpty" Text="" IconImageSource="{StaticResource BarGlyph}" />
+    <ToolbarItem AutomationId="P_TbSecondary" Order="Secondary" Text="次要的工具列字" />
+  </ContentPage.ToolbarItems>
+  <ContentPage.MenuBarItems>
+    <MenuBarItem Text="檔案">
+      <MenuFlyoutItem Text="開啟舊檔" />
+      <MenuFlyoutItem Text="選單字與圖示" IconImageSource="{StaticResource BarGlyph}" />
+      <MenuFlyoutItem IconImageSource="{StaticResource BarGlyph}" />
+      <MenuFlyoutItem Text="被蓋的選單字" SemanticProperties.Description="選單項目的描述" />
+      <MenuFlyoutSubItem Text="選單列的子選單">
+        <MenuFlyoutItem Text="選單列子選單裡的字" />
+      </MenuFlyoutSubItem>
+    </MenuBarItem>
+    <MenuBarItem Text="被蓋的選單列字" SemanticProperties.Description="選單列的描述">
+      <MenuFlyoutItem Text="第二個選單底下" />
+    </MenuBarItem>
+    <MenuBarItem>
+      <MenuFlyoutItem Text="沒有字的選單底下" />
+    </MenuBarItem>
+  </ContentPage.MenuBarItems>
+  <local:Probes />
+</ContentPage>

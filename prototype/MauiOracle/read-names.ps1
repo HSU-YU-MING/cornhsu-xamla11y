@@ -7,6 +7,9 @@
 #   item|<id>[i]|<ControlType>|<Name>            an item inside a C_ container
 #   peer|<AutomationId>|absent|-                 declared in Probes.xaml, NO node in the control view
 #   peer|[count]|N declared|M absent             so that "found nothing" cannot read as "nothing absent"
+#   menu|<flyout|bar>[i]|<ControlType>|<Name>  the items of each open menu, in order (MAUI does not hand
+#                                                a MenuFlyoutItem's or MenuBarItem's AutomationId to UIA)
+#   menu|[count]|N flyout|M bar                  so that "no menu opened" cannot read as "no items"
 #   help|[count]|N with help text
 #
 # Keep this file ASCII: Windows PowerShell 5.1 reads BOM-less files as the ANSI code page (same rule as
@@ -28,6 +31,9 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $exe = Join-Path $here 'bin/Release/net10.0-windows10.0.19041.0/win-x64/mauioracle.exe'
 $factsPath = Join-Path $here 'facts/maui-names.txt'
 $errorPath = Join-Path ([System.IO.Path]::GetTempPath()) 'mauioracle-error.txt'
+# Probes.xaml.cs writes this after it has opened the swipe views and the context menu. Without it,
+# "not opened yet" and "opened, and still not in the tree" look exactly the same.
+$readyPath = Join-Path ([System.IO.Path]::GetTempPath()) 'mauioracle-ready.txt'
 
 if (-not $NoBuild) {
     Write-Host 'building...'
@@ -38,6 +44,7 @@ if (-not (Test-Path $exe)) { Fail "no exe at $exe" }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Remove-Item $errorPath -ErrorAction SilentlyContinue
+Remove-Item $readyPath -ErrorAction SilentlyContinue
 $proc = Start-Process -FilePath $exe -PassThru
 try {
     $hwnd = [IntPtr]::Zero
@@ -53,6 +60,10 @@ try {
     if ($hwnd -eq [IntPtr]::Zero) { Fail 'no window appeared within 30s' }
     # The MAUI page is converted after the window opens; give the handlers and the lists time to realize.
     Start-Sleep -Seconds 3
+    foreach ($i in 1..40) { if ((Test-Path $readyPath) -or (Test-Path $errorPath)) { break }; Start-Sleep -Milliseconds 500 }
+    if (Test-Path $errorPath) { Fail ("the page threw while opening the menus:`n" + (Get-Content $errorPath -Raw)) }
+    if (-not (Test-Path $readyPath)) { Fail 'the page never opened its swipe views and context menu (no ready file within 20s)' }
+    Start-Sleep -Seconds 1
 
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
     if (-not $root) { Fail 'FromHandle gave no UIA element' }
@@ -123,9 +134,65 @@ try {
     }
     $rows += "help|[count]|$helpCount with help text"
 
+    # Menus: one row per item, in order, numbered per kind across the page.
+    $menuIndex = @{ flyout = 0; bar = 0 }
+    $menuCount = @{ flyout = 0; bar = 0 }
+    foreach ($e in $all) {
+        $ct = $e.Current.ControlType
+        if ($ct -eq [System.Windows.Automation.ControlType]::Menu) { $kind = 'flyout' }
+        elseif ($ct -eq [System.Windows.Automation.ControlType]::MenuBar) { $kind = 'bar' }
+        else { continue }
+        $menuCount[$kind]++
+        $c = $walker.GetFirstChild($e)
+        while ($null -ne $c) {
+            if ($c.Current.ControlType -eq [System.Windows.Automation.ControlType]::MenuItem) {
+                $ri = Row $c; $rows += "menu|$kind[$($menuIndex[$kind])]|$($ri[0])|$($ri[1])"; $menuIndex[$kind]++
+            }
+            $c = $walker.GetNextSibling($c)
+        }
+    }
+    $rows += "menu|[count]|$($menuCount['flyout']) flyout|$($menuCount['bar']) bar"
+
+    # A menu bar's own items are realized only when it opens. Open the first one through UIA (the same
+    # pattern a screen reader uses) and read the menu that appears. WARNING: done last -- opening it
+    # closes the context menu above, so its rows have to be read first.
+    $barItem = $null
+    foreach ($e in $all) {
+        if ($e.Current.ControlType -ne [System.Windows.Automation.ControlType]::MenuBar) { continue }
+        $barItem = $walker.GetFirstChild($e)
+        break
+    }
+    $opened = 0
+    if ($null -ne $barItem) {
+        $pattern = $null
+        if ($barItem.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) {
+            $pattern.Expand()
+            Start-Sleep -Milliseconds 1500
+            $menus = New-Object System.Collections.Generic.List[object]
+            $stack.Push($root)
+            while ($stack.Count -gt 0) {
+                $n = $stack.Pop()
+                if ($n.Current.ControlType -eq [System.Windows.Automation.ControlType]::Menu) { $menus.Add($n); continue }
+                $c = $walker.GetFirstChild($n)
+                while ($null -ne $c) { $stack.Push($c); $c = $walker.GetNextSibling($c) }
+            }
+            foreach ($m in $menus) {
+                $c = $walker.GetFirstChild($m)
+                while ($null -ne $c) {
+                    if ($c.Current.ControlType -eq [System.Windows.Automation.ControlType]::MenuItem) {
+                        $ri = Row $c; $rows += "menu|baropen[$opened]|$($ri[0])|$($ri[1])"; $opened++
+                    }
+                    $c = $walker.GetNextSibling($c)
+                }
+            }
+        }
+    }
+    if ($opened -eq 0) { $rows += "menu|baropen[none]|-|[empty]" }
+
     # Which declared probes have NO node in the control view? Read the ids out of Probes.xaml so a
     # probe that is absent gets a row, instead of looking exactly like a probe nobody wrote (pit 98).
-    $declared = [regex]::Matches((Get-Content (Join-Path $here 'Probes.xaml') -Raw -Encoding UTF8), 'AutomationId="([PCL]_[A-Za-z0-9]+)"') |
+    $source = (Get-Content (Join-Path $here 'Probes.xaml') -Raw -Encoding UTF8) + (Get-Content (Join-Path $here 'BarProbes.xaml') -Raw -Encoding UTF8)
+    $declared = [regex]::Matches($source, 'AutomationId="([PCL]_[A-Za-z0-9]+)"') |
                 ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
     $absent = 0
     foreach ($d in $declared) { if (-not $seen.ContainsKey($d)) { $rows += "peer|$d|absent|[empty]"; $absent++ } }

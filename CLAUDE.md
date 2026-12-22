@@ -1769,9 +1769,44 @@ Android、iOS、Mac Catalyst 走別的 handler，**這台機器量不了**，所
 另外 7 個 MAUI 專案（dotnet/maui、maui-samples、CommunityToolkit.Maui、MAUIsland…，3,348 個檔）不在凍結表裡，只拿來抽樣看：
 Slider／CheckBox／Switch／ImageButton 沒有 Description、Entry 沒有 Placeholder、CollectionView 的項目念型別名是最多的幾種，抽到的都對。
 
+### 第二輪：工具列、選單、TableView、滑動項目（2026-12-22）
+
+第一輪留了十種「沒量過」一律擋著，語料上那 7 個 MAUI 專案擋了 726 處。這一輪量掉九種，剩 `MenuItem`（格子的 ContextActions，要在項目上按右鍵才出來）。
+
+⚠⚠ **探針頁改成真的 MAUI App 才量得到工具列。** 第一版是嵌入 API（`ToPlatformEmbedded` 把 MAUI 的頁面轉成 WinUI 元素塞進 WinUI 視窗），
+那樣 `ToolbarItem`、`MenuBarItem` **一個節點都沒有**（同一頁的 Label 讀得到）。現在 `App` 是 `MauiWinUIApplication`，視窗裡是
+`NavigationPage(BarProbes)`，`BarProbes.xaml` 的內容是 `Probes.xaml`。**原本 181 列一列都沒變**，所以第一輪的答案就是真 App 的答案。
+`MAUIORACLE_SHELL=1` 改放進 Shell：工具列與選單列手對過一次，答案一樣（沒凍）。
+
+| 量到的 | 怎麼接 |
+|---|---|
+| `ToolbarItem`（AppBarButton）：**只有 `Text`**；`Description`、`AutomationProperties.Name`、`ToolTipProperties.Text` 都沒作用；只有圖示的是空的 | `MauiSource.TextOnly`；訊息不說「去用 Description」（`Missing(…, own: true)`） |
+| `Order="Secondary"` 收在「其他選項」裡，沒打開就不實體化 | 擋著，跟 SwipeItem 同一句 |
+| `MenuFlyoutItem`／`MenuFlyoutSubItem`／`MenuBarItem`：只有 `Text`，`Description` 沒作用；右鍵選單與選單列（從 UIA 打開）兩處都量了 | `TextOnly` |
+| `SwipeItem`／`SwipeItemView`：叫 `SwipeView.Open` 之後還是不在樹上；SwipeView 自己也沒有節點 | `MauiNames.Unrealizable` → 擋著，理由講「量了，上不了樹」 |
+| `TableView`：沒有 Description 念 `Microsoft.Maui.Controls.TableRoot`（`TableRoot Title` 不算） | `MauiSource.Table`：報 list-names，`spokenName` 是那個型別名 |
+| `TableView` 的**每一格**念自己的型別名，`Text`、`Detail`、`Description` 都不算 | 一個 TableView 報一次 `item-type-name`；**沒有屬性修得好**，訊息就這樣講 |
+| `EntryCell` 的輸入框念 `Microsoft.Maui.Controls.EntryCell`，`Label`、`Placeholder` 都不是 | input-names；TableView 外面的格子沒量、擋著；寫了 Description 的沒量、擋著 |
+| `IndicatorView` 沒有 Description 就不在樹上 | 不是候選 |
+| 項目範本最外層 `Entry`、`Rectangle`、`FlexLayout`、`AbsoluteLayout`、`ScrollView` 念型別名 | 進 `TypeNameRoots` |
+| 專案自己的 ContentView 子類別當最外層：沒 Description 念型別名，有的話念它 | 寫了 → Pass（本地值贏）；沒寫 → 擋著（那個類別可能自己設，這支不跟類別） |
+
+⚠ **選單的項目與格子 MAUI 不交 AutomationId 給 UIA**（只有 EntryCell 交給裡面的輸入框），所以凍結檔照順序記：
+`menu|flyout[i]`、`menu|bar[i]`、`menu|baropen[i]`（第一個選單列項目打開之後），加一列 `menu|[count]`；格子從 `item|C_Table` 讀。
+`MauiNameTests.Every_menu_probe_agrees_with_the_oracle` 照同一個順序一支一支對，支數不一樣就紅（順序對不上）。
+⚠ 「關著就不實體化」的東西由 `Probes.xaml.cs` 載入後打開（SwipeView.Open、右鍵選單 `ShowAt`），然後寫 `%TEMP%\mauioracle-ready.txt`；
+腳本等那個檔才讀 —— 沒有它，「還沒打開」跟「打開了也不在樹上」長得一樣（坑 98 的形狀）。選單列是腳本自己用 `ExpandCollapsePattern` 打開的，**放在最後**：
+它一打開，右鍵選單就關了。
+
+語料：主語料一個數字都沒變（livecharts2、scottplot 沒有這幾種）。另外 7 個 MAUI 專案：「沒量過」擋著 726 → 26，新的「上不了樹」222，
+finding +73（TableView 與格子、EntryCell、只有圖示的工具列鈕、`Text="?"` 這種只有符號的），抽樣開原始檔都對。
+變異驗過九個（TextOnly 認 Description、上不了樹講成沒量過、拿掉 Secondary 那道、拿掉格子、TableView 念空的、ScrollView 不算、
+TableView 外的 EntryCell 照判、工具列給「去用 Description」的建議、專案控制項寫了 Description 照擋），每一個都至少紅 1 條。
+
 ### 還沒量的
 
-Android、iOS、Mac Catalyst；`ToolbarItem`、`MenuItem`、`SwipeItem`、Cell 類、`IndicatorView`；ItemTemplate 的其他最外層；`DataTemplateSelector`。
+Android、iOS、Mac Catalyst；`MenuItem`（格子的 ContextActions）；`SwitchCell` 裡那顆開關自己的名稱（傾印看到是空的，沒凍、沒報 —— 格子那一筆已經在 TableView 上）；
+`DataTemplateSelector`；`EntryCell` 上的 `Description`。
 
 ## 不要「修正」的設計
 
@@ -1909,6 +1944,8 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
+| 153 | **MAUI 的選單項目與格子不交 AutomationId，照 id 找探針會把「念得出來」量成「不在」** | 右鍵選單的六個項目都寫了 `AutomationId`，凍結檔一開始全是 `peer|…|absent` —— 而傾印裡它們明明在、名稱都對。改成照順序記（`menu|`），探針上的 id 拿掉，不然「不在」那一列是假話 | MAUI 第二輪 |
+| 152 | **用嵌入 API 量 MAUI，工具列與選單列根本畫不出來** | 第一輪的視窗是 `ToPlatformEmbedded` 轉出來的元素，第二輪放 `ToolbarItem` 進去，一個節點都沒有，看起來像「工具列項目不在樹上」。換成 `MauiWinUIApplication` ＋ NavigationPage 才有 —— **量不到要先懷疑儀器**（坑 125 同一類） | MAUI 第二輪 |
 | 151 | **MAUI 的 BasedOn 只限深度、不限分支** | 同一個鍵可以有好幾份樣式（不同檔），一路 BasedOn 下去是 k^10 —— 坑 25 又一次，提交後的自動安全審查抓到的。一次 `Why` 共用一份走過的樣式。⚠ 測試第一版 5 份 × 10 層，舊寫法 2 秒跑完、**照樣綠**；10 份才會卡住（變異驗過）。**守複雜度的測試要先讓它在壞掉的版本上真的紅** | MAUI 那一輪 |
 | 150 | **MAUI 的隱含樣式不分範圍，一個測試頁擋掉整個 repo 的 Button** | 見「.NET MAUI：名稱那四組接上」那一節：dotnet/maui 2,208 個擋著，其中絕大多數只因為 `Maui34039.xaml` 在 `<Button.Style>` 裡設了 `ImageSource`。**混在一起「多算只會多擋」，但多擋到 60% 就是把規則關掉** | MAUI 那一輪的語料 |
 | 149 | **`<RadioButton.Content>` 裡放元素，被當成讀不懂的屬性值** | 第一版用 `Value()` 讀 Content，屬性元素裡有元素就回 PlatformHint、整個擋著 —— 結果 `P_RadioView`、`P_RadioTwoLabels` 這種量到是空的也不報。屬性與屬性元素要分開讀 | MAUI 探針對照測試 |

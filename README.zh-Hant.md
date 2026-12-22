@@ -177,7 +177,9 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 `ToolTipProperties.Text` 不是名稱，`SemanticProperties.Hint` 只是說明文字。`Entry`、`Editor` 看 `Placeholder`，`Picker` 看 `Title`，
 `RadioButton` 看字串或單一個 `Label` 的內容；`CheckBox`、`Switch`、`Slider`、`ImageButton`、`DatePicker` 只能靠 `Description`。
 用 `ItemTemplate` 的 `CollectionView`、`CarouselView`，每一項念的是型別名 `Microsoft.Maui.Controls.Platform.ItemTemplateContext`，
-除非範本最外層有 `Description`。MAUI 的檔只跑這名稱四組，所以整包都是 MAUI 的專案照樣 exit 3。
+除非範本最外層有 `Description`。`ToolbarItem` 與選單的項目（`MenuFlyoutItem`、`MenuBarItem`）只認 `Text`，`Description` 在它們身上沒有作用；
+`TableView` 的每一格都念自己的型別名（`Microsoft.Maui.Controls.TextCell`…），不管寫了什麼；`SwipeItem` 根本上不了 UI Automation 樹。
+MAUI 的檔只跑這名稱四組，所以整包都是 MAUI 的專案照樣 exit 3。
 Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）上 MAUI 走的是別的 handler，這台機器量不了 —— MAUI 的每一筆 finding 都寫「在 Windows 上」。
 
 ## 能信到什麼程度
