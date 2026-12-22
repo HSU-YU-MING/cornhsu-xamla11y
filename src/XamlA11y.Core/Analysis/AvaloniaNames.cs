@@ -106,10 +106,11 @@ public static class AvaloniaNames
     /// 畫面上畫出來的那段字：存取鍵的底線照量到的規則處理。沒量過的型別遇到底線、或寫法沒量過（兩個存取鍵、
     /// 結尾的單一底線）→ null（不比）。沒有底線的字不受影響。
     /// </summary>
-    public static string? Drawn(string control, string text)
+    public static string? Drawn(string control, string text, string? theme = null)
     {
-        if (!text.Contains('_') || LiteralContent.Contains(control)) return text;
-        if (!AccessKeyContent.Contains(control)) return null;
+        var semi = theme == "SemiTheme";
+        if (!text.Contains('_') || !semi && LiteralContent.Contains(control)) return text;
+        if (!(semi ? SemiAccessKeyContent : AccessKeyContent).Contains(control)) return null;
         var sb = new System.Text.StringBuilder(text.Length);
         var marked = false;
         for (var i = 0; i < text.Length; i++)
@@ -203,9 +204,27 @@ public static class AvaloniaNames
         _ => null,
     };
 
-    /// <summary>照主題挑下限：<c>"SimpleTheme"</c> 走 <see cref="SimpleThemeMinimum"/>，其餘（FluentTheme）走 <see cref="ThemeMinimum(string)"/>。</summary>
-    public static (double? Width, double? Height)? ThemeMinimum(string control, string? theme) =>
-        theme == "SimpleTheme" ? SimpleThemeMinimum(control) : ThemeMinimum(control);
+    /// <summary>
+    /// **SemiTheme 把明寫的 Width／Height 撐到多大**（第八輪，<c>facts/semi/avalonia-sizes.txt</c>；Semi.Avalonia 12.0.1、12.1.0.1、12.2.0
+    /// 三版量起來逐列相同）。按鈕家族與輸入框的**高**撐到 32（Semi 的 <c>MinHeight</c> 是 <c>SemiHeightControlDefault</c>），寬一律是明寫的 20。
+    /// ⚠ 跟 FluentTheme 反過來的地方：Button、ToggleButton、RepeatButton、AutoCompleteBox 有下限，CheckBox **沒有**、TextBox／NumericUpDown 的寬**沒有**。
+    /// ⚠ <c>Classes="Small"</c>／<c>"Large"</c> 把 MinHeight 換成 24／40（Semi 原始碼的 <c>SemiHeightControlSmall</c>／<c>Large</c>）：
+    ///   兩個都 ≥ 24，下限到位就贏，判定跟 32 一樣，所以沒另外量。Min*、格子那兩件跟 FluentTheme 一樣。
+    /// </summary>
+    public static (double? Width, double? Height)? SemiThemeMinimum(string control) => control switch
+    {
+        "Button" or "ToggleButton" or "RepeatButton" or "ComboBox" or "TextBox" or "NumericUpDown" or "AutoCompleteBox"
+            or "CalendarDatePicker" or "SplitButton" or "DropDownButton" => (null, 32),
+        _ => null,
+    };
+
+    /// <summary>照主題挑下限：SimpleTheme、SemiTheme 各有一張，其餘（FluentTheme）走 <see cref="ThemeMinimum(string)"/>。</summary>
+    public static (double? Width, double? Height)? ThemeMinimum(string control, string? theme) => theme switch
+    {
+        "SimpleTheme" => SimpleThemeMinimum(control),
+        "SemiTheme" => SemiThemeMinimum(control),
+        _ => ThemeMinimum(control),
+    };
 
     /// <summary><see cref="ThemeMinimum"/> 量過的型別（含明寫的贏的那幾種）。target-size 的候選不在這裡面就擋著。</summary>
     public static readonly HashSet<string> SizeMeasured = new(StringComparer.Ordinal)
@@ -295,6 +314,40 @@ public static class AvaloniaNames
     /// </summary>
     public static readonly HashSet<string> AccessKeyWorks = new(StringComparer.Ordinal) { "Button", "ToggleButton", "CheckBox", "RadioButton", "HyperlinkButton" };
 
+    // ── SemiTheme（第八輪，facts/semi/）：名稱、鍵盤、畫面的字、焦點跟 FluentTheme 不一樣的那幾格 ──
+    // Semi.Avalonia 12.0.1、12.1.0.1、12.2.0 三版五份表逐列相同（語料上 ursa 釘 12.0.1、v2rayN 釘 12.1.0.1）。
+
+    /// <summary>Semi 的命名空間（<c>xmlns:semi="https://irihi.tech/semi"</c>）。</summary>
+    public static readonly System.Xml.Linq.XNamespace SemiNamespace = "https://irihi.tech/semi";
+
+    /// <summary>
+    /// 跟 <c>SemiTheme</c> 擺在一起也不改量過的那幾種的：<c>SemiPopupAnimations</c> 只動 Popup 的縮放；
+    /// <c>ColorPickerSemiTheme</c>、<c>DataGridSemiTheme</c> 只給 ColorView／ColorPicker／DataGrid 的 ControlTheme（這支本來就不判那幾種）。
+    /// ⚠ <c>UrsaSemiTheme</c> 不在：它的樣式會碰到放在 ButtonGroup、ToolBar 裡的一般 Button。
+    /// </summary>
+    public static readonly HashSet<string> SemiCompanions = new(StringComparer.Ordinal) { "SemiPopupAnimations", "ColorPickerSemiTheme", "DataGridSemiTheme" };
+
+    /// <summary>
+    /// SemiTheme 底下**自己拿不到焦點**的型別：Tab 停在裡面那兩顆鈕上（<c>view|P_SplitButton|…|focus=False</c>、
+    /// <c>tab|…|in:Kt_SplitButton:Button</c>、<c>focus|Fc_SplitButton|nofocus</c>），裡面那顆鈕念內容。
+    /// </summary>
+    public static readonly HashSet<string> SemiNoFocus = new(StringComparer.Ordinal) { "SplitButton", "ToggleSplitButton" };
+
+    /// <summary>SemiTheme：SplitButton 寫了 IsTabStop／Focusable 是 False，裡面那兩顆鈕照樣停（<c>tab|…|in:Kt_NoTabSplitButton:Button</c>）。</summary>
+    public static readonly HashSet<string> SemiTabStopFalseMeasured = new(TabStopFalseMeasured.Where(c => !SemiNoFocus.Contains(c)), StringComparer.Ordinal);
+
+    /// <summary>SemiTheme：RepeatButton 的存取鍵也按得下去（<c>act|Ka_AccessRepeat|alt-m-held|…|click=1</c>）。</summary>
+    public static readonly HashSet<string> SemiAccessKeyWorks = new([.. AccessKeyWorks, "RepeatButton"], StringComparer.Ordinal);
+
+    /// <summary>SemiTheme：RepeatButton 的字串內容也拿掉底線（<c>drawn|V_AccessRepeat|More</c>）。</summary>
+    public static readonly HashSet<string> SemiAccessKeyContent = new([.. AccessKeyContent, "RepeatButton"], StringComparer.Ordinal);
+
+    /// <summary>照主題挑「IsTabStop="False" 真的讓 Tab 跳過」那張表。</summary>
+    public static HashSet<string> TabStopFalseFor(string? theme) => theme == "SemiTheme" ? SemiTabStopFalseMeasured : TabStopFalseMeasured;
+
+    /// <summary>照主題挑「存取鍵按得下去」那張表。</summary>
+    public static HashSet<string> AccessKeyWorksFor(string? theme) => theme == "SemiTheme" ? SemiAccessKeyWorks : AccessKeyWorks;
+
     /// <summary><c>HotKey</c> 按得下去，連 <c>Focusable="False"</c> 的都按得到（act|Ka_HotKeyNotFocusable|ctrl-k|…|click=1）。</summary>
     public static readonly HashSet<string> HotKeyWorks = new(StringComparer.Ordinal) { "Button" };
 
@@ -336,9 +389,16 @@ public static class AvaloniaNames
     /// <summary>SimpleTheme 底下沒人關也幾乎看不見的型別（trace）：關不關都一樣，所以不是關掉的那一行的錯。</summary>
     public static readonly HashSet<string> SimpleFocusFaint = new(StringComparer.Ordinal) { "NumericUpDown" };
 
+    /// <summary>SemiTheme 的焦點（第八輪）：跟 FluentTheme 只差 SplitButton 拿不到焦點（<see cref="SemiNoFocus"/>），其餘逐列相同。</summary>
+    public static readonly HashSet<string> SemiFocusOffHides = new(FocusOffHides.Where(c => !SemiNoFocus.Contains(c)), StringComparer.Ordinal);
+
     /// <summary>照主題挑焦點的兩張表。</summary>
-    public static (HashSet<string> OwnLook, HashSet<string> OffHides) FocusTables(string? theme) =>
-        theme == "SimpleTheme" ? (SimpleFocusOwnLook, SimpleFocusOffHides) : (FocusOwnLook, FocusOffHides);
+    public static (HashSet<string> OwnLook, HashSet<string> OffHides) FocusTables(string? theme) => theme switch
+    {
+        "SimpleTheme" => (SimpleFocusOwnLook, SimpleFocusOffHides),
+        "SemiTheme" => (FocusOwnLook, SemiFocusOffHides),
+        _ => (FocusOwnLook, FocusOffHides),
+    };
 
     public static bool FocusKnown(string control) => FocusOwnLook.Contains(control) || FocusOffHides.Contains(control) || KeyboardKnown(control);
 }

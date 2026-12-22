@@ -102,13 +102,13 @@ public static class Trust
         {
             List<string> en = ["WPF"], zh = ["WPF"];
             if (winUiEn is not null) { en.Add(winUiEn); zh.Add(winUiZh!); }
-            if (withAvalonia) { en.Add("Avalonia under FluentTheme or SimpleTheme"); zh.Add("套 FluentTheme 或 SimpleTheme 的 Avalonia"); }
+            if (withAvalonia) { en.Add("Avalonia under FluentTheme, SimpleTheme or SemiTheme"); zh.Add("套 FluentTheme、SimpleTheme 或 SemiTheme 的 Avalonia"); }
             if (withMaui) { en.Add(".NET MAUI targeting Windows"); zh.Add("以 Windows 為目標的 .NET MAUI"); }
             return en.Count == 1 ? "WPF" : lang.T(string.Join(", ", en[..^1]) + " or " + en[^1], string.Join("、", zh[..^1]) + " 或 " + zh[^1]);
         }
         string Only(string en, string zh) => (partial == 0 ? "" : lang.T($" ({partial} checked for some groups only)", $"（其中 {partial} 個只查了部分組）"))
             + (mauiUncounted == 0 ? "" : lang.T($" ({mauiUncounted} .NET MAUI file(s) were checked for every group, but no project file above them targets Windows, the only platform measured, so they are not counted)", $"（{mauiUncounted} 個 .NET MAUI 檔每一組都查了，但它們上面沒有以 Windows 為目標的專案檔，而只有 Windows 量過，不算進去）"))
-            + (otherTheme == 0 ? "" : lang.T($" ({otherTheme} Avalonia file(s) apply a theme other than FluentTheme or SimpleTheme, or have no App.axaml above them)", $"（{otherTheme} 個 Avalonia 檔套的不是 FluentTheme 或 SimpleTheme、或上面沒有 App.axaml）"));
+            + (otherTheme == 0 ? "" : lang.T($" ({otherTheme} Avalonia file(s) apply a theme other than FluentTheme, SimpleTheme or SemiTheme, or have no App.axaml above them)", $"（{otherTheme} 個 Avalonia 檔套的不是 FluentTheme、SimpleTheme 或 SemiTheme、或上面沒有 App.axaml）"));
         if (notAnalysed > 0 && 100.0 * analysed / r.Files < MinAnalysedShare)
         {
             // 外來檔全部都是「只查了部分組」的檔 —— 那幾組真的跑過，別講得像什麼都沒查（winUiAnalysed 時進不來）
@@ -119,8 +119,8 @@ public static class Trust
                 // ⚠ 每一組都跑、而還是走到這裡 = 套的不是 FluentTheme（或上面沒有 App.axaml）的那些檔不算分析過
                 if (notOnAvalonia == 0 && otherTheme > 0)
                     return Say(
-                        string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia, and {otherTheme} of them apply a theme other than FluentTheme or SimpleTheme, or have no App.axaml above them; every rule was measured with those two themes, so most checks on them are not judged"),
-                        string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia，其中 {otherTheme} 個套的不是 FluentTheme 或 SimpleTheme、或上面沒有 App.axaml；每一條規則都是在這兩套主題底下量的，所以那些檔大多不判"));
+                        string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia, and {otherTheme} of them apply a theme other than FluentTheme, SimpleTheme or SemiTheme, or have no App.axaml above them; every rule was measured with those three themes, so most checks on them are not judged"),
+                        string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia，其中 {otherTheme} 個套的不是 FluentTheme、SimpleTheme 或 SemiTheme、或上面沒有 App.axaml；每一條規則都是在這三套主題底下量的，所以那些檔大多不判"));
                 return Say(
                     string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia: the {ranOnAvalonia} group(s) measured on Avalonia did run on them, but the other {notOnAvalonia} group(s) were measured on WPF and did not run at all"),
                     string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia：量過 Avalonia 的那 {ranOnAvalonia} 組真的跑過了，但其餘 {notOnAvalonia} 組是對 WPF 實查出來的、一條都沒跑"));

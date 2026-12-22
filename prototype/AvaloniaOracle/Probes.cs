@@ -62,6 +62,7 @@ internal static class Probes
         ("P_TabItemBorderText", "<TabControl><TabItem Name=\"P_TabItemBorderText\"><TabItem.Header><Border><TextBlock Text=\"General\"/></Border></TabItem.Header></TabItem></TabControl>"),
         ("P_TabItemAccess", "<TabControl><TabItem Name=\"P_TabItemAccess\" Header=\"_General\"/></TabControl>"),
         ("P_TabItemContentOnly", "<TabControl><TabItem Name=\"P_TabItemContentOnly\" Content=\"Body\"/></TabControl>"),
+        ("P_TabItemHeaderContent", "<TabControl><TabItem Name=\"P_TabItemHeaderContent\" Header=\"General\" Content=\"Body\"/></TabControl>"),
         ("P_MenuItemAccessText", "<Menu><MenuItem Name=\"P_MenuItemAccessText\"><MenuItem.Header><AccessText Text=\"_Open\"/></MenuItem.Header></MenuItem></Menu>"),
         ("P_MenuItemIconHeader", $"<Menu><MenuItem Name=\"P_MenuItemIconHeader\" Header=\"Open\"><MenuItem.Icon>{Icon}</MenuItem.Icon></MenuItem></Menu>"),
         ("P_TreeViewItemTextBlock", "<TreeView><TreeViewItem Name=\"P_TreeViewItemTextBlock\"><TreeViewItem.Header><TextBlock Text=\"Folder\"/></TreeViewItem.Header></TreeViewItem></TreeView>"),

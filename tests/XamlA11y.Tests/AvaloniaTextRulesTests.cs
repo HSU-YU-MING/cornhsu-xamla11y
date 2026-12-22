@@ -29,7 +29,8 @@ public class AvaloniaTextRulesTests
 
     private static string Root(params string[] parts) => Path.Combine([ActionContractTests.RepoRoot(), .. parts]);
 
-    private static string[] TextFacts() => File.ReadAllLines(Root("prototype", "AvaloniaOracle", "facts", "avalonia-texts.txt"));
+    private static string[] TextFacts(string? theme = null) =>
+        File.ReadAllLines(Root(["prototype", "AvaloniaOracle", "facts", .. theme is null ? Array.Empty<string>() : [theme], "avalonia-texts.txt"]));
 
     /// <summary>Texts.cs 裡的探針（id → XAML）。</summary>
     private static Dictionary<string, string> TextProbes()
@@ -43,12 +44,14 @@ public class AvaloniaTextRulesTests
 
     /// <summary>
     /// ⚠ 每一支「字串內容」的探針：<see cref="AvaloniaNames.Drawn"/> 算出來的字必須等於 oracle 排版之後真的畫的那一段。
-    /// ToggleSwitch 另外畫 Off／On，所以比第一段。
+    /// ToggleSwitch 另外畫 Off／On，所以比第一段。SemiTheme 那一份（RepeatButton 也拿掉底線）一起比。
     /// </summary>
-    [Fact]
-    public void Drawn_text_agrees_with_the_oracle()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("semi")]
+    public void Drawn_text_agrees_with_the_oracle(string? theme)
     {
-        var drawn = TextFacts().Where(l => l.StartsWith("drawn|", StringComparison.Ordinal)).Select(l => l.Split('|'))
+        var drawn = TextFacts(theme).Where(l => l.StartsWith("drawn|", StringComparison.Ordinal)).Select(l => l.Split('|'))
             .ToDictionary(p => p[1], p => p[2], StringComparer.Ordinal);
         var compared = 0;
         foreach (var (id, xaml) in TextProbes().Where(p => p.Key.StartsWith("V_", StringComparison.Ordinal)))
@@ -56,7 +59,7 @@ public class AvaloniaTextRulesTests
             var m = Regex.Match(xaml, """^<(?<t>\w+) Name="[^"]+"(?: AutomationProperties\.\w+="[^"]*")? Content="(?<c>[^"]*)"[^>]*/>$""");
             if (!m.Success) continue;
             compared++;
-            Assert.Equal(drawn[id], AvaloniaNames.Drawn(m.Groups["t"].Value, m.Groups["c"].Value));
+            Assert.Equal(drawn[id], AvaloniaNames.Drawn(m.Groups["t"].Value, m.Groups["c"].Value, theme == "semi" ? "SemiTheme" : null));
         }
         Assert.True(compared >= 15, $"只比到 {compared} 支，探針的抽取式壞了");
     }
@@ -132,7 +135,7 @@ public class AvaloniaTextRulesTests
     public void Another_theme_or_a_style_that_changes_the_content_is_not_compared()
     {
         const string body = "<Button AutomationProperties.Name=\"Close\" Content=\"Save\"/>";
-        Assert.Equal("", Differs(body, "<Application " + Ns + "><Application.Styles><sm:SemiTheme xmlns:sm=\"https://irihi.tech/semi\"/></Application.Styles></Application>"));
+        Assert.Equal("", Differs(body, "<Application " + Ns + "><Application.Styles><sk:SukiTheme xmlns:sk=\"clr-namespace:SukiUI;assembly=SukiUI\"/></Application.Styles></Application>"));
         Assert.Equal("", Differs(body, App, ("A/S.axaml", $"<Styles {Ns}><Style Selector=\"Button\"><Setter Property=\"Template\" Value=\"{{x:Null}}\"/></Style></Styles>")));
     }
 

@@ -220,7 +220,7 @@ public class AvaloniaFocusTests
         Assert.Equal("NotJudged: a template part",
             Why($"<Button><Button.Template><ControlTemplate><Button {Null}/></ControlTemplate></Button.Template></Button>"));
         const string semi = "<Application " + Ns + "><Application.Styles><StyleInclude Source=\"avares://Semi.Avalonia/Index.axaml\"/></Application.Styles></Application>";
-        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the focus visual",
+        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the focus visual",
             Why($"<Button {Null}/>", semi), StringComparison.Ordinal);
     }
 

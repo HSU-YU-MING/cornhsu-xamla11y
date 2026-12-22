@@ -31,7 +31,7 @@ public class AvaloniaNameTests
 
     private static readonly Regex Probe = new("""\("(?<id>P_\w+)",\s*(?<i>\$?)"(?<x>(?:[^"\\]|\\.)*)"\)""", RegexOptions.Compiled);
 
-    private static Dictionary<string, string> Probes()
+    internal static Dictionary<string, string> Probes()
     {
         var src = File.ReadAllText(Root("prototype", "AvaloniaOracle", "Probes.cs"));
         var icon = Regex.Match(src, """const string Icon = "(?<x>(?:[^"\\]|\\.)*)";""").Groups["x"].Value;
@@ -46,9 +46,9 @@ public class AvaloniaNameTests
             StringComparer.Ordinal);
     }
 
-    private static Dictionary<string, (string Name, string? Stop)> Facts()
+    private static Dictionary<string, (string Name, string? Stop)> Facts(string? theme = null)
     {
-        var lines = File.ReadAllLines(Root("prototype", "AvaloniaOracle", "facts", "avalonia-names.txt"));
+        var lines = File.ReadAllLines(Root(["prototype", "AvaloniaOracle", "facts", .. theme is null ? Array.Empty<string>() : [theme], "avalonia-names.txt"]));
         var names = lines.Where(l => l.StartsWith("name|", StringComparison.Ordinal)).Select(l => l.Split('|'))
             .ToDictionary(p => p[1], p => p[3], StringComparer.Ordinal);
         var stops = lines.Where(l => l.StartsWith("stop|", StringComparison.Ordinal)).Select(l => l.Split('|'))
@@ -62,10 +62,16 @@ public class AvaloniaNameTests
     /// ⚠ Expander、DatePicker、TimePicker 自己拿不到焦點，比的是 Tab 停的那一個（<c>stop|</c> 那幾列）。
     /// </summary>
     [Fact]
-    public void Every_probe_agrees_with_the_oracle()
+    public void Every_probe_agrees_with_the_oracle() => AgreesWithOracle(App, null, 117, 3);
+
+    /// <summary>
+    /// 探針原樣交給規則、套 <paramref name="app"/>，對 <c>facts/<paramref name="theme"/>/avalonia-names.txt</c>。
+    /// SemiTheme 的 SplitButton 自己拿不到焦點，比的也是 Tab 停的那一個。
+    /// </summary>
+    internal static void AgreesWithOracle(string app, string? theme, int minAgreed, int maxBlocked)
     {
         var probes = Probes();
-        var facts = Facts();
+        var facts = Facts(theme);
         Assert.True(probes.Count >= 140, $"只從 Probes.cs 抽到 {probes.Count} 支探針，抽取式壞了");
         Assert.Equal(facts.Keys.Order(StringComparer.Ordinal), probes.Keys.Order(StringComparer.Ordinal));
 
@@ -74,11 +80,12 @@ public class AvaloniaNameTests
         var wrong = new List<string>();
         foreach (var (id, xaml) in probes)
         {
-            var r = Ava(xaml);
+            var r = Ava(xaml, app);
             var j = r.Judgements.FirstOrDefault(j => Markup.NameOf(j.Element) == id);
             if (j is null) continue;   // 不是候選（TextBlock、Label…）
             var (own, stop) = facts[id];
-            var focusStop = j.Element.Name.LocalName is "Expander" or "DatePicker" or "TimePicker" && stop is not null;
+            var focusStop = (j.Element.Name.LocalName is "Expander" or "DatePicker" or "TimePicker"
+                             || theme == "semi" && AvaloniaNames.SemiNoFocus.Contains(j.Element.Name.LocalName)) && stop is not null;
             var named = (focusStop ? stop : own) != "-";
             var missing = j.Kind is { } k && k != Kinds.MeaninglessName;
             if (j.Verdict == Verdict.Pass || j.Kind == Kinds.MeaninglessName)
@@ -94,8 +101,8 @@ public class AvaloniaNameTests
             else blocked.Add($"{id}: {j.Reason}");
         }
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
-        Assert.True(agreed >= 117, $"只有 {agreed} 支探針真的被比到\n" + string.Join("\n", blocked));
-        Assert.True(blocked.Count <= 3, $"{blocked.Count} 支擋著：\n" + string.Join("\n", blocked));
+        Assert.True(agreed >= minAgreed, $"只有 {agreed} 支探針真的被比到\n" + string.Join("\n", blocked));
+        Assert.True(blocked.Count <= maxBlocked, $"{blocked.Count} 支擋著：\n" + string.Join("\n", blocked));
     }
 
     /// <summary>表上每一種「量過的」型別都真的有一支探針站在它上面，反方向也是。</summary>
@@ -189,7 +196,7 @@ public class AvaloniaNameTests
         var none = new Folder().Add("Lib/V.axaml", $"<UserControl {Ns}><Button/></UserControl>").Audit();
         Assert.StartsWith("NotJudged: no App.axaml above it", Kit.Why(none, Checks.ControlNames), StringComparison.Ordinal);
 
-        var semi = Ava("<Button/>", $"<Application {Ns}><Application.Styles><sm:SemiTheme xmlns:sm=\"https://irihi.tech/semi\"/></Application.Styles></Application>");
+        var semi = Ava("<Button/>", $"<Application {Ns}><Application.Styles><sk:SukiTheme xmlns:sk=\"clr-namespace:SukiUI;assembly=SukiUI\"/></Application.Styles></Application>");
         Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme", Kit.Why(semi, Checks.ControlNames), StringComparison.Ordinal);
 
         var outside = Ava("<Button/>", $"<Application {Ns}><Application.Styles><FluentTheme/><StyleInclude Source=\"avares://Other/Styles.axaml\"/></Application.Styles></Application>");

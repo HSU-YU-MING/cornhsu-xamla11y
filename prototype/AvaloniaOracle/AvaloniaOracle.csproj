@@ -9,6 +9,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <!-- 第八輪：Semi 照語料釘的版本各量一次（-p:SemiVersion=12.0.1），沒給就是 12.2.0。 -->
+    <SemiVersion Condition="'$(SemiVersion)' == ''">12.2.0</SemiVersion>
     <AssemblyName>avaloniaoracle</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
@@ -19,6 +21,6 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <!-- 第七輪（2026-12-23）：同一批探針換主題重量（AVALONIA_ORACLE_THEME=simple|semi）。兩個都是 MIT。 -->
     <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2" />
-    <PackageReference Include="Semi.Avalonia" Version="12.2.0" />
+    <PackageReference Include="Semi.Avalonia" Version="$(SemiVersion)" />
   </ItemGroup>
 </Project>

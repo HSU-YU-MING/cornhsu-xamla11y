@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **Avalonia 套 `SemiTheme` 的檔也照判了**：AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME=semi`，同一批探針在 Semi.Avalonia
+  **12.0.1、12.1.0.1、12.2.0 三版**底下各量一遍（語料上 ursa 釘 12.0.1、v2rayN 釘 12.1.0.1），**五份表三版逐列相同**，凍在
+  `prototype/AvaloniaOracle/facts/semi/`。跟 FluentTheme 不一樣的地方各照自己的表判：`TabItem` 的 `Header`（字串、TextBlock、Label 都一樣）
+  **不是名稱**，名稱是字串的 `Content`（**有 Header 也一樣** —— FluentTheme 上是 Header 贏；新探針 `P_TabItemHeaderContent`，三套主題都重量了），
+  兩樣都沒有的頁籤現在會報；`SplitButton`／`ToggleSplitButton` 自己拿不到焦點、Tab 停在裡面那兩顆鈕上 ——
+  所以寫了 `IsTabStop="False"` 的不是 not-in-tab-order 的候選、關掉 `FocusAdorner` 的不判、**寫在它上面的名稱不判**（到不到得了裡面那顆鈕沒量過），
+  內容給的名稱照判；`RepeatButton` 的字串內容拿掉底線、存取鍵按得下去；按鈕家族與輸入框的**高撐到 32**，`CheckBox` 與 `TextBox`／`NumericUpDown` 的寬**不撐**。
+  Semi 自己那一家、不碰量過那幾種的附屬主題（`SemiPopupAnimations`、`ColorPickerSemiTheme`、`DataGridSemiTheme`）可以一起擺；
+  `UrsaSemiTheme`（它的樣式碰得到 ButtonGroup、ToolBar 裡的一般 Button）、跟別的主題疊在一起的照舊不判。
+  外層清單本地寫了 `Theme` 或 `ItemContainerTheme` 的項目改成擋著（三套主題都一樣）：Semi 的 `LineTabControl` 會把分頁換成 `LineTabItem`，
+  量的是預設那一份 —— semi-avalonia 的示範頁 36 個分頁全是這種，沒有這道門就是 36 筆沒量過的 finding。
+  套 `SemiTheme` 的檔也算進「這支工具分析得到的那一份」。「別的主題」那幾句理由改成「不是 FluentTheme、SimpleTheme 或 SemiTheme」。
 - **Avalonia 套 `SimpleTheme` 的檔也照判了**：AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME=simple`，同一批探針在 `SimpleTheme`
   底下重量一遍，凍在 `prototype/AvaloniaOracle/facts/simple/`。**名稱、鍵盤、畫面的字三份表跟 FluentTheme 逐列相同**
   （只差 Calendar 裡面停不停得到 Tab，那一列沒有規則用到），所以那幾組照原本的表判；**大小與焦點不一樣**，各有自己的表：
@@ -15,8 +27,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   套 `SimpleTheme` 的檔也算進「這支工具分析得到的那一份」。「別的主題」那幾句理由改成「不是 FluentTheme 或 SimpleTheme」。
   語料：netsparkle 名稱有 5 處從「主題沒量過」變成通過、大小有 4 處改成「只寫了一個方向」；ILSpy 的那幾處理由換成真正卡住它的那一件
   （`App.axaml` 引了掃描範圍外的樣式）；avalonia 1 處改成擋著（專案的樣式可能改了它）。**0 筆新 finding、退出碼一個都沒變。**
-  Semi 也量了（12.2.0）但沒接：它跟 FluentTheme 處處不同（`TabItem` 的 Header 不是名稱、`SplitButton` 自己停不到 Tab、存取鍵、大小…），
-  而語料上用 Semi 的專案釘的是 12.0.1／12.1.0.1，12.2.0 的答案一個都套不上。
 - **.NET MAUI 的檔其餘七組也跑了，十一組都在 MAUI 上跑（只量了 Windows）**：照 `prototype/MauiOracle` 的 `Measure.xaml`
   （`facts/maui-measure.txt` 286 列，`measure.ps1` 比對、`-Update` 重貼）。量到的：明寫的 `WidthRequest`／`HeightRequest` 就是排出來的大小，
   主題只把 `CheckBox` 撐到 120×32、`RadioButton` 撐到 120 寬、`Entry`／`Editor` 撐到 64×32，**頁面自己寫了 `MinimumWidthRequest`／`MinimumHeightRequest` 就不撐**；
