@@ -267,7 +267,7 @@ public sealed class HtmlReportTests
             av.Add($"A{i}.axaml", "<Window xmlns=\"https://github.com/avaloniaui\"><Button/></Window>");
         av.Run("audit", av.Root, "--html", av.At("r.html"));
         var notRun = File.ReadAllText(av.At("r.html"));
-        Assert.Contains("<th scope=\"row\">tab order (did not run: this project has no file it checks)</th>", notRun, StringComparison.Ordinal);
+        Assert.Contains("<th scope=\"row\">visible focus (did not run: this project has no file it checks)</th>", notRun, StringComparison.Ordinal);
         // ⚠ 這一句是關鍵：沒跑的那幾組**不准**被說成「沒有東西可查」。
         //   Avalonia 的檔上量過的那幾組真的跑（AvaloniaRules.Ran），所以只看其餘那幾組。
         foreach (var c in Kinds.StaticChecks.Where(c => !XamlA11y.Core.Rules.AvaloniaRules.Ran.Contains(c.Id)))

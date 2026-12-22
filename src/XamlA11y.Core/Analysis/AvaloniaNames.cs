@@ -197,4 +197,92 @@ public static class AvaloniaNames
         "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "ComboBox", "TextBox", "ToggleSwitch", "Slider",
         "NumericUpDown", "AutoCompleteBox", "CalendarDatePicker", "SplitButton", "DropDownButton", "HyperlinkButton",
     };
+
+    // ── 鍵盤三組（AvaloniaOracle 第五輪，facts/avalonia-keys.txt 的 tab|／view|／act| 列）──
+    // 量法：從 Kt_Start 用 headless 的鍵盤輸入真的按 Tab（不是呼叫 Focus），記下焦點落在哪；
+    // 再把焦點放到掛了滑鼠處理器的探針上按 Enter 與空白鍵，數處理器跑了幾次。正向對照是 Ka_Button 的 Click，
+    // 兩個鍵都要計到 1，不然 --keys exit 2。AvaloniaKeyboardTests 從凍結表逐列對這幾張表。
+
+    /// <summary>
+    /// 什麼都不設、**真的按 Tab 停得到**的型別。NumericUpDown、ListBox、TreeView、Expander 停在裡面的
+    /// 文字框、項目、標題鈕上（<c>tab|…|in:Kt_ListBox:ListBoxItem</c>），對「鍵盤到得了」來說一樣。
+    /// ⚠ SelectableTextBlock 預設就停得到（WinUI 的 TextBlock 開了選取也停不到）。
+    /// </summary>
+    public static readonly HashSet<string> TabStops = new(StringComparer.Ordinal)
+    {
+        "Button", "RepeatButton", "ToggleButton", "CheckBox", "RadioButton", "ToggleSwitch", "HyperlinkButton", "SplitButton",
+        "DropDownButton", "TextBox", "ComboBox", "Slider", "NumericUpDown", "ListBox", "TreeView", "Expander", "SelectableTextBlock",
+    };
+
+    /// <summary>
+    /// 什麼都不設、**真的按 Tab 停不到**的型別。⚠ <c>ContentControl</c>、<c>UserControl</c> 也停不到 ——
+    /// 跟 WPF 相反（WPF 的 ContentControl 預設停得到），跟 WinUI 也不一樣（WinUI 的 ContentControl 停得到）。
+    /// <c>TemplatedControl</c> 是專案自己的 <c>class X : TemplatedControl</c>（Kt_Control）。
+    /// </summary>
+    public static readonly HashSet<string> NotTabStops = new(StringComparer.Ordinal)
+    {
+        "ContentControl", "UserControl", "TemplatedControl", "ContentPresenter", "ItemsControl", "Label", "Border", "Grid",
+        "StackPanel", "Panel", "Canvas", "DockPanel", "WrapPanel", "UniformGrid", "TextBlock", "Image", "Rectangle", "Ellipse",
+        "Path", "PathIcon", "Viewbox", "ScrollViewer",
+    };
+
+    /// <summary>
+    /// 寫 <c>Focusable="True"</c> 就停得到 Tab 的型別（<c>Kt_*Focusable</c>）。
+    /// ⚠ <c>Label</c> 不在：只寫 Focusable 照樣停不到，還要 <c>IsTabStop="True"</c>（Kt_LabelFocusable 不在 tab| 列、
+    ///   Kt_LabelFocusableTabStop 在）。⚠ 只寫 <c>IsTabStop="True"</c> 不寫 Focusable 也停不到（Kt_BorderTabStopOnly）。
+    /// </summary>
+    public static readonly HashSet<string> FocusableStops = new(StringComparer.Ordinal)
+    {
+        "ContentControl", "UserControl", "TemplatedControl", "ContentPresenter", "ItemsControl", "Border", "Grid", "StackPanel",
+        "Panel", "Canvas", "DockPanel", "WrapPanel", "UniformGrid", "TextBlock", "Image", "Rectangle", "Ellipse", "Path",
+        "PathIcon", "Viewbox",
+    };
+
+    /// <summary>
+    /// **停得到、卻不是控制項元素**的型別（<c>view|…|ctrl=False|focus=True</c>）—— 螢幕閱讀器停在那裡什麼都不念（silent-tab-stop）。
+    /// ⚠⚠ **寫了 <c>AutomationProperties.Name</c> 也一樣不在**（Kt_ContentControlFocusableNamed、Kt_BorderFocusableNamed）——
+    ///   跟 WPF 一樣、**跟 WinUI 相反**（WinUI 寫了 Name 就進樹）。修法是 <c>AutomationProperties.AccessibilityView="Control"</c>
+    ///   （Kt_*FocusableView 量到 ctrl=True）。
+    /// ⚠ <c>UserControl</c>、<c>TextBlock</c>、<c>Image</c>、<c>ItemsControl</c>、<c>Label</c> 停得到的時候**在**樹上，不在這裡。
+    /// </summary>
+    public static readonly HashSet<string> SilentStops = new(StringComparer.Ordinal)
+    {
+        "ContentControl", "TemplatedControl", "ContentPresenter", "Border", "Grid", "StackPanel", "Panel", "Canvas", "DockPanel",
+        "WrapPanel", "UniformGrid", "Rectangle", "Ellipse", "Path", "PathIcon", "Viewbox",
+    };
+
+    /// <summary>
+    /// 停到了按 Enter、空白鍵，<c>PointerPressed</c>／<c>Tapped</c> **都不會跑**（act| 那幾列全是 0）。
+    /// mouse-only 那句「只拿得到焦點、按不下去」靠這幾列；不在這裡的型別寫了 Focusable 就擋著。
+    /// </summary>
+    public static readonly HashSet<string> KeysDoNotTap = new(StringComparer.Ordinal)
+    {
+        "Border", "ContentControl", "UserControl", "TemplatedControl", "TextBlock", "Label", "Grid", "StackPanel", "Panel",
+        "DockPanel", "WrapPanel", "UniformGrid", "Image", "Ellipse", "PathIcon",
+    };
+
+    /// <summary>
+    /// <c>IsTabStop="False"</c>、<c>KeyboardNavigation.IsTabStop="False"</c>、<c>Focusable="False"</c> 三種寫法都量過、
+    /// 真的讓 Tab 跳過它的型別（Kt_NoTab*、Kt_KbNoTab*、Kt_NotFocusable*）。not-in-tab-order 的候選就是這個集合。
+    /// ⚠ <c>NumericUpDown</c>、<c>ListBox</c> 不在：寫了 IsTabStop="False"，裡面的文字框、項目照樣停（tab|…|in:Kt_NoTab…）。
+    /// </summary>
+    public static readonly HashSet<string> TabStopFalseMeasured = new(StringComparer.Ordinal)
+    {
+        "Button", "RepeatButton", "ToggleButton", "CheckBox", "RadioButton", "ToggleSwitch", "HyperlinkButton", "SplitButton",
+        "DropDownButton", "TextBox", "ComboBox", "Slider",
+    };
+
+    /// <summary>
+    /// 字串內容裡的存取鍵（<c>Content="_Quit"</c>）**按住 Alt 再按字母**會按下去 —— 連 <c>Focusable="False"</c> 的都按得到
+    /// （act|Ka_AccessNotFocusable|alt-z-held|…|click=1）。⚠ RepeatButton 不會（它照寫的畫底線，act|Ka_AccessRepeat 全是 0）。
+    /// ⚠ 先按一下 Alt 放開再按字母，headless 上量到不會按（<c>-tapped</c> 那幾列）—— 這裡只用「按得到」那一半。
+    /// </summary>
+    public static readonly HashSet<string> AccessKeyWorks = new(StringComparer.Ordinal) { "Button", "ToggleButton", "CheckBox", "RadioButton", "HyperlinkButton" };
+
+    /// <summary><c>HotKey</c> 按得下去，連 <c>Focusable="False"</c> 的都按得到（act|Ka_HotKeyNotFocusable|ctrl-k|…|click=1）。</summary>
+    public static readonly HashSet<string> HotKeyWorks = new(StringComparer.Ordinal) { "Button" };
+
+    /// <summary>鍵盤三組認得的型別（判專案自己的類別時沿基底往上找到這裡面的第一個）。</summary>
+    public static bool KeyboardKnown(string control) =>
+        TabStops.Contains(control) || NotTabStops.Contains(control) || Items.Contains(control) || control == "MenuItem";
 }

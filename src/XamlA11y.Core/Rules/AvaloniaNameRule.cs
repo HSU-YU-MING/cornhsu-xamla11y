@@ -13,7 +13,7 @@ namespace XamlA11y.Core.Rules;
 /// </summary>
 public static class AvaloniaRules
 {
-    public static readonly string[] Ran = [.. WinUiNameRule.Reports, Checks.TargetSize, Checks.VisibleText, Checks.SameNames];
+    public static readonly string[] Ran = [.. WinUiNameRule.Reports, Checks.TargetSize, Checks.VisibleText, Checks.SameNames, Checks.Mouse, Checks.TabOrder, Checks.SilentStops];
 }
 
 /// <summary>
@@ -149,6 +149,18 @@ internal static class AvaloniaNameRule
         if (slot is not null) return slot.HasElements ? null : DirectText(slot);
         return e.Elements().Any(c => !Markup.IsPropertyElement(c)) ? null : DirectText(e);
     }
+
+    /// <summary>專案的樣式或型別 ControlTheme 可能設這幾個屬性之一嗎（鍵盤三組用；Template／Theme 不算）。</summary>
+    internal static bool StyleMaySet(Context ctx, XElement e, params ReadOnlySpan<string> properties)
+    {
+        var scope = Scope.Of(ctx.Project);
+        foreach (var p in properties)
+            if (scope.StyleMaySet(e, p)) return true;
+        return false;
+    }
+
+    /// <summary>往上最近的 App.axaml 套的不是 FluentTheme（或看不出來）的理由；是 FluentTheme 就是 null。</summary>
+    internal static string? ThemeReason(Context ctx, string file) => Scope.Of(ctx.Project).ThemeReason(file);
 
     /// <summary>專案的樣式可能把它藏起來或停用嗎（名稱一樣那一組用）。</summary>
     internal static bool StyleMayHide(Context ctx, XElement e) => Scope.Of(ctx.Project).StyleMayHide(e);
@@ -597,6 +609,12 @@ internal static class AvaloniaNameRule
         /// <summary>樣式會設、而且會讓元素藏起來或停用的屬性（名稱一樣那一組：兩個不一定同時在）。</summary>
         internal static readonly HashSet<string> VaryProps = new(StringComparer.Ordinal) { "IsVisible", "IsEnabled", "Opacity" };
 
+        /// <summary>樣式會設、而且會動到鍵盤停不停得到、在不在自動化樹上的屬性（鍵盤三組用）。</summary>
+        internal static readonly HashSet<string> KeyProps = new(StringComparer.Ordinal)
+        {
+            "Focusable", "IsTabStop", "KeyboardNavigation.IsTabStop", "KeyboardNavigation.TabNavigation", "AutomationProperties.AccessibilityView",
+        };
+
         /// <summary>這份樣式設的屬性；一個名稱相關的都沒有就回 null（那份樣式跟這條規則無關）。</summary>
         private static HashSet<string>? SetsOf(XElement styleOrTheme)
         {
@@ -604,7 +622,7 @@ internal static class AvaloniaNameRule
             foreach (var s in styleOrTheme.Elements().SelectMany(c => c.Name.LocalName.EndsWith(".Setters", StringComparison.Ordinal) ? c.Elements() : [c]))
                 if (s.Name.LocalName == "Setter" && (string?)s.Attribute("Property") is { } p)
                     sets.Add(p.Trim());
-            return sets.Overlaps(NameProps) || sets.Overlaps(SizeProps) || sets.Overlaps(VaryProps) ? sets : null;
+            return sets.Overlaps(NameProps) || sets.Overlaps(SizeProps) || sets.Overlaps(VaryProps) || sets.Overlaps(KeyProps) ? sets : null;
         }
 
         /// <summary>選擇器展開超過這兩個上限就當成「什麼都可能選到」（見 <see cref="AnyElement"/>）。</summary>
