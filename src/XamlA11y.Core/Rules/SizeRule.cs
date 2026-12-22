@@ -16,29 +16,48 @@ internal static class SizeRule
 {
     private const double Min = 24;
 
+    /// <summary>
+    /// 這一份檔是哪個框架的。三者的差別只有三件：型別名從哪裡讀、主題會不會撐大明寫的大小（<see cref="Floor"/>）、
+    /// 以及屬性值從哪裡讀 —— Avalonia 的檔**只讀本地值**：WPF 的樣式索引不認得 Avalonia 的選擇器樣式，
+    /// 拿它去解會把混用 repo 裡 WPF 的隱含樣式套到 Avalonia 的元素上。專案的 Avalonia 樣式可能設的屬性一律讀不準，
+    /// 主題、密度、範本與 ControlTheme 由 <see cref="AvaloniaNameRule.SizeGate"/> 擋（AvaloniaOracle 第三輪量的）。
+    /// </summary>
+    internal enum Fw { Wpf, WinUi, Avalonia }
+
+    private static Resolved Get(Context ctx, XElement e, string property, Fw fw) =>
+        fw == Fw.Avalonia ? AvaloniaNameRule.SizeValue(ctx, e, property) : ctx.Project.Styles.Resolve(e, property);
+
     internal static readonly HashSet<string> Targets = new(StringComparer.Ordinal)
     { "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "ComboBox", "TextBox", "PasswordBox" };
 
-    public static void Check(Context ctx, XamlDoc doc, XElement e, bool winUi = false)
+    public static void Check(Context ctx, XamlDoc doc, XElement e, Fw fw = Fw.Wpf)
     {
-        if (ControlOf(ctx, e, winUi) is not { } control || !Targets.Contains(control) || e.Parent is null) return;
+        if (ControlOf(ctx, e, fw) is not { } control || !Targets.Contains(control) || e.Parent is null) return;
 
         // ⚠ WinUI：**只判量過默認最小尺寸的那幾種。** 這一道跟名稱那支的
         //   WinUi.Measured 是同一個理由（憲法第 3 條），但量的是另一件事：
         //   名稱那張表回答「名稱從哪來」，這張回答「明寫的尺寸會不會被主題撞大」。
-        if (winUi && !WinUi.SizeMeasured.Contains(control))
+        if (fw == Fw.WinUi && !WinUi.SizeMeasured.Contains(control))
         {
             ctx.Blocked(Checks.TargetSize, e, "a WinUI control whose default minimum size no oracle probe has measured yet", control);
             return;
         }
 
-        var w = Bound(ctx, e, horizontal: true, winUi);
-        var h = Bound(ctx, e, horizontal: false, winUi);
+        var w = Bound(ctx, e, horizontal: true, fw);
+        var h = Bound(ctx, e, horizontal: false, fw);
         if (w is null && h is null) return;                    // 大小沒設：平台預設，不是候選
+
+        // Avalonia：主題、密度、範本、專案自己的 ControlTheme（量的是 FluentTheme 的預設）
+        if (fw == Fw.Avalonia && AvaloniaNameRule.SizeGate(ctx, doc.File, e) is { } gate)
+        {
+            if (gate.Blocked) ctx.Blocked(Checks.TargetSize, e, gate.Why);
+            else ctx.NotJudged(Checks.TargetSize, e, gate.Why);
+            return;
+        }
         if (!(w < Min) && !(h < Min))
         {
             // 上界夠大不等於真的夠大：兩個方向都確定至少 24 才算沒問題
-            if (AtLeast(ctx, e, true, winUi) && AtLeast(ctx, e, false, winUi)) ctx.Pass(Checks.TargetSize, e);
+            if (AtLeast(ctx, e, true, fw) && AtLeast(ctx, e, false, fw)) ctx.Pass(Checks.TargetSize, e);
             else ctx.NotJudged(Checks.TargetSize, e, "only part of its size is set in the XAML");
             return;
         }
@@ -46,7 +65,7 @@ internal static class SizeRule
         if (Context.ControlTemplateOf(e) is not null) { ctx.NotJudged(Checks.TargetSize, e, "a template part"); return; }
         if (Scaled(e)) { ctx.NotJudged(Checks.TargetSize, e, "it is inside a Viewbox or has a transform"); return; }
 
-        var (panel, horizontal) = PanelOf(ctx, e);
+        var (panel, horizontal, spacing) = PanelOf(ctx, e, fw);
         if (panel is null) { ctx.NotJudged(Checks.TargetSize, e, "its neighbours' positions are not known (WCAG 2.5.8 allows small targets with enough space around them)"); return; }
 
         var size = horizontal ? w : h;
@@ -54,14 +73,15 @@ internal static class SizeRule
 
         foreach (var (neighbour, before) in Neighbours(e))
         {
-            if (ControlOf(ctx, neighbour, winUi) is not { } nc || !(Targets.Contains(nc) || nc is "Hyperlink" or "Slider")) continue;
-            if (Margin(ctx, e) is not { } mine || Margin(ctx, neighbour) is not { } theirs) continue;
-            var gap = horizontal
+            if (ControlOf(ctx, neighbour, fw) is not { } nc || !(Targets.Contains(nc) || nc is "Hyperlink" or "Slider")) continue;
+            if (Margin(ctx, e, fw) is not { } mine || Margin(ctx, neighbour, fw) is not { } theirs) continue;
+            // Avalonia 的 StackPanel 有 Spacing：兄弟之間多出來的那一段（WPF／WinUI 是 0）
+            var gap = spacing + (horizontal
                 ? before ? mine.Left + theirs.Right : mine.Right + theirs.Left
-                : before ? mine.Top + theirs.Bottom : mine.Bottom + theirs.Top;
+                : before ? mine.Top + theirs.Bottom : mine.Bottom + theirs.Top);
 
-            var nw = Bound(ctx, neighbour, true, winUi);
-            var nh = Bound(ctx, neighbour, false, winUi);
+            var nw = Bound(ctx, neighbour, true, fw);
+            var nh = Bound(ctx, neighbour, false, fw);
             var nAlong = horizontal ? nw : nh;
             var small = nw < Min || nh < Min;
 
@@ -79,11 +99,10 @@ internal static class SizeRule
     }
 
     /// <summary>這個方向確定至少 24：明寫的大小（沒被 Max 夾小）或 Min，而且不在更小的固定格子裡。</summary>
-    private static bool AtLeast(Context ctx, XElement e, bool horizontal, bool winUi = false)
+    private static bool AtLeast(Context ctx, XElement e, bool horizontal, Fw fw = Fw.Wpf)
     {
-        var styles = ctx.Project.Styles;
-        double? Read(string p) => styles.Resolve(e, p) is { IsValue: true, Value: { } v } && Number(v) is { } n ? n : null;
-        bool Unreadable(string p) => styles.Resolve(e, p) is var r && (r.IsUnreadable || (r.IsValue && Markup.IsMarkup(r.Value)));
+        double? Read(string p) => Get(ctx, e, p, fw) is { IsValue: true, Value: { } v } && Number(v) is { } n ? n : null;
+        bool Unreadable(string p) => Get(ctx, e, p, fw) is var r && (r.IsUnreadable || (r.IsValue && Markup.IsMarkup(r.Value)));
         var (sizeName, minName, maxName) = horizontal ? ("Width", "MinWidth", "MaxWidth") : ("Height", "MinHeight", "MaxHeight");
         var low = Read(minName) ?? 0;
         if (Read(sizeName) is { } size && !Unreadable(maxName)) low = Math.Max(low, Math.Min(size, Read(maxName) ?? double.PositiveInfinity));
@@ -96,13 +115,13 @@ internal static class SizeRule
         //   所以「格子會把明寫的大小卡成上界」這句話在 WinUI 上本身就站不住。
         //   那是 `Slot` 全域的行為、WPF 那條路也在用，動它會搬整份語料基準，
         //   而且 WPF 那邊沒有量過 —— 一支探針不夠改兩個框架共用的那一段。見「沒做的、知道的」。
-        if (Floor(ctx, e, horizontal, winUi) is { } floor)
+        if (Floor(ctx, e, horizontal, fw) is { } floor)
         {
             low = Math.Max(low, floor);
             if (low >= Min) return true;
         }
 
-        return low >= Min && !(Slot(ctx, e, horizontal) < Min);
+        return low >= Min && !(Slot(ctx, e, horizontal, fw) < Min);
     }
 
     private static string NameOf(XElement e) => Markup.NameOf(e) is { } n ? $" '{n}'" : "";
@@ -111,11 +130,10 @@ internal static class SizeRule
     /// 這個方向上的大小上界：明寫的 Width／Height（被 Min 撐大、被 Max 夾住），以及放進固定大小的 Grid 格子。
     /// 沒有明寫、也不在固定格子裡 → null。讀不出來 → null（不猜）。
     /// </summary>
-    internal static double? Bound(Context ctx, XElement e, bool horizontal, bool winUi = false)
+    internal static double? Bound(Context ctx, XElement e, bool horizontal, Fw fw = Fw.Wpf)
     {
-        var styles = ctx.Project.Styles;
-        double? Read(string p) => styles.Resolve(e, p) is { IsValue: true, Value: { } v } && Number(v) is { } n ? n : null;
-        bool Unreadable(string p) => styles.Resolve(e, p) is { } r && (r.IsUnreadable || (r.IsValue && Markup.IsMarkup(r.Value)));
+        double? Read(string p) => Get(ctx, e, p, fw) is { IsValue: true, Value: { } v } && Number(v) is { } n ? n : null;
+        bool Unreadable(string p) => Get(ctx, e, p, fw) is { } r && (r.IsUnreadable || (r.IsValue && Markup.IsMarkup(r.Value)));
 
         var (sizeName, minName, maxName) = horizontal ? ("Width", "MinWidth", "MaxWidth") : ("Height", "MinHeight", "MaxHeight");
         if (Unreadable(minName) || Unreadable(sizeName) && !double.IsNaN(Read(sizeName) ?? double.NaN)) return null;
@@ -124,7 +142,7 @@ internal static class SizeRule
         if (Read(maxName) is { } max) bound = bound is { } b ? Math.Min(b, max) : max;
         if (bound is { } v2) bound = Math.Max(v2, min);
 
-        if (Slot(ctx, e, horizontal) is { } slot) bound = bound is { } b2 ? Math.Min(b2, slot) : slot;
+        if (Slot(ctx, e, horizontal, fw) is { } slot) bound = bound is { } b2 ? Math.Min(b2, slot) : slot;
 
         // ⚠⚠ **下限要擺在 Slot 之後。** 格子是上界（Math.Min），主題的最小尺寸是下界；
         //   Grid 預設不裁切，所以被撞到 120 寬的 CheckBox 會溢出 10 寬的格子，
@@ -132,7 +150,7 @@ internal static class SizeRule
         // ⚠ **沒設大小的仍然不是候選**：bound 是 null 就留 null。把下限填進去的話，
         //   每一個沒寫尺寸的 CheckBox 都會變成候選，而「沒設 = 平台預設」正是
         //   WCAG 2.5.8 的例外（這条規則的全部前提）。
-        if (bound is { } b3 && Floor(ctx, e, horizontal, winUi) is { } floor) bound = Math.Max(b3, floor);
+        if (bound is { } b3 && Floor(ctx, e, horizontal, fw) is { } floor) bound = Math.Max(b3, floor);
         return bound;
     }
 
@@ -153,20 +171,37 @@ internal static class SizeRule
     /// 走不到這裡；`AtLeast` 那條路讀不出來就是 0，而下限只會把它往上抬 —— 抬過頭的風險
     /// 由上面那一道擋著（專案真的寫了就看得到）。
     /// </summary>
-    private static double? Floor(Context ctx, XElement e, bool horizontal, bool winUi)
+    private static double? Floor(Context ctx, XElement e, bool horizontal, Fw fw)
     {
-        if (!winUi || WinUi.ThemeMinimum(e.Name.LocalName) is not { } m) return null;
+        var theme = fw switch
+        {
+            Fw.WinUi => WinUi.ThemeMinimum(e.Name.LocalName),
+            Fw.Avalonia => AvaloniaNames.ThemeMinimum(e.Name.LocalName),
+            _ => null,
+        };
+        if (theme is not { } m) return null;
         var minName = horizontal ? "MinWidth" : "MinHeight";
-        if (ctx.Project.Styles.Resolve(e, minName) is { IsValue: true, Value: { } v } && Number(v) is not null) return null;
+        // ⚠ Avalonia：樣式可能設 Min*（讀不準）也不套 —— 套了會把可能被樣式壓回 0 的下限當成事實（假綠燈）
+        if (fw == Fw.Avalonia && Get(ctx, e, minName, fw).IsSet) return null;
+        if (Get(ctx, e, minName, fw) is { IsValue: true, Value: { } v } && Number(v) is not null) return null;
         return horizontal ? m.Width : m.Height;
     }
 
-    private static string? ControlOf(Context ctx, XElement e, bool winUi) =>
-        winUi ? e.Name.LocalName : ctx.Project.BaseOf(e);
+    private static string? ControlOf(Context ctx, XElement e, Fw fw) => fw switch
+    {
+        Fw.Wpf => ctx.Project.BaseOf(e),
+        // Avalonia：只認 Avalonia 命名空間的（別的命名空間的同名控制項不是量過的那一個）；設計期預覽執行時不存在
+        Fw.Avalonia => e.Name.Namespace == AvaloniaNames.Namespace
+                       && !e.Ancestors().Any(a => a.Name.LocalName.StartsWith("Design.", StringComparison.Ordinal))
+            ? e.Name.LocalName : null,
+        _ => e.Name.LocalName,
+    };
 
     /// <summary>放在固定大小的 Grid 格子裡（單格）：那一格的大小扣掉自己的 Margin。</summary>
-    private static double? Slot(Context ctx, XElement e, bool horizontal)
+    private static double? Slot(Context ctx, XElement e, bool horizontal, Fw fw)
     {
+        // ⚠ Avalonia：量到 10×10 的格子卡不住明寫的 20（`SzGrid_*` 跟 `Sz_*` 逐列相同），所以不當上界
+        if (fw == Fw.Avalonia) return null;
         if (e.Parent is not { } grid || grid.Name.LocalName != "Grid") return null;
         var (defs, def, index, span, size) = horizontal
             ? ("ColumnDefinitions", "ColumnDefinition", "Grid.Column", "Grid.ColumnSpan", "Width")
@@ -176,21 +211,36 @@ internal static class SizeRule
         if (e.Attribute(span) is not null) return null;
         if (!int.TryParse((string?)e.Attribute(index) ?? "0", NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) || i < 0) return null;
         i = Math.Min(i, list.Count - 1);
-        if (Number((string?)list[i].Attribute(size)) is not { } cell || Margin(ctx, e) is not { } m) return null;
+        if (Number((string?)list[i].Attribute(size)) is not { } cell || Margin(ctx, e, fw) is not { } m) return null;
         return Math.Max(0, cell - (horizontal ? m.Left + m.Right : m.Top + m.Bottom));
     }
 
-    private static (XElement? Panel, bool Horizontal) PanelOf(Context ctx, XElement e)
+    /// <summary>
+    /// 排得出鄰居位置的面板、沿哪個方向排、兄弟之間多出來的間距。
+    /// ⚠ Avalonia 的 StackPanel 有 <c>Spacing</c>（WPF 沒有）：讀得出來就加進間距，讀不出來（綁定、資源）就說不知道 ——
+    ///   當成 0 的話，寫了 <c>Spacing="8"</c> 的一排小按鈕會被報成擠在一起（假紅燈）。
+    ///   WrapPanel 的 <c>ItemSpacing</c>／<c>LineSpacing</c> 同一個理由，有寫就不判。
+    /// </summary>
+    private static (XElement? Panel, bool Horizontal, double Spacing) PanelOf(Context ctx, XElement e, Fw fw)
     {
-        if (e.Parent is not { } p || Markup.IsPropertyElement(p)) return (null, false);
-        return p.Name.LocalName switch
+        if (e.Parent is not { } p || Markup.IsPropertyElement(p)) return (null, false, 0);
+        double spacing = 0;
+        if (fw == Fw.Avalonia && p.Name.LocalName is "StackPanel" && Get(ctx, p, "Spacing", fw) is { IsSet: true } sp)
         {
-            "StackPanel" => ctx.Project.Styles.Resolve(p, "Orientation") is { IsValue: true, Value: "Horizontal" } ? (p, true)
-                : ctx.Project.Styles.Resolve(p, "Orientation").IsUnreadable ? (null, false) : (p, false),
-            "WrapPanel" => ctx.Project.Styles.Resolve(p, "Orientation").IsSet || ctx.Project.Styles.Resolve(p, "ItemWidth").IsSet ? (null, false) : (p, true),
-            "ToolBar" => p.Attribute("Orientation") is null && !p.Ancestors().Any(a => (string?)a.Attribute("Orientation") == "Vertical") ? (p, true) : (null, false),
-            _ => (null, false),
+            if (sp is not { IsValue: true, Value: { } sv } || Number(sv) is not { } n) return (null, false, 0);
+            spacing = n;
+        }
+        if (fw == Fw.Avalonia && p.Name.LocalName is "WrapPanel"
+            && (Get(ctx, p, "ItemSpacing", fw).IsSet || Get(ctx, p, "LineSpacing", fw).IsSet)) return (null, false, 0);
+        var (panel, horizontal) = p.Name.LocalName switch
+        {
+            "StackPanel" => Get(ctx, p, "Orientation", fw) is { IsValue: true, Value: "Horizontal" } ? (p, true)
+                : Get(ctx, p, "Orientation", fw).IsUnreadable ? (null, false) : (p, false),
+            "WrapPanel" => Get(ctx, p, "Orientation", fw).IsSet || Get(ctx, p, "ItemWidth", fw).IsSet ? (null, false) : (p, true),
+            "ToolBar" when fw != Fw.Avalonia => p.Attribute("Orientation") is null && !p.Ancestors().Any(a => (string?)a.Attribute("Orientation") == "Vertical") ? (p, true) : (null, false),
+            _ => ((XElement?)null, false),
         };
+        return (panel, horizontal, spacing);
     }
 
     /// <summary>緊鄰的兄弟（文件順序就是排列順序）。收合的跳過。</summary>
@@ -207,9 +257,9 @@ internal static class SizeRule
 
     internal readonly record struct Thickness(double Left, double Top, double Right, double Bottom);
 
-    internal static Thickness? Margin(Context ctx, XElement e)
+    internal static Thickness? Margin(Context ctx, XElement e, Fw fw = Fw.Wpf)
     {
-        var r = ctx.Project.Styles.Resolve(e, "Margin");
+        var r = Get(ctx, e, "Margin", fw);
         if (!r.IsSet) return default(Thickness);
         if (!r.IsValue || r.Value is not { } v || Markup.IsMarkup(v)) return null;
         var parts = v.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

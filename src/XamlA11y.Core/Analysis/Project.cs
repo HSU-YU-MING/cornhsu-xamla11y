@@ -45,7 +45,7 @@ public sealed partial class Project
     public IReadOnlyList<XamlDoc> NamesOnlyDocs { get; init; } = [];
 
     /// <summary>
-    /// Avalonia 的檔：**只跑名稱那四組**（`AvaloniaRules.Ran`，靠 AvaloniaOracle 的量測撐著）。
+    /// Avalonia 的檔：**只跑量過的那幾組**（`AvaloniaRules.Ran`：名稱四組 ＋ target-size，靠 AvaloniaOracle 的量測撐著）。
     /// ⚠ 跟 WinUI 的檔一樣**同時**留在 <see cref="Foreign"/> 裡：其餘幾組真的沒跑，那道「只有 X% 是 WPF」的門照舊。
     /// </summary>
     public IReadOnlyList<XamlDoc> AvaloniaDocs { get; init; } = [];

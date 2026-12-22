@@ -137,4 +137,29 @@ public static class AvaloniaNames
     /// ⚠ 零寬空白不是空白（.NET 的 IsWhiteSpace 也這樣認），量到它算數（P_NameZeroWidth）。
     /// </summary>
     public static bool NameAttributeCounts(string? value) => !string.IsNullOrWhiteSpace(value);
+
+    /// <summary>
+    /// **FluentTheme 把明寫的 Width／Height 撐到多大**（target-size 用）—— AvaloniaOracle 第三輪實量，
+    /// 凍在 <c>prototype/AvaloniaOracle/facts/avalonia-sizes.txt</c>（<c>Sz_*</c> 那幾列都寫 <c>Width="20" Height="20"</c>）。
+    /// null 那一邊是明寫的 20 贏。<c>AvaloniaTableTests</c> 逐列對。
+    ///
+    /// ⚠ **跟 WinUI 那張不一樣，別抄**：WinUI 的 CheckBox 寬被撐到 120、RadioButton 寬 120；
+    ///   Avalonia 的 CheckBox **只有高**被撐到 32，RadioButton 兩邊都是明寫的 20（<c>Sz_RadioButton|20x20</c>）。
+    /// ⚠ ComboBox 在 WinUI 上是明寫的贏，在 Avalonia 上高被撐到 32。
+    /// ⚠ 專案自己寫了 MinWidth／MinHeight 就沒有下限（<c>SzMin_*</c> 全部 32x26：本地值贏過主題的 Setter）。
+    /// ⚠ 10×10 的 Grid 格子卡不住明寫的 20（<c>SzGrid_*</c> 跟 <c>Sz_*</c> 逐列相同），所以 Avalonia 不套 <c>Slot</c>。
+    /// </summary>
+    public static (double? Width, double? Height)? ThemeMinimum(string control) => control switch
+    {
+        "CheckBox" or "ComboBox" or "CalendarDatePicker" or "SplitButton" or "DropDownButton" => (null, 32),
+        "TextBox" or "NumericUpDown" => (64, 32),
+        _ => null,
+    };
+
+    /// <summary><see cref="ThemeMinimum"/> 量過的型別（含明寫的贏的那幾種）。target-size 的候選不在這裡面就擋著。</summary>
+    public static readonly HashSet<string> SizeMeasured = new(StringComparer.Ordinal)
+    {
+        "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "ComboBox", "TextBox", "ToggleSwitch", "Slider",
+        "NumericUpDown", "AutoCompleteBox", "CalendarDatePicker", "SplitButton", "DropDownButton", "HyperlinkButton",
+    };
 }

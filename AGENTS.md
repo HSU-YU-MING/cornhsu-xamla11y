@@ -37,6 +37,7 @@
 | 匯出端怎麼量實際畫出來的顏色 | `prototype/UiaOracle/ColourCapture.cs`（背景從隱去文字的那一張取樣；算出來的顏色要解釋得了畫面，不然不交） |
 | 匯出端怎麼量文字排出來多寬多高 | `prototype/UiaOracle/TextCapture.cs`（字型一定要帶到畫面上；「被切掉」是觀測不是推論；可用寬與可用高**同一趟**取祖先交集 —— `actualHeight` 不是可用高，那是文字自己的高度） |
 | Avalonia 的名稱（名稱那四組） | `Rules/AvaloniaNameRule.cs`＋`Analysis/AvaloniaNames.cs`，真值 `prototype/AvaloniaOracle/facts/avalonia-names.txt`（`AvaloniaNameTests` 逐支對），見「Avalonia：名稱那四組接上」 |
+| Avalonia 的點擊目標大小 | `SizeRule`（`Fw.Avalonia`）＋`AvaloniaNames.ThemeMinimum`＋`AvaloniaNameRule.SizeGate`，真值 `prototype/AvaloniaOracle/facts/avalonia-sizes.txt`（`--sizes` 重量，`AvaloniaTargetSizeTests` 逐列對），見「Avalonia：target-size 接上」 |
 | 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
@@ -1483,6 +1484,63 @@ ComboBox、Slider、NumericUpDown、ListBox、TreeView，圖示按鈕（`PathIco
 ### 還沒量的
 
 `DataGrid`（擋著）；主題只量了 FluentTheme（`SimpleTheme`、Semi、SukiUI… 不判）；AutomationPeer 交給 UIA／AT-SPI／NSAccessibility 那一段。
+
+## Avalonia：target-size 接上（2026-12-22，AvaloniaOracle 第三輪）
+
+規則照用 `SizeRule`（`Fw.Avalonia`），不寫第二份。不一樣的只有四件，各有量測：
+
+| | 量到的（`prototype/AvaloniaOracle/facts/avalonia-sizes.txt`，15 種 × 4 支 = 60 支） | 規則怎麼用 |
+|---|---|---|
+| 明寫 `Width="20" Height="20"`（`Sz_*`） | CheckBox、ComboBox、CalendarDatePicker、SplitButton、DropDownButton **高**撐到 32；TextBox、NumericUpDown 撐到 64×32；其餘（含 RadioButton）就是 20×20 | `AvaloniaNames.ThemeMinimum` |
+| 另寫 `MinWidth="32" MinHeight="26"`（`SzMin_*`） | 全部 32×26：本地 Min* 贏過主題 | 寫了 Min*（**或樣式可能設**）就不套下限 |
+| 擺在 10×10 的 Grid 格子（`SzGrid_*`） | 跟 `Sz_*` 逐列相同：格子不卡明寫的大小 | Avalonia 不套 `Slot` |
+| 什麼都不寫（`SzBare_*`） | 平台預設 | 照舊不是候選 |
+
+⚠⚠ **三個框架三種答案，照抄哪一邊都錯**：WPF 沒有下限；WinUI 的 CheckBox 撐到 120×32、RadioButton 寬撐到 120；
+Avalonia 的 CheckBox **只有高**、RadioButton **一點都沒撐**。所以橫排的 Avalonia RadioButton 20×20 是 small-target，
+WinUI 的同一份標記是 NotJudged。`AvaloniaTargetSizeTests` 兩邊都釘。
+
+### 值從哪裡讀：只讀本地值，樣式可能設的一律讀不準
+
+`StyleIndex.LocalValue` 只讀屬性與屬性元素。WPF 那張樣式索引**不能**拿來解 Avalonia 的元素（選擇器樣式不在裡面，
+混用 repo 裡 WPF 的隱含樣式反而會被套上去）。所以 `AvaloniaNameRule.SizeValue`：本地有寫就是它；沒寫而專案的
+`<Style Selector>` 或型別 ControlTheme 可能設（`Scope.StyleMaySet`，`SizeProps` 那一串）→ **Unreadable，不是 NotSet**。
+樣式換 `Template`／`Theme` 也算可能改 Min*。⚠ 樣式可能設 MinWidth 時下限也不套（`Floor` 那一行，`A_style_that_may_set_min_width_turns_the_floor_off` 守著；
+拿掉它 TextBox 20 寬會被撐成 64 然後 Pass —— 假綠燈）。
+
+### 門（`AvaloniaNameRule.SizeGate`，只對已經是候選的元素問）
+
+| 情形 | 結果 |
+|---|---|
+| 在 ControlTemplate／Style／ControlTheme／Styles 裡 | NotJudged（範本零件，沒量過） |
+| 型別不在 `AvaloniaNames.SizeMeasured` | Blocked |
+| App.axaml 的主題不是 FluentTheme、上面沒有 App.axaml | NotJudged（跟名稱那支同一條，坑 144；句子換成講尺寸的版本） |
+| FluentTheme 設了 `DensityStyle`（不是 Normal） | NotJudged：Compact 會改 MinHeight，沒量過 |
+| 元素自己設 `Theme`／`Template` | Blocked |
+| 專案有 `x:Key="{x:Type X}"` 的 ControlTheme 給這個型別 | Blocked：它取代了 FluentTheme 給的整份外觀（含下限），不論它設了什麼 |
+
+`StackPanel` 的 `Spacing` 算進間距；設了但讀不懂 → 鄰居位置不知道。`WrapPanel` 設了 `ItemSpacing`／`LineSpacing` → 不知道。
+`ToolBar` 只對 WPF 算面板。`Design.PreviewWith` 裡的、別的命名空間的同名控制項不是候選。
+
+### 那句「N 組跑了」從 4／7 變 5／6
+
+`AvaloniaRules.Ran` 加 `Checks.TargetSize`。`Trust`、console（`N group(s) only`）、`rules` 的框架那一段都從它算，
+句子裡原本寫死的「名稱那 4 組」「names only」全部換掉了 —— 不然會印「名稱那 5 組」這種假話（坑 127 的形狀）。
+⚠ JSON 的 `avaloniaNamesFiles` 欄位名照舊：消費端看得到，名字是歷史。**那道 exit 3 的門照舊。**
+
+### 變異驗過（八個）
+
+Min* 不關下限、沒有門、樣式不看、型別 ControlTheme 不看、密度不看、CheckBox 的下限拿掉、樣式可能設 MinWidth 照套下限、
+Avalonia 照套 `Slot` —— 每一個都至少紅 1 條。（「本地 Min* 不關下限」單獨拿掉不紅：WinUI 那條既有的判斷已經涵蓋字面值，
+這一行多管的是「讀不準」那一種，由上面那條測試守。）
+
+### 語料：0 筆新 finding、退出碼一個都沒變、兩張凍結表 0 列漂移
+
+target-size 在 7 個有 Avalonia 檔的專案上多了候選：imageglass 5 筆 Pass（`ComboBox MinWidth="200"`，預設高 32，量過）；
+其餘 v2rayN 185、handycontrol 27、sukiui 23、ilspy 7、netsparkle 4、avsamples 1 全是 NotJudged ——
+幾乎都是「主題不是 FluentTheme」（Semi、SukiUI…），其次是範本零件。**沒有一筆是 Blocked，所以可解析率一個都沒動。**
+⚠ 不要把「0 筆 finding」讀成死碼：路徑真的被跑到是測試與變異證明的（上面那一節），語料說的是野外的 Avalonia 專案
+多半不套 FluentTheme、或寫的大小本來就夠。
 
 ## 不要「修正」的設計
 

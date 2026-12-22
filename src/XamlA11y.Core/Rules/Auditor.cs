@@ -119,21 +119,22 @@ public static class Auditor
             {
                 if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
                 WinUiNameRule.Check(ctx, e);
-                SizeRule.Check(ctx, doc, e, winUi: true);
+                SizeRule.Check(ctx, doc, e, SizeRule.Fw.WinUi);
                 WinUiKeyboardRule.Check(ctx, e);
                 WinUiFocusRule.Check(ctx, e, focusReported);
                 WinUiVisibleTextRule.Check(ctx, e);
                 WinUiSameNameRule.Check(ctx, e);
             }
 
-        // ⚠ Avalonia：只跑名稱那四組（AvaloniaOracle 第二輪量的，facts/avalonia-names.txt）。
-        //   其餘幾組在 Avalonia 上一條都沒量過，不套。
+        // ⚠ Avalonia：只跑量過的那幾組 —— 名稱那四組（AvaloniaOracle 第二輪，facts/avalonia-names.txt）
+        //   與 target-size（第三輪，facts/avalonia-sizes.txt）。其餘幾組在 Avalonia 上一條都沒量過，不套。
         ctx.RanOn(AvaloniaRules.Ran, project.AvaloniaDocs.Count);
         foreach (var doc in project.AvaloniaDocs)
             foreach (var e in doc.Root.DescendantsAndSelf())
             {
                 if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
                 AvaloniaNameRule.Check(ctx, doc.Doc, doc.File, e);
+                SizeRule.Check(ctx, doc, e, SizeRule.Fw.Avalonia);
             }
 
         FocusRule.Check(ctx);

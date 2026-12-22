@@ -6,6 +6,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **Avalonia 的檔也判點擊目標大小（`target-size`）了**，照對 Avalonia 12.2.2（FluentTheme、headless）實量的 60 支探針
+  （`prototype/AvaloniaOracle/facts/avalonia-sizes.txt`）。FluentTheme 會把一些控制項撐大，**而且跟 WinUI 撐的不是同一批**：
+  `CheckBox`、`ComboBox` 的高撐到 32（寬不撐）、`TextBox` 撐到 64×32，`RadioButton` 寫 20 就是 20（WinUI 上寬是 120）。
+  專案寫了 `MinWidth`／`MinHeight`、或專案的樣式可能設大小 → 不套那個下限；Grid 格子不卡明寫的大小（量過）；
+  `StackPanel` 的 `Spacing` 算進間距。主題不是 FluentTheme、設了 `DensityStyle`、範本或樣式裡的元素 → 不判；
+  元素自己設 `Theme`／`Template`、專案有型別 ControlTheme 取代這種控制項 → 擋著。
+  「N 組跑了、M 組沒跑」從 4／7 變 5／6，console 那句「names only」改成「5 group(s) only」，`rules` 的框架那一段跟著改。
+  語料：**0 筆新 finding、退出碼與可解析率一個都沒變**（imageglass 5 筆通過，其餘 Avalonia 專案多半不套 FluentTheme → 不判）。
 - **Avalonia 的檔開始判名稱那四組了**（`control-names`、`input-names`、`list-names`、`item-names`）。以前 `.axaml` 只被點名、不稽核；
   現在照對 Avalonia 12.2.2（FluentTheme、headless）實量的 148 支探針判，**不是從 WPF 搬過來的**。量到跟 WPF 不一樣的地方：
   `Expander` 的焦點停在標題那顆鈕上（名稱寫在 `Expander` 自己身上到不了那顆鈕 → 擋著）、`TreeViewItem` 的 `Header` 不是名稱、
