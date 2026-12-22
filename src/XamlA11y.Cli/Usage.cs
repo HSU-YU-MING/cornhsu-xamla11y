@@ -16,6 +16,12 @@ internal static class Usage
     /// </summary>
     private const int WinUiProbes = 436;
 
+    /// <summary>
+    /// `prototype/AvaloniaOracle/facts/avalonia-names.txt` 的 `name|` 列數（一支探針一列）。
+    /// 跟 <see cref="WinUiProbes"/> 同一條規矩：`CliTests.The_avalonia_probe_count_is_not_typed_by_hand` 逐次對。
+    /// </summary>
+    private const int AvaloniaProbes = 148;
+
     public static void Print(TextWriter o) => o.WriteLine("""
         xamla11y — static accessibility audit for WPF XAML
 
@@ -93,6 +99,8 @@ internal static class Usage
         //   `Trust` 那句「N 組跑了、M 組沒跑」早就是算的，這裡跟它同一個真相源。
         var ran = Kinds.StaticChecks.Where(c => WinUiRules.Ran.Contains(c.Id)).ToArray();
         var skipped = Kinds.StaticChecks.Where(c => !WinUiRules.Ran.Contains(c.Id)).ToArray();
+        var avRan = Kinds.StaticChecks.Where(c => AvaloniaRules.Ran.Contains(c.Id)).ToArray();
+        var avSkipped = Kinds.StaticChecks.Where(c => !AvaloniaRules.Ran.Contains(c.Id)).ToArray();
         o.WriteLine($"── {lang.T("frameworks", "框架")} ──");
         if (lang.IsZh)
         {
@@ -100,7 +108,8 @@ internal static class Usage
             o.WriteLine(skipped.Length == 0
                 ? $"  讀，{ran.Length} 組都查          WinUI／UWP（每一組都量過 WinUI，見下面）"
                 : $"  讀，但只查 {ran.Length} 組       WinUI／UWP（量過的那幾組；其餘 {skipped.Length} 組不跑，見下面）");
-            o.WriteLine("  找到、點名、不稽核    Avalonia、.NET MAUI、Xamarin.Forms");
+            o.WriteLine($"  讀，但只查 {avRan.Length} 組       Avalonia（名稱那幾組，對 Avalonia 量過；其餘 {avSkipped.Length} 組不跑，見下面）");
+            o.WriteLine("  找到、點名、不稽核    .NET MAUI、Xamarin.Forms");
             o.WriteLine("  .xaml 與 .axaml 都會掃。.axaml 是 Avalonia 的慣用副檔名 —— 從來不看它的工具會對一個");
             o.WriteLine("  Avalonia 專案說「找不到 XAML 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。");
             o.WriteLine();
@@ -120,6 +129,15 @@ internal static class Usage
             }
             else
                 o.WriteLine("  WinUI 的檔跟 WPF 的一樣算進「分析得到的」那一份；判得出來的比例低於 --min-coverage 照樣 exit 3。");
+            o.WriteLine();
+            o.WriteLine("  Avalonia 的名稱也是對 Avalonia 量的：開一個 headless 的 Avalonia 12（FluentTheme），直接問每個");
+            o.WriteLine($"  控制項的 AutomationPeer 名稱是什麼、Tab 停在哪一個，{AvaloniaProbes} 支探針。它跟 WPF 一樣會把巢狀內容");
+            o.WriteLine("  攤平成一串字，但 Expander 的焦點停在標題那顆鈕上、TreeViewItem 的 Header 不是名稱、MenuItem 只認");
+            o.WriteLine("  字串的 Header，而 Label.Target、Watermark、ToolTip 都不給名稱。");
+            o.WriteLine($"  在 Avalonia 上會跑的 {avRan.Length} 組：{string.Join("、", avRan.Select(c => c.Zh))}。");
+            o.WriteLine($"  其餘那 {avSkipped.Length} 組一條都不跑，所以整包都是 Avalonia 的專案照樣回 exit 3。");
+            o.WriteLine("  量的是 AutomationPeer 那一層；它再交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。");
+            o.WriteLine("  App.axaml 套的不是 FluentTheme、或檔案上面沒有 App.axaml 的，名稱一律不判。");
         }
         else
         {
@@ -127,7 +145,8 @@ internal static class Usage
             o.WriteLine(skipped.Length == 0
                 ? $"  reads, all {ran.Length} groups          WinUI/UWP (every group was measured on WinUI, see below)"
                 : $"  reads, {ran.Length} groups only         WinUI/UWP (the groups measured on WinUI; the other {skipped.Length} do not run, see below)");
-            o.WriteLine("  found, named, not audited    Avalonia, .NET MAUI, Xamarin.Forms");
+            o.WriteLine($"  reads, {avRan.Length} groups only         Avalonia (the name groups, measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
+            o.WriteLine("  found, named, not audited    .NET MAUI, Xamarin.Forms");
             o.WriteLine("  Both .xaml and .axaml are scanned. .axaml is Avalonia's own extension, and a tool that");
             o.WriteLine("  never looks at it tells an Avalonia project 'no XAML files found' — which reads exactly");
             o.WriteLine("  like 'you gave me the wrong path'.");
@@ -156,6 +175,16 @@ internal static class Usage
                 o.WriteLine("  WinUI files count toward the share of the project this tool analyses, the same as WPF files;");
                 o.WriteLine("  a project whose judged share is below --min-coverage still gives exit 3.");
             }
+            o.WriteLine();
+            o.WriteLine("  Avalonia naming was measured on Avalonia too: a headless Avalonia 12 (FluentTheme) asked each");
+            o.WriteLine($"  control's AutomationPeer for its name and where Tab stops, {AvaloniaProbes} probes. It flattens nested");
+            o.WriteLine("  content into one string like WPF, but an Expander's focus stops on its header button, a");
+            o.WriteLine("  TreeViewItem's Header is not its name, a MenuItem only takes a string Header, and Label.Target,");
+            o.WriteLine("  Watermark and ToolTip give no name.");
+            o.WriteLine($"  The {avRan.Length} group(s) measured on Avalonia, which do run: {string.Join(", ", avRan.Select(c => c.En))}.");
+            o.WriteLine($"  The other {avSkipped.Length} do not run at all, so a project that is entirely Avalonia still gives exit 3.");
+            o.WriteLine("  What was measured is the AutomationPeer layer; how it is handed to UIA, AT-SPI or");
+            o.WriteLine("  NSAccessibility was not. Under an App.axaml that is not FluentTheme, or none, names are not judged.");
         }
 
         void One(Kind k)

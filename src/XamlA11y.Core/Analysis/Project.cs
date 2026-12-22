@@ -43,6 +43,12 @@ public sealed partial class Project
     /// 要改那道門的語意是另一件事，要另外量（它會動到退出碼）。
     /// </summary>
     public IReadOnlyList<XamlDoc> NamesOnlyDocs { get; init; } = [];
+
+    /// <summary>
+    /// Avalonia 的檔：**只跑名稱那四組**（`AvaloniaRules.Ran`，靠 AvaloniaOracle 的量測撐著）。
+    /// ⚠ 跟 WinUI 的檔一樣**同時**留在 <see cref="Foreign"/> 裡：其餘幾組真的沒跑，那道「只有 X% 是 WPF」的門照舊。
+    /// </summary>
+    public IReadOnlyList<XamlDoc> AvaloniaDocs { get; init; } = [];
     public IReadOnlyList<ThemeUse> Themes { get; init; } = [];
     public int FilesScanned { get; init; }
     public ScanGaps Gaps { get; init; } = new();
@@ -80,6 +86,7 @@ public sealed partial class Project
         var list = new List<XamlDoc>();
         var foreign = new List<(string, string)>();
         var namesOnly = new List<XamlDoc>();
+        var avalonia = new List<XamlDoc>();
         var appDirs = new List<string>();
         for (var i = 0; i < files.Count; i++)
         {
@@ -93,6 +100,11 @@ public sealed partial class Project
                 {
                     docs[i]!.AddAnnotation(new SourceFile(rels[i]));
                     namesOnly.Add(new XamlDoc(rels[i], files[i], docs[i]!));
+                }
+                else if (d == XamlFiles.AvaloniaDialect)
+                {
+                    docs[i]!.AddAnnotation(new SourceFile(rels[i]));
+                    avalonia.Add(new XamlDoc(rels[i], files[i], docs[i]!));
                 }
                 continue;
             }
@@ -113,6 +125,7 @@ public sealed partial class Project
             ParseWhy = why,
             Foreign = foreign,
             NamesOnlyDocs = namesOnly,
+            AvaloniaDocs = avalonia,
             FilesScanned = files.Count,
             TreatAs = treatAs ?? new Dictionary<string, string>(),
             Themes = FindThemes(list, rels, appDirs),

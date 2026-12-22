@@ -18,7 +18,7 @@ xamla11y walk ./src/Views/Main.xaml                     # 按 Tab 依序停在�
 > 需要 **.NET 10 runtime**。只讀 XML、不相依 WPF，Linux、Windows、macOS 都能跑。
 > 還在 **0.x**：請釘確切版本，新版可能改變你會拿到哪些結果。
 >
-> **檢查 WPF，以及對 WinUI／UWP 量過的那幾組。** Avalonia、MAUI 的檔案會認出來並回報「沒檢查」。
+> **檢查 WPF，以及對 WinUI／UWP、Avalonia 量過的那幾組。** MAUI 的檔案會認出來並回報「沒檢查」。
 
 **既有的專案，第二行要在接 CI 之前做。** 多數 WPF 專案的輸入框一個名稱都沒寫，第一次跑會一口氣列出幾十筆。
 一上來就紅的閘門會被關掉；先記成已知，之後不再變多、改到哪個畫面就順手修。
@@ -120,10 +120,10 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 |---|---|
 | **讀** | WPF |
 | **讀，查量過 WinUI 的那幾組** | WinUI／UWP |
-| **找到、點名、不稽核** | Avalonia、.NET MAUI、Xamarin.Forms |
+| **讀，查量過 Avalonia 的名稱那幾組** | Avalonia |
+| **找到、點名、不稽核** | .NET MAUI、Xamarin.Forms |
 
-`.xaml` 與 `.axaml` 都會掃。`.axaml` 是 Avalonia 的慣用副檔名，而這支工具讀的是 WPF ——
-所以掃它不是為了稽核，是為了**看得見**。從來不看 `.axaml` 的工具會對一個 Avalonia 專案說
+`.xaml` 與 `.axaml` 都會掃。`.axaml` 是 Avalonia 的慣用副檔名。從來不看 `.axaml` 的工具會對一個 Avalonia 專案說
 「找不到 .xaml 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。直接指一個 `.axaml` 檔也行，
 得到同一個答案。
 
@@ -152,9 +152,15 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 每一組規則在 WinUI 的檔上都會跑了，而且跟 WPF 的檔一樣算進這支工具分析得到的那一份。
 判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
 
-Avalonia 有自己的 automation 層（Windows 上映射到 UIA、Linux 到 AT-SPI、macOS 到
-NSAccessibility），所以還要先決定判哪一個平台的映射。MAUI 則是 TalkBack 與 VoiceOver 各一套規則，
-那是兩個新題目，不是移植。
+**Avalonia 的檔跑的是名稱那幾組**，而且是對 Avalonia 本身量的：開一個 headless 的 Avalonia 12（FluentTheme），
+直接問每個控制項的 `AutomationPeer` 名稱是什麼、Tab 停在哪一個。Avalonia 跟 WPF 一樣會把巢狀內容攤平成一串字，
+但 `Expander` 的焦點停在標題那顆鈕上（名稱寫在 `Expander` 自己身上到不了那顆鈕）、`TreeViewItem` 的 `Header`
+不是名稱、`MenuItem` 只認字串的 `Header`，而 `Label.Target`、`Watermark`、`ToolTip.Tip` 都不給名稱。
+量的是 `AutomationPeer` 那一層；Avalonia 再把它交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。
+名稱只在套 `FluentTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
+回報「不判」，不用猜的。其餘幾組是對 WPF 量的，在 Avalonia 的檔上不跑，所以整包都是 Avalonia 的專案照樣 exit 3。
+
+MAUI 則是 TalkBack 與 VoiceOver 各一套規則，那是兩個新題目，不是移植。
 
 ## 能信到什麼程度
 

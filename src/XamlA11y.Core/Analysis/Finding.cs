@@ -131,6 +131,8 @@ public sealed class AuditResult
     /// ⚠ JSON 的 <c>namesOnlyFiles</c> 欄位名照舊，那是消費端看得到的介面。
     /// </summary>
     public IReadOnlyList<string> NamesOnly { get; init; } = [];
+    /// <summary>Avalonia 的檔：只跑了名稱那四組（<c>AvaloniaRules.Ran</c>）。是 Foreign 的子集。</summary>
+    public IReadOnlyList<string> AvaloniaNamed { get; init; } = [];
     public required IReadOnlyList<ThemeUse> Themes { get; init; }
     /// <summary>不認得的控制項 → 卡住幾個位置。</summary>
     public required IReadOnlyList<(string Element, int Count)> UnknownControls { get; init; }
@@ -191,6 +193,7 @@ public sealed class AuditResult
             ParseWhy = ParseWhy,
             Foreign = [.. Foreign.Where(f => files.Contains(f.File))],
             NamesOnly = [.. NamesOnly.Where(files.Contains)],
+            AvaloniaNamed = [.. AvaloniaNamed.Where(files.Contains)],
             Themes = Themes,
             UnknownControls = [.. judgements.Where(j => j.Control is not null).GroupBy(j => j.Control!).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal)],
             InvalidIgnores = [.. InvalidIgnores.Where(Here)],

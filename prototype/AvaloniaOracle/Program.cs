@@ -18,9 +18,17 @@ internal static class Entry
 
 internal static class Program
 {
-    private static int Main()
+    // 不帶參數：第一輪（A11y.cs，程式碼建的控制項）。
+    // --names [<facts>]：第二輪的 XAML 探針，印出來；給了凍結表就比對（--update 改成重寫那份表）。
+    private static int Main(string[] args)
     {
         using var session = HeadlessUnitTestSession.StartNew(typeof(Entry));
+        if (args.Length > 0 && args[0] == "--names")
+        {
+            var update = args.Contains("--update");
+            var facts = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
+            return session.Dispatch(() => Probes.Run(!update, facts), CancellationToken.None).GetAwaiter().GetResult();
+        }
         return session.Dispatch(A11y.Run, CancellationToken.None).GetAwaiter().GetResult();
     }
 }
