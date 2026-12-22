@@ -51,8 +51,8 @@ public sealed partial class Project
     public IReadOnlyList<XamlDoc> AvaloniaDocs { get; init; } = [];
 
     /// <summary>
-    /// .NET MAUI 的檔：**只跑名稱那四組**（`MauiRules.Ran`，prototype/MauiOracle 在 Windows 上量的）。
-    /// ⚠ 跟 WinUI、Avalonia 一樣**同時**留在 <see cref="Foreign"/> 裡：其餘七組沒跑，那道「只有 X% 是 WPF」的門照舊。
+    /// .NET MAUI 的檔：十一組都跑（`MauiRules.Ran`，prototype/MauiOracle 在 Windows 上量的：名稱四組 maui-names.txt，其餘 maui-measure.txt）。
+    /// ⚠ **同時**留在 <see cref="Foreign"/> 裡：只量了 Windows，那道「只有 X% 是 WPF」的門照舊（分母要不要動是另外一個決定）。
     /// </summary>
     public IReadOnlyList<XamlDoc> MauiDocs { get; init; } = [];
     public IReadOnlyList<ThemeUse> Themes { get; init; } = [];

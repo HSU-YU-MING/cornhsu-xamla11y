@@ -143,13 +143,18 @@ public static class Auditor
                 AvaloniaFocusRule.Check(ctx, doc.File, e, avaloniaFocusReported);
             }
 
-        // ⚠ .NET MAUI：只跑名稱那四組（MauiOracle，facts/maui-names.txt，只量了 Windows）。
+        // ⚠ .NET MAUI（只量了 Windows）：名稱那四組（MauiOracle，facts/maui-names.txt）、其餘七組（Measure.xaml，
+        //   facts/maui-measure.txt）。十一組都跑；tab-order、silent-stops、focus 量到的是作者寫不出開關，所以幾乎沒有候選。
         ctx.RanOn(MauiRules.Ran, project.MauiDocs.Count);
         foreach (var doc in project.MauiDocs)
             foreach (var e in doc.Root.DescendantsAndSelf())
             {
                 if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
                 MauiNameRule.Check(ctx, e);
+                SizeRule.Check(ctx, doc, e, SizeRule.Fw.Maui);
+                MauiKeyboardRule.Check(ctx, e);
+                MauiVisibleTextRule.Check(ctx, e);
+                MauiSameNameRule.Check(ctx, e);
             }
 
         FocusRule.Check(ctx);

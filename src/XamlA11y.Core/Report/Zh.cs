@@ -202,6 +202,11 @@ public static partial class Zh
         // .NET MAUI 的名稱規則（MauiNameRule，prototype/MauiOracle 在 Windows 上量的）
         ["a control from another namespace that shares a .NET MAUI control's name; not measured"] = "跟 .NET MAUI 控制項同名、但住在別的命名空間的控制項；沒量過",
         ["a part of a control template or a style; not measured on .NET MAUI"] = "控制項範本或樣式裡的零件；.NET MAUI 上沒量過",
+        // .NET MAUI 的其餘七組（MauiOracle 的 Measure.xaml，facts/maui-measure.txt）
+        ["a style in this project may set its size"] = "專案裡的樣式可能設了它的大小",
+        ["it sets its own ControlTemplate, which may draw it at another size"] = "它自己設了 ControlTemplate，畫出來的大小可能不一樣",
+        ["this kind has not been measured on .NET MAUI"] = "這一種還沒在 .NET MAUI 上量過",
+        ["IsTabStop and TabIndex were not measured: .NET MAUI 10, which was measured, no longer has them"] = "IsTabStop、TabIndex 沒量過：量的那一版 .NET MAUI 10 已經沒有這兩個屬性",
         ["a .NET MAUI control no oracle probe has measured yet"] = "還沒有探針量過的 .NET MAUI 控制項",
         ["the text comes from a binding or a resource this tool does not resolve"] = "那段字來自綁定或資源，這支不解析",
         ["the value is set per platform or in an element this tool does not read"] = "那個值照平台分開設、或寫成這支不讀的元素",

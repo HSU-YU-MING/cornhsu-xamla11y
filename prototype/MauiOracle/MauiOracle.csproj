@@ -47,5 +47,6 @@
     <MauiXaml Remove="App.xaml" />
     <Page Remove="Probes.xaml" />
     <Page Remove="BarProbes.xaml" />
+    <Page Remove="Measure.xaml" />
   </ItemGroup>
 </Project>

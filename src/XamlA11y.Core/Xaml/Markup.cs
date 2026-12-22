@@ -175,7 +175,10 @@ public static class Markup
         // 同一批型別用 CLR 命名空間寫：xmlns:c="clr-namespace:System.Windows.Controls;assembly=PresentationFramework"
         || (ns.StartsWith("clr-namespace:System.Windows", StringComparison.Ordinal) && ns[(ns.IndexOf(';') + 1)..].Trim() is "assembly=PresentationFramework" or "assembly=PresentationCore");
 
-    public static string? NameOf(XElement e) => (string?)e.Attribute(XName_) ?? (string?)e.Attribute("Name");
+    // ⚠ .NET MAUI 的 x: 是 2009 那個命名空間。只認 2006 的時候 MAUI 元素的 x:Name 一律讀不到，code-behind 那幾道門從來沒開過（坑 133 的同一個形狀）
+    public static string? NameOf(XElement e) => (string?)e.Attribute(XName_) ?? (string?)e.Attribute(XName2009) ?? (string?)e.Attribute("Name");
+
+    private static readonly XName XName2009 = XName.Get("Name", "http://schemas.microsoft.com/winfx/2009/xaml");
 
     /// <summary>屬性元素（&lt;Grid.Children&gt;）不是物件。</summary>
     public static bool IsPropertyElement(XElement e) => e.Name.LocalName.Contains('.', StringComparison.Ordinal);

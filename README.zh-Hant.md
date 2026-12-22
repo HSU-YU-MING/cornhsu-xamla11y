@@ -121,7 +121,7 @@ xamla11y --rules      # 框架那一節就在裡面，跟「它找什麼」放�
 | **讀** | WPF |
 | **讀，查量過 WinUI 的那幾組** | WinUI／UWP |
 | **讀，查量過 Avalonia 的那幾組** | Avalonia |
-| **讀，查在 .NET MAUI 上量過的名稱四組（只量了 Windows）** | .NET MAUI |
+| **讀，每一組都查 .NET MAUI（只量了 Windows）** | .NET MAUI |
 | **找到、點名、不稽核** | Xamarin.Forms |
 
 `.xaml` 與 `.axaml` 都會掃。`.axaml` 是 Avalonia 的慣用副檔名。從來不看 `.axaml` 的工具會對一個 Avalonia 專案說
@@ -179,7 +179,13 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 用 `ItemTemplate` 的 `CollectionView`、`CarouselView`，每一項念的是型別名 `Microsoft.Maui.Controls.Platform.ItemTemplateContext`，
 除非範本最外層有 `Description`。`ToolbarItem` 與選單的項目（`MenuFlyoutItem`、`MenuBarItem`）只認 `Text`，`Description` 在它們身上沒有作用；
 `TableView` 的每一格都念自己的型別名（`Microsoft.Maui.Controls.TextCell`…），不管寫了什麼；`SwipeItem` 根本上不了 UI Automation 樹。
-MAUI 的檔只跑這名稱四組，所以整包都是 MAUI 的專案照樣 exit 3。
+其餘七組用同一套方式量（`prototype/MauiOracle/facts/maui-measure.txt`）。明寫的 `WidthRequest`／`HeightRequest` 就是排出來的大小，
+只有主題會把 `CheckBox` 撐到 120×32、`RadioButton` 撐到 120 寬、`Entry` 與 `Editor` 撐到 64×32 —— 頁面自己寫了
+`MinimumWidthRequest`／`MinimumHeightRequest` 就不撐；`StackLayout` 的 `Spacing` 沒寫是 0，Margin 照加。
+掛了 `TapGestureRecognizer` 或 `PointerGestureRecognizer` 的 `Label`、`Image`、`Border`、`Grid` 與其他版面一律停不到 Tab，
+鍵盤到不了。.NET MAUI 10 沒有 `IsTabStop`、`TabIndex`，也沒有關掉焦點框的開關，所以那幾組幾乎沒有東西可查。
+`Button` 的 `Description` 跟它畫出來的 `Text` 對不上就是 `name-differs`。
+每一組都會在 MAUI 的檔上跑，但只在 Windows 上量過，所以 MAUI 的檔不算進這支工具分析得到的那一份：整包都是 MAUI 的專案照樣 exit 3。
 Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）上 MAUI 走的是別的 handler，這台機器量不了 —— MAUI 的每一筆 finding 都寫「在 Windows 上」。
 
 ## 能信到什麼程度

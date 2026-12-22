@@ -17,22 +17,31 @@ internal static class SizeRule
     private const double Min = 24;
 
     /// <summary>
-    /// 這一份檔是哪個框架的。三者的差別只有三件：型別名從哪裡讀、主題會不會撐大明寫的大小（<see cref="Floor"/>）、
+    /// 這一份檔是哪個框架的。幾個框架的差別只有三件：型別名從哪裡讀、主題會不會撐大明寫的大小（<see cref="Floor"/>）、
     /// 以及屬性值從哪裡讀 —— Avalonia 的檔**只讀本地值**：WPF 的樣式索引不認得 Avalonia 的選擇器樣式，
     /// 拿它去解會把混用 repo 裡 WPF 的隱含樣式套到 Avalonia 的元素上。專案的 Avalonia 樣式可能設的屬性一律讀不準，
     /// 主題、密度、範本與 ControlTheme 由 <see cref="AvaloniaNameRule.SizeGate"/> 擋（AvaloniaOracle 第三輪量的）。
+    /// ⚠ .NET MAUI（第四個）一樣只讀本地值（<see cref="MauiNameRule.SizeValue"/>，屬性名是 *Request），
+    /// 下限是 <see cref="MauiNames.ThemeMinimum"/>（MauiOracle 的 Measure.xaml，facts/maui-measure.txt 的 size| 列，只量了 Windows）。
     /// </summary>
-    internal enum Fw { Wpf, WinUi, Avalonia }
+    internal enum Fw { Wpf, WinUi, Avalonia, Maui }
 
-    private static Resolved Get(Context ctx, XElement e, string property, Fw fw) =>
-        fw == Fw.Avalonia ? AvaloniaNameRule.SizeValue(ctx, e, property) : ctx.Project.Styles.Resolve(e, property);
+    private static Resolved Get(Context ctx, XElement e, string property, Fw fw) => fw switch
+    {
+        Fw.Avalonia => AvaloniaNameRule.SizeValue(ctx, e, property),
+        Fw.Maui => MauiNameRule.SizeValue(ctx, e, property),
+        _ => ctx.Project.Styles.Resolve(e, property),
+    };
+
+    /// <summary>候選的型別：MAUI 用自己量過的那張（Button、Entry、Picker…），其餘三個框架共用 <see cref="Targets"/>。</summary>
+    private static bool IsTarget(string control, Fw fw) => fw == Fw.Maui ? MauiNames.SizeTargets.Contains(control) : Targets.Contains(control);
 
     internal static readonly HashSet<string> Targets = new(StringComparer.Ordinal)
     { "Button", "ToggleButton", "RepeatButton", "CheckBox", "RadioButton", "ComboBox", "TextBox", "PasswordBox" };
 
     public static void Check(Context ctx, XamlDoc doc, XElement e, Fw fw = Fw.Wpf)
     {
-        if (ControlOf(ctx, e, fw) is not { } control || !Targets.Contains(control) || e.Parent is null) return;
+        if (ControlOf(ctx, e, fw) is not { } control || !IsTarget(control, fw) || e.Parent is null) return;
 
         // ⚠ WinUI：**只判量過默認最小尺寸的那幾種。** 這一道跟名稱那支的
         //   WinUi.Measured 是同一個理由（憲法第 3 條），但量的是另一件事：
@@ -54,6 +63,13 @@ internal static class SizeRule
             else ctx.NotJudged(Checks.TargetSize, e, gate.Why);
             return;
         }
+        // MAUI：範本與樣式裡的、自己換 ControlTemplate 的（量的是預設的外觀）
+        if (fw == Fw.Maui && MauiNameRule.SizeGate(e) is { } mauiGate)
+        {
+            if (mauiGate.Blocked) ctx.Blocked(Checks.TargetSize, e, mauiGate.Why);
+            else ctx.NotJudged(Checks.TargetSize, e, mauiGate.Why);
+            return;
+        }
         if (!(w < Min) && !(h < Min))
         {
             // 上界夠大不等於真的夠大：兩個方向都確定至少 24 才算沒問題
@@ -63,7 +79,7 @@ internal static class SizeRule
         }
 
         if (Context.ControlTemplateOf(e) is not null) { ctx.NotJudged(Checks.TargetSize, e, "a template part"); return; }
-        if (Scaled(e)) { ctx.NotJudged(Checks.TargetSize, e, "it is inside a Viewbox or has a transform"); return; }
+        if (Scaled(e) || (fw == Fw.Maui && MauiNameRule.Transformed(e))) { ctx.NotJudged(Checks.TargetSize, e, "it is inside a Viewbox or has a transform"); return; }
 
         var (panel, horizontal, spacing) = PanelOf(ctx, e, fw);
         if (panel is null) { ctx.NotJudged(Checks.TargetSize, e, "its neighbours' positions are not known (WCAG 2.5.8 allows small targets with enough space around them)"); return; }
@@ -73,7 +89,7 @@ internal static class SizeRule
 
         foreach (var (neighbour, before) in Neighbours(e))
         {
-            if (ControlOf(ctx, neighbour, fw) is not { } nc || !(Targets.Contains(nc) || nc is "Hyperlink" or "Slider")) continue;
+            if (ControlOf(ctx, neighbour, fw) is not { } nc || !(IsTarget(nc, fw) || nc is "Hyperlink" or "Slider")) continue;
             if (Margin(ctx, e, fw) is not { } mine || Margin(ctx, neighbour, fw) is not { } theirs) continue;
             // Avalonia 的 StackPanel 有 Spacing：兄弟之間多出來的那一段（WPF／WinUI 是 0）
             var gap = spacing + (horizontal
@@ -177,12 +193,14 @@ internal static class SizeRule
         {
             Fw.WinUi => WinUi.ThemeMinimum(e.Name.LocalName),
             Fw.Avalonia => AvaloniaNames.ThemeMinimum(e.Name.LocalName),
+            Fw.Maui => MauiNames.ThemeMinimum(e.Name.LocalName),
             _ => null,
         };
         if (theme is not { } m) return null;
         var minName = horizontal ? "MinWidth" : "MinHeight";
         // ⚠ Avalonia：樣式可能設 Min*（讀不準）也不套 —— 套了會把可能被樣式壓回 0 的下限當成事實（假綠燈）
-        if (fw == Fw.Avalonia && Get(ctx, e, minName, fw).IsSet) return null;
+        // MAUI 同一條：樣式可能設 Minimum*Request 就不套（量到本地的 Minimum*Request 贏過下限，SzMin_*）
+        if (fw is Fw.Avalonia or Fw.Maui && Get(ctx, e, minName, fw).IsSet) return null;
         if (Get(ctx, e, minName, fw) is { IsValue: true, Value: { } v } && Number(v) is not null) return null;
         return horizontal ? m.Width : m.Height;
     }
@@ -194,6 +212,8 @@ internal static class SizeRule
         Fw.Avalonia => e.Name.Namespace == AvaloniaNames.Namespace
                        && !e.Ancestors().Any(a => a.Name.LocalName.StartsWith("Design.", StringComparison.Ordinal))
             ? e.Name.LocalName : null,
+        // MAUI：只認 MAUI 命名空間的
+        Fw.Maui => e.Name.Namespace == MauiNames.Ns ? e.Name.LocalName : null,
         _ => e.Name.LocalName,
     };
 
@@ -201,7 +221,8 @@ internal static class SizeRule
     private static double? Slot(Context ctx, XElement e, bool horizontal, Fw fw)
     {
         // ⚠ Avalonia：量到 10×10 的格子卡不住明寫的 20（`SzGrid_*` 跟 `Sz_*` 逐列相同），所以不當上界
-        if (fw == Fw.Avalonia) return null;
+        // ⚠ MAUI：同一件事（SzGrid_* 跟 Sz_* 逐列相同）
+        if (fw is Fw.Avalonia or Fw.Maui) return null;
         if (e.Parent is not { } grid || grid.Name.LocalName != "Grid") return null;
         var (defs, def, index, span, size) = horizontal
             ? ("ColumnDefinitions", "ColumnDefinition", "Grid.Column", "Grid.ColumnSpan", "Width")
@@ -229,6 +250,26 @@ internal static class SizeRule
         {
             if (sp is not { IsValue: true, Value: { } sv } || Number(sv) is not { } n) return (null, false, 0);
             spacing = n;
+        }
+        // MAUI 的 StackLayout 家族也有 Spacing（量到預設 0、寫了就加進去：pos|Gap_HmB）
+        if (fw == Fw.Maui && p.Name.LocalName is "StackLayout" or "HorizontalStackLayout" or "VerticalStackLayout" && Get(ctx, p, "Spacing", fw) is { IsSet: true } msp)
+        {
+            if (msp is not { IsValue: true, Value: { } mv } || Number(mv) is not { } mn) return (null, false, 0);
+            spacing = mn;
+        }
+        if (fw == Fw.Maui)
+        {
+            // 量過的三種：StackLayout（預設直排）、HorizontalStackLayout、VerticalStackLayout。FlexLayout 會換方向、換行，不算
+            var mauiPanel = p.Name.Namespace != MauiNames.Ns ? ((XElement?)null, false)
+                : p.Name.LocalName switch
+                {
+                    "HorizontalStackLayout" => (p, true),
+                    "VerticalStackLayout" => (p, false),
+                    "StackLayout" => Get(ctx, p, "Orientation", fw) is { IsValue: true, Value: "Horizontal" } ? (p, true)
+                        : Get(ctx, p, "Orientation", fw).IsUnreadable ? (null, false) : (p, false),
+                    _ => ((XElement?)null, false),
+                };
+            return (mauiPanel.Item1, mauiPanel.Item2, spacing);
         }
         if (fw == Fw.Avalonia && p.Name.LocalName is "WrapPanel"
             && (Get(ctx, p, "ItemSpacing", fw).IsSet || Get(ctx, p, "LineSpacing", fw).IsSet)) return (null, false, 0);

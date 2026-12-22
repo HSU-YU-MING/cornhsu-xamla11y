@@ -246,9 +246,10 @@ public class MauiNameTests
         Assert.True(compared >= 14, $"只比到 {compared} 支");
     }
 
+    /// <summary>名稱四組（maui-names.txt）加其餘七組（maui-measure.txt）：十一組都跑。少一組，Trust 那句會自己退回「N 組跑了、M 組沒跑」。</summary>
     [Fact]
-    public void Only_the_four_name_groups_run_on_maui() =>
-        Assert.Equal(WinUiNameRule.Reports.Order(StringComparer.Ordinal), MauiRules.Ran.Order(StringComparer.Ordinal));
+    public void Every_group_runs_on_maui() =>
+        Assert.Equal(Kinds.StaticChecks.Select(c => c.Id).Order(StringComparer.Ordinal), MauiRules.Ran.Order(StringComparer.Ordinal));
 
     // ── 規則 ──
 
@@ -386,7 +387,10 @@ public class MauiNameTests
         Assert.NotNull(why);
         Assert.Contains(".NET MAUI", why, StringComparison.Ordinal);
         Assert.Contains("Windows", why, StringComparison.Ordinal);
-        Assert.Contains($"other {Kinds.StaticChecks.Count - MauiRules.Ran.Length} group(s)", why, StringComparison.Ordinal);
+        // 十一組都跑了：不准再說「其餘 0 組沒跑」，要講為什麼還不算進去（只量了 Windows）
+        Assert.Contains($"all {MauiRules.Ran.Length} rule groups ran on them", why, StringComparison.Ordinal);
+        Assert.Contains("do not count toward the share", why, StringComparison.Ordinal);
+        Assert.DoesNotContain("did not run at all", why, StringComparison.Ordinal);
         Assert.Equal(["A/P.xaml"], r.MauiNamed);
     }
 
@@ -417,8 +421,9 @@ public class MauiNameTests
     [Fact]
     public void Every_reason_this_rule_gives_has_a_chinese_translation()
     {
-        var src = File.ReadAllText(Root("src", "XamlA11y.Core", "Rules", "MauiNameRule.cs"));
-        var reasons = Regex.Matches(src, @"private const string \w*Hint\s*=\s*""(?<r>(?:[^""\\]|\\.){20,})""")
+        // 名稱那支加鍵盤那支（target-size 的理由也寫在 MauiNameRule 裡，有 internal 的）
+        var src = File.ReadAllText(Root("src", "XamlA11y.Core", "Rules", "MauiNameRule.cs")) + File.ReadAllText(Root("src", "XamlA11y.Core", "Rules", "MauiKeyboardRule.cs"));
+        var reasons = Regex.Matches(src, @"(?:private|internal) const string \w*Hint\s*=\s*""(?<r>(?:[^""\\]|\\.){20,})""")
             .Select(m => Regex.Unescape(m.Groups["r"].Value))
             .Distinct(StringComparer.Ordinal)
             .ToList();

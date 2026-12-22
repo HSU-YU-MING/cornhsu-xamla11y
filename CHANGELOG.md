@@ -6,6 +6,22 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **.NET MAUI 的檔其餘七組也跑了，十一組都在 MAUI 上跑（只量了 Windows）**：照 `prototype/MauiOracle` 的 `Measure.xaml`
+  （`facts/maui-measure.txt` 286 列，`measure.ps1` 比對、`-Update` 重貼）。量到的：明寫的 `WidthRequest`／`HeightRequest` 就是排出來的大小，
+  主題只把 `CheckBox` 撐到 120×32、`RadioButton` 撐到 120 寬、`Entry`／`Editor` 撐到 64×32，**頁面自己寫了 `MinimumWidthRequest`／`MinimumHeightRequest` 就不撐**；
+  10 寬的 `Grid` 格子卡不住明寫的大小；`StackLayout` 家族的 `Spacing` 沒寫是 0、寫了跟兩邊的 `Margin` 相加，`FlexLayout` 不判。
+  真的按 Tab 走：13 種控制項停得到；掛了 `TapGestureRecognizer`／`PointerGestureRecognizer` 的 `Label`、`Span`、`Image`、`Border`、`Frame`、`BoxView`、
+  `ContentView`、各種版面、`ScrollView`、`SwipeView`、`Rectangle`、`Ellipse`、`GraphicsView` **一個都停不到** → `mouse-only`
+  （同一個動作有按鈕、在清單範本裡、包著真的控制項、拖曳類手勢、code-behind 處理按鍵的不報或擋著）。
+  .NET MAUI 10 沒有 `IsTabStop`、`TabIndex`，也沒有關掉焦點框的開關（每一種都拍過焦點移進來前後的像素，只有 `Stepper` 的外框不變 —— 那是框架自己畫的，專案關不掉也開不了），
+  所以 `tab-order`、`silent-stops`、`focus` 跑了也幾乎沒有候選；舊版寫的 `IsTabStop="False"` 擋著。
+  `Button`／`RadioButton` 的 `Description` 跟畫出來的 `Text` 對不上 → `name-differs`；同一個容器裡念起來一樣、做不同事 → `same-name`。
+  **分母不動**：MAUI 的檔照樣不算進「這支工具分析得到的那一份」，純 MAUI 專案照樣 exit 3，理由從「4 組跑了、7 組沒跑」換成
+  「每一組都跑了，但只在 Windows 上量過」。順手修一個名稱那一輪就在的洞：MAUI 的 `x:` 是 2009 那個命名空間，`x:Name` 以前讀不到，
+  所以「code-behind 改了它」那幾道門在 MAUI 上從來沒開過。
+  語料：主表 55 個專案加三個 App **一個數字都沒變**（livecharts2、scottplot 那 124 個 MAUI 檔沒有這七組的候選，查過）。
+  另外 7 個公開 MAUI 專案（3,348 個檔）：`mouse-only` +147（數字鍵盤上用 `ContentView` 做的刪除鍵、只包圖片的展開列、可以點的 `Span` 連結…）、
+  `same-name` +25（同一頁好幾顆一樣字的導覽鈕）、`name-differs` +2，`target-size` 34 個候選 0 筆；名稱那四組一個數字都沒變，退出碼都沒變。
 - **.NET MAUI 的檔也判名稱那四組了（只量了 Windows）**：`control-names`、`input-names`、`list-names`、`item-names`，
   照對 MAUI 10.0.130 實量的探針（`prototype/MauiOracle`：一個 WinUI 3 視窗裡放 MAUI 的控制項、從外面讀 UI Automation 樹，
   `facts/maui-names.txt` 凍了 129 支探針）。量到的：`SemanticProperties.Description` 蓋過一切（空字串算沒寫、一個空白算數）；
@@ -24,8 +40,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   `AbsoluteLayout`、`ScrollView`（都念型別名）；專案自己的控制項當最外層，寫了 `Description` 照判、沒寫擋著（那個類別可能自己設）。
   還沒量的 `MenuItem`（格子的 ContextActions）、範本與樣式裡的、專案樣式可能改了名稱的、綁定的都擋著。
   樣式的範圍照 MAUI 的資源查找：頁面 `Resources` 裡的只管那一頁那個元素底下、`App.xaml` 與資源字典管它所在的專案、寫在 `<Button.Style>` 裡的只管那一顆。
-  **其餘七組一條都不跑，整包都是 MAUI 的專案照樣 exit 3**，理由講「4 組跑了、7 組沒跑」；Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的 handler、沒量過，
-  每一筆 MAUI 的 finding 都寫「在 Windows 上」。`rules` 的框架那一段多一列「讀，但只查 4 組 .NET MAUI」，「找到、點名、不稽核」只剩 Xamarin.Forms。
+  其餘七組在同一版也接上了（見上一條），整包都是 MAUI 的專案照樣 exit 3；Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的 handler、沒量過，
+  每一筆 MAUI 的 finding 都寫「在 Windows 上」。`rules` 的框架那一段多一列 .NET MAUI，「找到、點名、不稽核」只剩 Xamarin.Forms。
   語料：livecharts2 **+3 筆**（兩個沒有 `Title` 的 `Picker`、一個 `Slider`），退出碼不變、其餘 54 個專案一個數字都沒變。
   另外對 7 個公開 MAUI 專案（dotnet/maui、maui-samples、CommunityToolkit.Maui…，共 3,348 個檔）實跑、抽樣開原始檔看過；
   第二輪在那 7 個上把「沒量過」擋著的 726 處降到 26 處（`MenuItem`），多出 73 筆 finding（TableView 與格子、EntryCell、只有圖示或只有符號的工具列項目、新量的項目範本最外層）。

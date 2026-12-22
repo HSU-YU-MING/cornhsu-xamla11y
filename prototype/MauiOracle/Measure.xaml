@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  名稱以外那七組的探針（MAUI 10.0.130，只量 Windows）。MAUIORACLE_MEASURE=1 時視窗只放這一頁，
+  Measure.xaml.cs 在 App 裡面量，寫 %TEMP%\mauioracle-measure.txt；measure.ps1 讀 UIA 那一半並比對 facts/maui-*.txt。
+    Fc_    焦點框：焦點放進來前後，那一格（外面的 Border）差多少像素
+    Vt_    畫出來的字（平台視覺樹裡看得見的 TextBlock）
+    Sz_    WidthRequest／HeightRequest 20；SzMin_ 另寫 Minimum*Request；SzBare_ 什麼都不寫；SzGrid_ 放在 10x10 的格子
+  ⚠ 每一種型別都量同一組，所以「這一種有下限、那一種沒有」是對照出來的，不是推的。
+  ⚠ 這份 XAML 裡不能放 XML 註解的連續兩個減號（XamlC 會讀不懂）。
+-->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:MauiOracle"
+             x:Class="MauiOracle.Measure"
+             Title="量測">
+  <ContentPage.Resources>
+    <FontImageSource x:Key="G" Glyph="&#xE710;" FontFamily="Segoe MDL2 Assets" Color="Black" />
+    <x:Array x:Key="Two" Type="{x:Type x:String}">
+      <x:String>一</x:String>
+      <x:String>二</x:String>
+    </x:Array>
+  </ContentPage.Resources>
+  <VerticalStackLayout x:Name="Root" Spacing="4" Padding="8">
+
+    <!-- 焦點框：每一支包在自己的 Border 裡，只拍那一格 -->
+    <Button AutomationId="Fc_Neutral" x:Name="FcNeutral" Text="中性" />
+    <FlexLayout x:Name="FcHost" Wrap="Wrap">
+      <Border Padding="10" StrokeThickness="0"><Button AutomationId="Fc_Button" Text="B"/></Border>
+      <Border Padding="10" StrokeThickness="0"><ImageButton AutomationId="Fc_ImageButton" Source="{StaticResource G}"/></Border>
+      <Border Padding="10" StrokeThickness="0"><CheckBox AutomationId="Fc_CheckBox"/></Border>
+      <Border Padding="10" StrokeThickness="0"><RadioButton AutomationId="Fc_RadioButton" Content="R" GroupName="Fc_RadioButton"/></Border>
+      <Border Padding="10" StrokeThickness="0"><Switch AutomationId="Fc_Switch"/></Border>
+      <Border Padding="10" StrokeThickness="0"><Entry AutomationId="Fc_Entry" Placeholder="E"/></Border>
+      <Border Padding="10" StrokeThickness="0"><Editor AutomationId="Fc_Editor" Placeholder="E"/></Border>
+      <Border Padding="10" StrokeThickness="0"><Picker AutomationId="Fc_Picker" Title="P" ItemsSource="{StaticResource Two}"/></Border>
+      <Border Padding="10" StrokeThickness="0"><DatePicker AutomationId="Fc_DatePicker"/></Border>
+      <Border Padding="10" StrokeThickness="0"><TimePicker AutomationId="Fc_TimePicker"/></Border>
+      <Border Padding="10" StrokeThickness="0"><SearchBar AutomationId="Fc_SearchBar" Placeholder="S"/></Border>
+      <Border Padding="10" StrokeThickness="0"><Slider AutomationId="Fc_Slider"/></Border>
+      <Border Padding="10" StrokeThickness="0"><Stepper AutomationId="Fc_Stepper"/></Border>
+      <Border Padding="10" StrokeThickness="0"><Button AutomationId="Fc_ButtonFlat" Text="B" BorderWidth="0" BackgroundColor="Transparent" /></Border>
+      <Border Padding="10" StrokeThickness="0"><Entry AutomationId="Fc_EntryClear" Placeholder="E" BackgroundColor="Transparent" /></Border>
+      <Border Padding="10" StrokeThickness="0"><Button AutomationId="Fc_ButtonFocusedState" Text="B">
+        <VisualStateManager.VisualStateGroups>
+          <VisualStateGroup x:Name="CommonStates">
+            <VisualState x:Name="Normal" />
+            <VisualState x:Name="Focused"><VisualState.Setters><Setter Property="BackgroundColor" Value="Yellow" /></VisualState.Setters></VisualState>
+          </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+      </Button></Border>
+    </FlexLayout>
+
+    <!-- Tab：從 Kb_Start 真的按 Tab 走到 Kb_End -->
+    <Button AutomationId="Kb_Start" x:Name="KbStart" Text="起點" />
+    <FlexLayout Wrap="Wrap">
+        <Button AutomationId="Kb_Button" Text="B"/>
+        <ImageButton AutomationId="Kb_ImageButton" Source="{StaticResource G}"/>
+        <CheckBox AutomationId="Kb_CheckBox"/>
+        <RadioButton AutomationId="Kb_RadioButton" Content="R" GroupName="Kb_RadioButton"/>
+        <Switch AutomationId="Kb_Switch"/>
+        <Entry AutomationId="Kb_Entry" Placeholder="E"/>
+        <Editor AutomationId="Kb_Editor" Placeholder="E"/>
+        <Picker AutomationId="Kb_Picker" Title="P" ItemsSource="{StaticResource Two}"/>
+        <DatePicker AutomationId="Kb_DatePicker"/>
+        <TimePicker AutomationId="Kb_TimePicker"/>
+        <SearchBar AutomationId="Kb_SearchBar" Placeholder="S"/>
+        <Slider AutomationId="Kb_Slider"/>
+        <Stepper AutomationId="Kb_Stepper"/>
+        <Label AutomationId="Kb_TapLabel" Text="點我的字"><Label.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Label.GestureRecognizers></Label>
+        <Image AutomationId="Kb_TapImage" Source="{StaticResource G}" WidthRequest="24" HeightRequest="24"><Image.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Image.GestureRecognizers></Image>
+        <Border AutomationId="Kb_TapBorder"><Label Text="框" /><Border.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Border.GestureRecognizers></Border>
+        <Grid AutomationId="Kb_TapGrid"><Label Text="格" /><Grid.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Grid.GestureRecognizers></Grid>
+        <ContentView AutomationId="Kb_TapContentView"><Label Text="容器" /><ContentView.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></ContentView.GestureRecognizers></ContentView>
+        <Frame AutomationId="Kb_TapFrame"><Label Text="相框" /><Frame.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Frame.GestureRecognizers></Frame>
+        <BoxView AutomationId="Kb_TapBoxView" WidthRequest="24" HeightRequest="24" Color="Gray"><BoxView.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></BoxView.GestureRecognizers></BoxView>
+        <VerticalStackLayout AutomationId="Kb_TapVStack"><Label Text="直排" /><VerticalStackLayout.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></VerticalStackLayout.GestureRecognizers></VerticalStackLayout>
+        <local:Card AutomationId="Kb_TapCard" BindingContext="卡片"><local:Card.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></local:Card.GestureRecognizers></local:Card>
+        <Label AutomationId="Kb_TapLabelDesc" Text="有描述的字" SemanticProperties.Description="有描述"><Label.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Label.GestureRecognizers></Label>
+        <Border AutomationId="Kb_PointerBorder"><Label Text="指標" /><Border.GestureRecognizers><PointerGestureRecognizer PointerPressed="OnPointer" /></Border.GestureRecognizers></Border>
+        <HorizontalStackLayout AutomationId="Kb_TapHStack"><Label Text="橫排" /><HorizontalStackLayout.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></HorizontalStackLayout.GestureRecognizers></HorizontalStackLayout>
+        <StackLayout AutomationId="Kb_TapStack"><Label Text="堆疊" /><StackLayout.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></StackLayout.GestureRecognizers></StackLayout>
+        <AbsoluteLayout AutomationId="Kb_TapAbsolute"><Label Text="絕對" /><AbsoluteLayout.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></AbsoluteLayout.GestureRecognizers></AbsoluteLayout>
+        <FlexLayout AutomationId="Kb_TapFlex"><Label Text="彈性" /><FlexLayout.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></FlexLayout.GestureRecognizers></FlexLayout>
+        <ScrollView AutomationId="Kb_TapScroll"><Label Text="捲動" /><ScrollView.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></ScrollView.GestureRecognizers></ScrollView>
+        <SwipeView AutomationId="Kb_TapSwipe"><Label Text="滑動" /><SwipeView.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></SwipeView.GestureRecognizers></SwipeView>
+        <Rectangle AutomationId="Kb_TapRect" WidthRequest="24" HeightRequest="24" Fill="Gray"><Rectangle.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Rectangle.GestureRecognizers></Rectangle>
+        <Ellipse AutomationId="Kb_TapEllipse" WidthRequest="24" HeightRequest="24" Fill="Gray"><Ellipse.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Ellipse.GestureRecognizers></Ellipse>
+        <GraphicsView AutomationId="Kb_TapGraphics" WidthRequest="24" HeightRequest="24"><GraphicsView.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></GraphicsView.GestureRecognizers></GraphicsView>
+        <Button AutomationId="Kb_Disabled" Text="停用" IsEnabled="False" />
+        <Label AutomationId="Kb_TapSpan"><Label.FormattedText><FormattedString><Span Text="一段字裡的" /><Span Text="連結"><Span.GestureRecognizers><TapGestureRecognizer Tapped="OnTapped" /></Span.GestureRecognizers></Span></FormattedString></Label.FormattedText></Label>
+        <Button AutomationId="Kb_ActButton" Text="按鈕" Clicked="OnClicked" />
+        <ImageButton AutomationId="Kb_ActImageButton" Source="{StaticResource G}" Clicked="OnClicked" />
+    </FlexLayout>
+    <Button AutomationId="Kb_End" Text="終點" />
+
+    <!-- 畫出來的字 -->
+    <FlexLayout Wrap="Wrap">
+      <Button AutomationId="Vt_ButtonText" Text="存檔" />
+      <Button AutomationId="Vt_ButtonDesc" Text="存檔" SemanticProperties.Description="存成新檔" />
+      <Button AutomationId="Vt_ButtonUpper" Text="save" TextTransform="Uppercase" />
+      <Button AutomationId="Vt_ButtonLower" Text="SAVE" TextTransform="Lowercase" />
+      <Button AutomationId="Vt_ButtonUnderscore" Text="_Save" />
+      <Button AutomationId="Vt_ButtonImageText" ImageSource="{StaticResource G}" Text="圖與字" />
+      <Button AutomationId="Vt_ButtonTip" Text="提示鈕" ToolTipProperties.Text="另一段提示" />
+      <RadioButton AutomationId="Vt_RadioText" Content="紅色" GroupName="vt1" />
+      <RadioButton AutomationId="Vt_RadioDesc" Content="綠色" GroupName="vt2" SemanticProperties.Description="選綠色" />
+      <RadioButton AutomationId="Vt_RadioUpper" Content="blue" TextTransform="Uppercase" GroupName="vt3" />
+      <CheckBox AutomationId="Vt_CheckBox" />
+      <Switch AutomationId="Vt_Switch" />
+      <Entry AutomationId="Vt_EntryPlaceholder" Placeholder="姓名" />
+      <Entry AutomationId="Vt_EntryTyped" Placeholder="姓名二" Text="打好的字" />
+      <Entry AutomationId="Vt_EntryDesc" Placeholder="姓名三" SemanticProperties.Description="你的姓名" />
+      <Editor AutomationId="Vt_EditorPlaceholder" Placeholder="備註" />
+      <Picker AutomationId="Vt_PickerTitle" Title="顏色" ItemsSource="{StaticResource Two}" />
+      <SearchBar AutomationId="Vt_SearchBar" Placeholder="搜尋字" />
+    </FlexLayout>
+
+    <!-- 間距：兩顆 20x20 的鄰居排在哪裡（pos| 列是 MAUI 排出來的 Frame）。Spacing 的預設值、Margin 怎麼加 -->
+    <StackLayout Orientation="Horizontal"><Button AutomationId="Gap_ShA" Text="甲" WidthRequest="20" HeightRequest="20" /><Button AutomationId="Gap_ShB" Text="乙" WidthRequest="20" HeightRequest="20" /></StackLayout>
+    <StackLayout><Button AutomationId="Gap_SvA" Text="甲" WidthRequest="20" HeightRequest="20" /><Button AutomationId="Gap_SvB" Text="乙" WidthRequest="20" HeightRequest="20" /></StackLayout>
+    <HorizontalStackLayout><Button AutomationId="Gap_HsA" Text="甲" WidthRequest="20" HeightRequest="20" /><Button AutomationId="Gap_HsB" Text="乙" WidthRequest="20" HeightRequest="20" /></HorizontalStackLayout>
+    <VerticalStackLayout><Button AutomationId="Gap_VsA" Text="甲" WidthRequest="20" HeightRequest="20" /><Button AutomationId="Gap_VsB" Text="乙" WidthRequest="20" HeightRequest="20" /></VerticalStackLayout>
+    <HorizontalStackLayout Spacing="3"><Button AutomationId="Gap_HmA" Text="甲" WidthRequest="20" HeightRequest="20" Margin="0,0,5,0" /><Button AutomationId="Gap_HmB" Text="乙" WidthRequest="20" HeightRequest="20" Margin="2,0,0,0" /></HorizontalStackLayout>
+    <FlexLayout><Button AutomationId="Gap_FxA" Text="甲" WidthRequest="20" HeightRequest="20" /><Button AutomationId="Gap_FxB" Text="乙" WidthRequest="20" HeightRequest="20" /></FlexLayout>
+
+    <!-- 大小 -->
+    <HorizontalStackLayout Spacing="12">
+      <Button AutomationId="Sz_Button" Text="B" WidthRequest="20" HeightRequest="20"/>
+      <Button AutomationId="SzMin_Button" Text="B" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <Button AutomationId="SzBare_Button" Text="B"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><Button AutomationId="SzGrid_Button" Text="B" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <ImageButton AutomationId="Sz_ImageButton" Source="{StaticResource G}" WidthRequest="20" HeightRequest="20"/>
+      <ImageButton AutomationId="SzMin_ImageButton" Source="{StaticResource G}" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <ImageButton AutomationId="SzBare_ImageButton" Source="{StaticResource G}"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><ImageButton AutomationId="SzGrid_ImageButton" Source="{StaticResource G}" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <CheckBox AutomationId="Sz_CheckBox" WidthRequest="20" HeightRequest="20"/>
+      <CheckBox AutomationId="SzMin_CheckBox" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <CheckBox AutomationId="SzBare_CheckBox"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><CheckBox AutomationId="SzGrid_CheckBox" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <RadioButton AutomationId="Sz_RadioButton" Content="R" GroupName="sz" WidthRequest="20" HeightRequest="20"/>
+      <RadioButton AutomationId="SzMin_RadioButton" Content="R" GroupName="szm" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <RadioButton AutomationId="SzBare_RadioButton" Content="R" GroupName="szb"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><RadioButton AutomationId="SzGrid_RadioButton" Content="R" GroupName="szg" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <Switch AutomationId="Sz_Switch" WidthRequest="20" HeightRequest="20"/>
+      <Switch AutomationId="SzMin_Switch" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <Switch AutomationId="SzBare_Switch"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><Switch AutomationId="SzGrid_Switch" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <Entry AutomationId="Sz_Entry" Placeholder="E" WidthRequest="20" HeightRequest="20"/>
+      <Entry AutomationId="SzMin_Entry" Placeholder="E" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <Entry AutomationId="SzBare_Entry" Placeholder="E"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><Entry AutomationId="SzGrid_Entry" Placeholder="E" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <Editor AutomationId="Sz_Editor" Placeholder="E" WidthRequest="20" HeightRequest="20"/>
+      <Editor AutomationId="SzMin_Editor" Placeholder="E" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <Editor AutomationId="SzBare_Editor" Placeholder="E"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><Editor AutomationId="SzGrid_Editor" Placeholder="E" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <Picker AutomationId="Sz_Picker" Title="P" ItemsSource="{StaticResource Two}" WidthRequest="20" HeightRequest="20"/>
+      <Picker AutomationId="SzMin_Picker" Title="P" ItemsSource="{StaticResource Two}" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <Picker AutomationId="SzBare_Picker" Title="P" ItemsSource="{StaticResource Two}"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><Picker AutomationId="SzGrid_Picker" Title="P" ItemsSource="{StaticResource Two}" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <DatePicker AutomationId="Sz_DatePicker" WidthRequest="20" HeightRequest="20"/>
+      <DatePicker AutomationId="SzMin_DatePicker" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <DatePicker AutomationId="SzBare_DatePicker"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><DatePicker AutomationId="SzGrid_DatePicker" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <TimePicker AutomationId="Sz_TimePicker" WidthRequest="20" HeightRequest="20"/>
+      <TimePicker AutomationId="SzMin_TimePicker" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <TimePicker AutomationId="SzBare_TimePicker"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><TimePicker AutomationId="SzGrid_TimePicker" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <SearchBar AutomationId="Sz_SearchBar" Placeholder="S" WidthRequest="20" HeightRequest="20"/>
+      <SearchBar AutomationId="SzMin_SearchBar" Placeholder="S" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <SearchBar AutomationId="SzBare_SearchBar" Placeholder="S"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><SearchBar AutomationId="SzGrid_SearchBar" Placeholder="S" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <Slider AutomationId="Sz_Slider" WidthRequest="20" HeightRequest="20"/>
+      <Slider AutomationId="SzMin_Slider" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <Slider AutomationId="SzBare_Slider"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><Slider AutomationId="SzGrid_Slider" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="12">
+      <Stepper AutomationId="Sz_Stepper" WidthRequest="20" HeightRequest="20"/>
+      <Stepper AutomationId="SzMin_Stepper" WidthRequest="20" HeightRequest="20" MinimumWidthRequest="32" MinimumHeightRequest="26"/>
+      <Stepper AutomationId="SzBare_Stepper"/>
+      <Grid ColumnDefinitions="10" RowDefinitions="10"><Stepper AutomationId="SzGrid_Stepper" WidthRequest="20" HeightRequest="20"/></Grid>
+    </HorizontalStackLayout>
+
+  </VerticalStackLayout>
+</ContentPage>

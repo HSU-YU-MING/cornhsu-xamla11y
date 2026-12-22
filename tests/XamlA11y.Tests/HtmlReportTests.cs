@@ -275,13 +275,14 @@ public sealed class HtmlReportTests
         // 「跑過了、沒有東西可查」的對照在下面 WinUI 那一份（Xamarin.Forms 上連名稱那幾組都沒跑）
         Assert.Contains("<th scope=\"row\">names of inputs (did not run: this project has no file it checks)</th>", notRun, StringComparison.Ordinal);
 
-        // .NET MAUI：同一份報告裡兩種都有 —— 名稱四組跑過了（輸入框 0 個），其餘幾組沒跑
+        // .NET MAUI：十一組都跑了（2026-12-23），所以跟 WinUI 一樣沒有「沒跑」的；候選 0 的就是「跑過了，沒有東西可查」
         using var m = new Folder();
         m.Add("M.xaml", "<ContentPage xmlns=\"http://schemas.microsoft.com/dotnet/2021/maui\"><Button Text=\"Go\"/></ContentPage>");
         m.Run("audit", m.Root, "--html", m.At("r.html"));
         var maui = File.ReadAllText(m.At("r.html"));
         Assert.Contains("<th scope=\"row\">names of inputs (ran, nothing to check)</th>", maui, StringComparison.Ordinal);
-        Assert.Contains("<th scope=\"row\">visible focus (did not run: this project has no file it checks)</th>", maui, StringComparison.Ordinal);
+        Assert.Contains("<th scope=\"row\">visible focus (ran, nothing to check)</th>", maui, StringComparison.Ordinal);
+        Assert.DoesNotContain("(did not run", maui, StringComparison.Ordinal);
 
         using var p = new Folder();
         for (var i = 0; i < 3; i++)
