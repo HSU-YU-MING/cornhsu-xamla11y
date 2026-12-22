@@ -6,7 +6,25 @@ using Avalonia.Themes.Fluent;
 
 internal sealed class OracleApp : Application
 {
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    /// <summary>
+    /// 第七輪（2026-12-23）：AVALONIA_ORACLE_THEME=simple|semi 換主題重量同一批探針，不給就是 FluentTheme（前六輪的真值）。
+    /// 凍結表第一行（註解）寫的就是這個名字。⚠ 比對時註解行不比，所以 Main 另外查那一行：拿 Simple 去比 Fluent 的表 exit 2，
+    /// 不然兩份幾乎一樣的表會「乾淨地通過」。
+    /// </summary>
+    public static string ThemeName { get; } = (Environment.GetEnvironmentVariable("AVALONIA_ORACLE_THEME") ?? "fluent").Trim().ToLowerInvariant() switch
+    {
+        "simple" => "SimpleTheme",
+        "semi" => "SemiTheme",
+        "fluent" or "" => "FluentTheme",
+        var other => throw new ArgumentException("AVALONIA_ORACLE_THEME: " + other),
+    };
+
+    public override void Initialize() => Styles.Add(ThemeName switch
+    {
+        "SimpleTheme" => new Avalonia.Themes.Simple.SimpleTheme(),
+        "SemiTheme" => new Semi.Avalonia.SemiTheme(),
+        _ => new FluentTheme(),
+    });
 }
 
 internal static class Entry
@@ -26,6 +44,14 @@ internal static class Program
     // --texts [<facts>]：第四輪，畫面上畫出哪段字、按 Tab 停在哪裡（name-differs、same-name），同一套比對。
     private static int Main(string[] args)
     {
+        // 凍結表是哪一套主題量的：第一行註解寫著，對不上就不比（--update 例外，那是要重寫它）
+        var factsArg = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
+        if (factsArg is not null && !args.Contains("--update") && File.Exists(factsArg)
+            && File.ReadLines(factsArg).FirstOrDefault() is { } header && !header.Contains($", {OracleApp.ThemeName},", StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine($"{factsArg} was not measured with {OracleApp.ThemeName}: {header}");
+            return 2;
+        }
         using var session = HeadlessUnitTestSession.StartNew(typeof(Entry));
         if (args.Length > 0 && args[0] == "--names")
         {

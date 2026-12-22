@@ -156,14 +156,16 @@ internal static class Usage
             o.WriteLine("  焦點看得見是比焦點移進來前後的像素：FocusAdorner=\"{x:Null}\" 讓 Button、CheckBox、Slider 等看不見焦點，");
             o.WriteLine("  TextBox、ComboBox、NumericUpDown、ListBox 自己的框還會變色；FocusAdorner 不會從容器往下傳。");
             if (avSkipped.Length == 0)
-                o.WriteLine($"  {avRan.Length} 組都在 Avalonia 上跑；套 FluentTheme 的檔算進分析得到的那一份，套別的主題（或上面沒有 App.axaml）的不算，那種專案照樣回 exit 3。");
+                o.WriteLine($"  {avRan.Length} 組都在 Avalonia 上跑；套 FluentTheme 或 SimpleTheme 的檔算進分析得到的那一份，套別的主題（或上面沒有 App.axaml）的不算，那種專案照樣回 exit 3。");
             else
             {
                 o.WriteLine($"  在 Avalonia 上會跑的 {avRan.Length} 組：{string.Join("、", avRan.Select(c => c.Zh))}。");
                 o.WriteLine($"  其餘那 {avSkipped.Length} 組一條都不跑，所以整包都是 Avalonia 的專案照樣回 exit 3。");
             }
             o.WriteLine("  量的是 AutomationPeer 那一層；它再交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。");
-            o.WriteLine("  App.axaml 套的不是 FluentTheme、或檔案上面沒有 App.axaml 的，名稱一律不判。");
+            o.WriteLine("  SimpleTheme 也量過：名稱、鍵盤、畫面的字跟 FluentTheme 一樣；大小與焦點各有自己的表（CheckBox、TextBox");
+            o.WriteLine("  不撐大，Slider 寬撐到 40；ComboBox 關掉 FocusAdorner 就看不見焦點）。");
+            o.WriteLine("  App.axaml 套的不是 FluentTheme 或 SimpleTheme、或檔案上面沒有 App.axaml 的，名稱一律不判。");
             o.WriteLine();
             o.WriteLine("  .NET MAUI 的名稱是在 Windows 上量的：一個 WinUI 3 視窗裡放 MAUI 的控制項，從外面讀 UI Automation 樹，");
             o.WriteLine($"  {MauiProbes} 支探針。SemanticProperties.Description 蓋過一切；舊的 AutomationProperties.Name、LabeledBy 在");
@@ -244,14 +246,17 @@ internal static class Usage
             o.WriteLine("  Button, CheckBox, Slider and others, while a TextBox, ComboBox, NumericUpDown or ListBox still recolours");
             o.WriteLine("  its own border; FocusAdorner is not inherited from a container.");
             if (avSkipped.Length == 0)
-                o.WriteLine($"  All {avRan.Length} groups run on Avalonia files. Those under FluentTheme count toward the share this tool analyses; those under another theme (or with no App.axaml above them) do not, so such a project still gives exit 3.");
+                o.WriteLine($"  All {avRan.Length} groups run on Avalonia files. Those under FluentTheme or SimpleTheme count toward the share this tool analyses; those under another theme (or with no App.axaml above them) do not, so such a project still gives exit 3.");
             else
             {
                 o.WriteLine($"  The {avRan.Length} group(s) measured on Avalonia, which do run: {string.Join(", ", avRan.Select(c => c.En))}.");
                 o.WriteLine($"  The other {avSkipped.Length} do not run at all, so a project that is entirely Avalonia still gives exit 3.");
             }
             o.WriteLine("  What was measured is the AutomationPeer layer; how it is handed to UIA, AT-SPI or");
-            o.WriteLine("  NSAccessibility was not. Under an App.axaml that is not FluentTheme, or none, names are not judged.");
+            o.WriteLine("  NSAccessibility was not. SimpleTheme was measured too: names, the keyboard and drawn text match");
+            o.WriteLine("  FluentTheme; sizes and focus have their own tables (no minimum for a CheckBox or TextBox, a Slider");
+            o.WriteLine("  grows to 40 wide; a ComboBox with FocusAdorner off shows no focus).");
+            o.WriteLine("  Under an App.axaml that is not FluentTheme or SimpleTheme, or none, names are not judged.");
             o.WriteLine();
             o.WriteLine("  .NET MAUI naming was measured on Windows: MAUI controls in a WinUI 3 window, the UI Automation tree");
             o.WriteLine($"  read from outside, {MauiProbes} probes. SemanticProperties.Description wins over everything; the old");

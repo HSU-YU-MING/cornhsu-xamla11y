@@ -132,7 +132,7 @@ public class AvaloniaTextRulesTests
     public void Another_theme_or_a_style_that_changes_the_content_is_not_compared()
     {
         const string body = "<Button AutomationProperties.Name=\"Close\" Content=\"Save\"/>";
-        Assert.Equal("", Differs(body, "<Application " + Ns + "><Application.Styles><SimpleTheme/></Application.Styles></Application>"));
+        Assert.Equal("", Differs(body, "<Application " + Ns + "><Application.Styles><sm:SemiTheme xmlns:sm=\"https://irihi.tech/semi\"/></Application.Styles></Application>"));
         Assert.Equal("", Differs(body, App, ("A/S.axaml", $"<Styles {Ns}><Style Selector=\"Button\"><Setter Property=\"Template\" Value=\"{{x:Null}}\"/></Style></Styles>")));
     }
 

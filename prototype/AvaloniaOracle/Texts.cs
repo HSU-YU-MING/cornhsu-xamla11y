@@ -86,7 +86,7 @@ internal static class Texts
 
     public static int Run(bool check, string? factsPath)
     {
-        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, FluentTheme, headless; text probes {Drawn.Length}, tab probes {Tabs.Length}" };
+        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, {OracleApp.ThemeName}, headless; text probes {Drawn.Length}, tab probes {Tabs.Length}" };
         var drawnPanel = new StackPanel();
         var tabPanel = new StackPanel();
         var roots = new List<(string Id, Control? Root, string? Error)>();

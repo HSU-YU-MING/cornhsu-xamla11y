@@ -27,8 +27,9 @@ internal static class AvaloniaFocusRule
 
     // ── 理由（每一句都要在 Zh 裡有對應，AvaloniaFocusTests 從原始碼抽出來查）──
     private const string UnmeasuredHint = "this kind has not been measured on Avalonia";
-    private const string ThemeHint = "the App.axaml above it applies a theme other than FluentTheme, and the focus visual was measured with FluentTheme";
-    private const string NoAppHint = "no App.axaml above it says which theme applies, and the focus visual was measured with FluentTheme";
+    private const string ThemeHint = "the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the focus visual was measured with those two";
+    private const string NoAppHint = "no App.axaml above it says which theme applies, and the focus visual was measured with FluentTheme and SimpleTheme";
+    private const string SimpleFaintHint = "under SimpleTheme this kind barely shows focus even when nothing turns it off (measured), so turning it off is not what hides it";
     private const string MayStyleHint = "a style or control theme in this project may turn off its focus adorner (whether it applies here is not read)";
     private const string UnreadableHint = "the focus visual is set to something this tool cannot read";
     private const string FocusStyleHint = "a :focus style in this project may draw focus";
@@ -76,8 +77,11 @@ internal static class AvaloniaFocusRule
         if (styles.Count > 0 && styles.Any(s => !s.Certain)) { ctx.NotJudged(Checks.Focus, e, MayStyleHint); return; }
 
         if (control is null) { ctx.Blocked(Checks.Focus, e, "a control this tool does not know (declare it in treatAs)", e.Name.LocalName); return; }
-        if (AvaloniaNames.FocusOwnLook.Contains(control)) { ctx.Pass(Checks.Focus, e, "it shows focus by itself"); return; }
-        if (!AvaloniaNames.FocusOffHides.Contains(control)) { ctx.Blocked(Checks.Focus, e, UnmeasuredHint); return; }
+        var themeName = AvaloniaNameRule.ThemeOf(ctx, file);
+        var (ownLook, offHides) = AvaloniaNames.FocusTables(themeName);
+        if (ownLook.Contains(control)) { ctx.Pass(Checks.Focus, e, "it shows focus by itself"); return; }
+        if (themeName == "SimpleTheme" && AvaloniaNames.SimpleFocusFaint.Contains(control)) { ctx.NotJudged(Checks.Focus, e, SimpleFaintHint); return; }
+        if (!offHides.Contains(control)) { ctx.Blocked(Checks.Focus, e, UnmeasuredHint); return; }
 
         // 關掉了，而這種型別自己不畫。剩下的問題是「專案有沒有自己畫」—— 下面每一道都是「也許有」，都不能報
         if (AvaloniaNameRule.FocusStyleMayApply(ctx, e)) { ctx.Blocked(Checks.Focus, e, FocusStyleHint); return; }

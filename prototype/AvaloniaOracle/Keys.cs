@@ -226,7 +226,7 @@ internal static class Keys
 
     public static int Run(bool check, string? factsPath)
     {
-        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, FluentTheme, headless; tab probes {Tabs.Length}, act probes {Acts.Length}" };
+        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, {OracleApp.ThemeName}, headless; tab probes {Tabs.Length}, act probes {Acts.Length}" };
         var tabPanel = new StackPanel();
         var actPanel = new StackPanel();
         var tabRoots = Tabs.Select(t => Load(t.Id, t.Xaml, tabPanel)).ToList();

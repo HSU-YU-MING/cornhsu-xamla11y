@@ -186,7 +186,7 @@ public class AvaloniaKeyboardTests
         Assert.StartsWith("Blocked: this kind has not been measured", Why(Checks.Mouse, "<Rectangle Focusable=\"True\" Tapped=\"Go\"/>"), StringComparison.Ordinal);
         Assert.Equal("mouse-only", Why(Checks.Mouse, "<DockPanel PointerPressed=\"Go\"/>"));
         const string semi = "<Application " + Ns + "><Application.Styles><StyleInclude Source=\"avares://Semi.Avalonia/Index.axaml\"/></Application.Styles></Application>";
-        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, and the keyboard",
+        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the keyboard",
             Why(Checks.Mouse, "<Border PointerPressed=\"Go\"/>", semi), StringComparison.Ordinal);
         Assert.StartsWith("NotJudged: a style or control theme",
             Why(Checks.Mouse, "<Border Classes=\"card\" PointerPressed=\"Go\"/>", App,
