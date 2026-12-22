@@ -21,6 +21,7 @@ internal static class Program
     // 不帶參數：第一輪（A11y.cs，程式碼建的控制項）。
     // --names [<facts>]：第二輪的 XAML 探針，印出來；給了凍結表就比對（--update 改成重寫那份表）。
     // --sizes [<facts>]：第三輪，明寫的大小排出來是多大（target-size），同一套比對。
+    // --texts [<facts>]：第四輪，畫面上畫出哪段字、按 Tab 停在哪裡（name-differs、same-name），同一套比對。
     private static int Main(string[] args)
     {
         using var session = HeadlessUnitTestSession.StartNew(typeof(Entry));
@@ -29,6 +30,12 @@ internal static class Program
             var update = args.Contains("--update");
             var facts = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
             return session.Dispatch(() => Probes.Run(!update, facts), CancellationToken.None).GetAwaiter().GetResult();
+        }
+        if (args.Length > 0 && args[0] == "--texts")
+        {
+            var update = args.Contains("--update");
+            var facts = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
+            return session.Dispatch(() => Texts.Run(!update, facts), CancellationToken.None).GetAwaiter().GetResult();
         }
         if (args.Length > 0 && args[0] == "--sizes")
         {

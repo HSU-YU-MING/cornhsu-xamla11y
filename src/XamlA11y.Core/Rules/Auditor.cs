@@ -126,8 +126,9 @@ public static class Auditor
                 WinUiSameNameRule.Check(ctx, e);
             }
 
-        // ⚠ Avalonia：只跑量過的那幾組 —— 名稱那四組（AvaloniaOracle 第二輪，facts/avalonia-names.txt）
-        //   與 target-size（第三輪，facts/avalonia-sizes.txt）。其餘幾組在 Avalonia 上一條都沒量過，不套。
+        // ⚠ Avalonia：只跑量過的那幾組 —— 名稱那四組（AvaloniaOracle 第二輪，facts/avalonia-names.txt）、
+        //   target-size（第三輪，facts/avalonia-sizes.txt）、名稱含畫面的字與名稱一樣（第四輪，facts/avalonia-texts.txt）。
+        //   其餘幾組在 Avalonia 上一條都沒量過，不套。
         ctx.RanOn(AvaloniaRules.Ran, project.AvaloniaDocs.Count);
         foreach (var doc in project.AvaloniaDocs)
             foreach (var e in doc.Root.DescendantsAndSelf())
@@ -135,6 +136,8 @@ public static class Auditor
                 if (Markup.IsPropertyElement(e) || !ctx.IsElement(e)) continue;
                 AvaloniaNameRule.Check(ctx, doc.Doc, doc.File, e);
                 SizeRule.Check(ctx, doc, e, SizeRule.Fw.Avalonia);
+                AvaloniaVisibleTextRule.Check(ctx, doc.Doc, doc.File, e);
+                AvaloniaSameNameRule.Check(ctx, doc.Doc, doc.File, e);
             }
 
         FocusRule.Check(ctx);

@@ -6,6 +6,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **Avalonia 的檔也判名稱含畫面的字（`visible-text`）與名稱一樣（`same-names`）了**，照對 Avalonia 12.2.2（FluentTheme、headless）實量的第四輪探針
+  （`prototype/AvaloniaOracle/facts/avalonia-texts.txt`：28 支畫字探針、17 支真的按 Tab 的探針）。比法跟 WPF、WinUI 共用，不一樣的只有「兩段字從哪裡讀」：
+  畫面那一側照**畫出來的字**（`Content="_Save"` 畫出來是 Save、名稱卻留著底線；`RepeatButton` 照寫的畫，沒量過的型別遇到底線不比）；
+  只比字串內容（內容是元素時畫面上那一段說不準：藏起來的字會變名稱）；LabeledBy 也比（Avalonia 讀得到被指的字）。
+  名稱一樣的停不停得到是真的按 Tab 量的：`IsTabStop`、`KeyboardNavigation.IsTabStop`、`Focusable`、`IsEnabled`、`IsVisible` 是 False 的跳過，
+  `Opacity="0"` 照樣停；`IsVisible`／`IsEnabled` 綁定、條件式的 `Classes.X`、專案樣式會藏起來或停用、程式碼會改的不比。
+  「N 組跑了、M 組沒跑」從 5／6 變 7／4，`rules` 的框架那一段跟著改。
+  語料：**0 筆新 finding、每一項計數器與退出碼都沒變、兩張凍結表 0 列漂移**。探針實跑確認兩條路都有走到：名稱一樣有 125 個候選走完全程，
+  但沒有一組同一容器、同名、做不同事；名稱含畫面的字沒有一個 Avalonia 元素同時明寫名稱又套 FluentTheme。
 - **Avalonia 的檔也判點擊目標大小（`target-size`）了**，照對 Avalonia 12.2.2（FluentTheme、headless）實量的 60 支探針
   （`prototype/AvaloniaOracle/facts/avalonia-sizes.txt`）。FluentTheme 會把一些控制項撐大，**而且跟 WinUI 撐的不是同一批**：
   `CheckBox`、`ComboBox` 的高撐到 32（寬不撐）、`TextBox` 撐到 64×32，`RadioButton` 寫 20 就是 20（WinUI 上寬是 120）。
