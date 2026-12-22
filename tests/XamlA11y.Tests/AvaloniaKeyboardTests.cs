@@ -120,8 +120,12 @@ public class AvaloniaKeyboardTests
     {
         var probes = new Dictionary<string, string>
         {
-            ["Button"] = "Ka_Access", ["ToggleButton"] = "Ka_AccessToggle", ["CheckBox"] = "Ka_AccessCheck",
-            ["RadioButton"] = "Ka_AccessRadio", ["HyperlinkButton"] = "Ka_AccessHyperlink", ["RepeatButton"] = "Ka_AccessRepeat",
+            ["Button"] = "Ka_Access",
+            ["ToggleButton"] = "Ka_AccessToggle",
+            ["CheckBox"] = "Ka_AccessCheck",
+            ["RadioButton"] = "Ka_AccessRadio",
+            ["HyperlinkButton"] = "Ka_AccessHyperlink",
+            ["RepeatButton"] = "Ka_AccessRepeat",
         };
         foreach (var (type, id) in probes)
         {
