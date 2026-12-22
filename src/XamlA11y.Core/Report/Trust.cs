@@ -78,7 +78,7 @@ public static class Trust
         var notAnalysed = winUiAnalysed ? r.Foreign.Count - namesOnly : r.Foreign.Count;
         var analysed = r.Files - notAnalysed;
         var what = winUiAnalysed && namesOnly > 0 ? lang.T("WPF or WinUI/UWP", "WPF 或 WinUI／UWP") : "WPF";
-        // ⚠ Avalonia 的檔只跑量過的那幾組（AvaloniaRules.Ran：名稱四組 ＋ target-size），永遠算「只查了部分組」，也永遠不進分析得到的那一份
+        // ⚠ Avalonia 的檔只跑量過的那幾組（AvaloniaRules.Ran：名稱四組 ＋ target-size ＋ 名稱含畫面的字 ＋ 名稱一樣），永遠算「只查了部分組」，也永遠不進分析得到的那一份
         var avalonia = r.AvaloniaNamed.Count;
         var partial = (winUiAnalysed ? 0 : namesOnly) + avalonia;
         string Only(string en, string zh) => partial == 0 ? "" : lang.T($" ({partial} checked for some groups only)", $"（其中 {partial} 個只查了部分組）");

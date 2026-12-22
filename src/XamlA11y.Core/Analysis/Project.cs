@@ -45,7 +45,7 @@ public sealed partial class Project
     public IReadOnlyList<XamlDoc> NamesOnlyDocs { get; init; } = [];
 
     /// <summary>
-    /// Avalonia 的檔：**只跑量過的那幾組**（`AvaloniaRules.Ran`：名稱四組 ＋ target-size，靠 AvaloniaOracle 的量測撐著）。
+    /// Avalonia 的檔：**只跑量過的那幾組**（`AvaloniaRules.Ran`：名稱四組 ＋ target-size ＋ 名稱含畫面的字 ＋ 名稱一樣，靠 AvaloniaOracle 的量測撐著）。
     /// ⚠ 跟 WinUI 的檔一樣**同時**留在 <see cref="Foreign"/> 裡：其餘幾組真的沒跑，那道「只有 X% 是 WPF」的門照舊。
     /// </summary>
     public IReadOnlyList<XamlDoc> AvaloniaDocs { get; init; } = [];
@@ -505,7 +505,8 @@ public sealed partial class Project
         if (_codeBehind.TryGetValue(rel, out var cached)) return cached;
         // ⚠ WinUI 的檔在 NamesOnlyDocs，不在 Docs。第一版只找 Docs，所以 WinUI 的元素**永遠**讀不到自己的
         //   .xaml.cs —— 第九輪鍵盤規則那兩道「code-behind 處理了」的門在 WinUI 上從來沒開過（第十輪寫焦點規則的測試才發現）
-        var doc = Docs.FirstOrDefault(d => d.File == rel) ?? NamesOnlyDocs.FirstOrDefault(d => d.File == rel);
+        // Avalonia 的檔同理（Foo.axaml.cs）：名稱一樣那一組要知道程式碼會不會藏起來、換字
+        var doc = Docs.FirstOrDefault(d => d.File == rel) ?? NamesOnlyDocs.FirstOrDefault(d => d.File == rel) ?? AvaloniaDocs.FirstOrDefault(d => d.File == rel);
         var text = "";
         if (doc is not null)
             foreach (var ext in (ReadOnlySpan<string>)[".cs", ".vb"])

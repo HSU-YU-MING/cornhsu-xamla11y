@@ -87,6 +87,41 @@ public static class AvaloniaNames
     /// <summary>名稱從哪裡來；沒量過的回 null。</summary>
     public static AvaloniaSource? SourceOf(string control) => Sources.TryGetValue(control, out var s) ? s : null;
 
+    /// <summary>
+    /// 字串內容的底線會被當成存取鍵拿掉的型別（AvaloniaOracle 第四輪，facts/avalonia-texts.txt 的 V_Access*）：
+    /// <c>Content="_Save"</c> 畫出來是 Save，<c>Sa_ve</c> 是 Save，<c>__Save</c> 是 _Save。
+    /// ⚠ **名稱不拿掉**（name|V_Access|_Save）——所以名稱跟畫面比的時候，畫面那一側要先拿掉。
+    /// ⚠ RepeatButton 不拿（drawn|V_AccessRepeat|_More），內容包成 TextBlock 也不拿（V_AccessTextBlock）；
+    ///   AccessText 元素會拿（V_AccessTextEl），但那是元素內容，這兩組不比。
+    /// </summary>
+    public static readonly HashSet<string> AccessKeyContent = new(StringComparer.Ordinal)
+    {
+        "Button", "ToggleButton", "CheckBox", "RadioButton", "ToggleSwitch", "HyperlinkButton", "SplitButton", "DropDownButton",
+    };
+
+    /// <summary>字串內容的底線照畫（量到的）。</summary>
+    public static readonly HashSet<string> LiteralContent = new(StringComparer.Ordinal) { "RepeatButton" };
+
+    /// <summary>
+    /// 畫面上畫出來的那段字：存取鍵的底線照量到的規則處理。沒量過的型別遇到底線、或寫法沒量過（兩個存取鍵、
+    /// 結尾的單一底線）→ null（不比）。沒有底線的字不受影響。
+    /// </summary>
+    public static string? Drawn(string control, string text)
+    {
+        if (!text.Contains('_') || LiteralContent.Contains(control)) return text;
+        if (!AccessKeyContent.Contains(control)) return null;
+        var sb = new System.Text.StringBuilder(text.Length);
+        var marked = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '_') { sb.Append(text[i]); continue; }
+            if (i + 1 < text.Length && text[i + 1] == '_') { sb.Append('_'); i++; continue; }
+            if (marked || i + 1 == text.Length) return null;
+            marked = true;
+        }
+        return sb.ToString();
+    }
+
     /// <summary>有探針量過的型別。下面四組裡不在這裡的（DataGrid）走「還沒量過」。</summary>
     public static IEnumerable<string> Measured => Sources.Keys;
 

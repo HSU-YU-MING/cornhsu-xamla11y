@@ -13,7 +13,7 @@ namespace XamlA11y.Core.Rules;
 /// </summary>
 public static class AvaloniaRules
 {
-    public static readonly string[] Ran = [.. WinUiNameRule.Reports, Checks.TargetSize];
+    public static readonly string[] Ran = [.. WinUiNameRule.Reports, Checks.TargetSize, Checks.VisibleText, Checks.SameNames];
 }
 
 /// <summary>
@@ -87,6 +87,71 @@ internal static class AvaloniaNameRule
         if (scope.ReplacesTheme(control)) return (SizeThemeHint, true);
         return null;
     }
+
+    // ── 名稱含畫面的字、名稱一樣共用的（AvaloniaOracle 第四輪，facts/avalonia-texts.txt）──
+
+    /// <summary>
+    /// 這個元素的名稱與畫面上的字讀得準嗎：跟名稱那支同一套門（設計期、別的命名空間、範本與樣式裡、
+    /// AccessibilityView、主題不是量過的那一個、自己換 Theme／Template／ContentTemplate、專案的樣式改了名稱相關的屬性）。
+    /// 讀不準的就**不是候選**（這兩組不在可解析率的分母裡，跟 WPF、WinUI 那兩支一樣）。
+    /// </summary>
+    internal static bool Comparable(Context ctx, string file, XElement e)
+    {
+        if (e.Name.Namespace != Ava) return false;
+        if (e.Ancestors().Any(a => a.Name.LocalName.StartsWith("Design.", StringComparison.Ordinal)
+                                   || a.Name.LocalName is "ControlTemplate" or "Style" or "ControlTheme" or "Styles")) return false;
+        if (e.Attribute("AutomationProperties.AccessibilityView") is not null) return false;
+        var scope = Scope.Of(ctx.Project);
+        if (scope.ThemeReason(file) is not null) return false;
+        foreach (var p in (ReadOnlySpan<string>)["Theme", "Template", "ContentTemplate"])
+            if (e.Attribute(p) is not null || Prop(e, p) is not null) return false;
+        return !scope.StyleMayChange(e);
+    }
+
+    /// <summary>
+    /// 明寫的名稱：<c>AutomationProperties.Name</c>（只有空白的算沒寫），沒有就是 LabeledBy 指的那段字。
+    /// 都沒有、讀不到、被指的字是空的（退回內容，P_LabeledByEmpty）→ null。量過：Name 贏過 LabeledBy、LabeledBy 贏過內容。
+    /// </summary>
+    internal static string? WrittenName(XDocument doc, XElement e)
+    {
+        var named = (string?)e.Attribute("AutomationProperties.Name");
+        if (AvaloniaNames.NameAttributeCounts(named)) return Markup.IsMarkup(named) ? null : named;
+        return (string?)e.Attribute("AutomationProperties.LabeledBy") is { } labeled ? LabelText(doc, labeled).Text : null;
+    }
+
+    /// <summary>
+    /// 名稱（給名稱一樣那一組）：明寫的名稱，沒有就照名稱那支的內容規則（深度優先的第一段字）。
+    /// 只有按鈕家族（DeepContent）走內容；擋著、讀不到、LabeledBy 指不到 → null。
+    /// </summary>
+    internal static string? SpokenName(XDocument doc, XElement e)
+    {
+        var named = (string?)e.Attribute("AutomationProperties.Name");
+        if (AvaloniaNames.NameAttributeCounts(named)) return Markup.IsMarkup(named) ? null : named;
+        if ((string?)e.Attribute("AutomationProperties.LabeledBy") is { } labeled)
+        {
+            var t = LabelText(doc, labeled);
+            if (t.Why is not null) return null;
+            if (t.Text is not null) return t.Text;
+        }
+        if (AvaloniaNames.SourceOf(e.Name.LocalName) != AvaloniaSource.DeepContent) return null;
+        var c = ContentOf(e, "Content", "ContentTemplate", directChildren: true);
+        return c.Why is null ? c.Text : null;
+    }
+
+    /// <summary>
+    /// 內容是一段**字串**的時候它是什麼（屬性或內文）；內容是元素、綁定、沒有內容 → null。
+    /// 跟 WPF 那支一樣：字在元素裡的不比（好幾段、會藏起來的，畫面上那一段說不準）。
+    /// </summary>
+    internal static string? StringContent(XElement e)
+    {
+        if ((string?)e.Attribute("Content") is { } s) return Markup.IsMarkup(s) ? null : s;
+        var slot = Prop(e, "Content");
+        if (slot is not null) return slot.HasElements ? null : DirectText(slot);
+        return e.Elements().Any(c => !Markup.IsPropertyElement(c)) ? null : DirectText(e);
+    }
+
+    /// <summary>專案的樣式可能把它藏起來或停用嗎（名稱一樣那一組用）。</summary>
+    internal static bool StyleMayHide(Context ctx, XElement e) => Scope.Of(ctx.Project).StyleMayHide(e);
 
     // ── 「沒有名稱」後面接的那一句 ──
     private const string TipHint = "its ToolTip.Tip does not become the name in Avalonia";
@@ -529,6 +594,9 @@ internal static class AvaloniaNameRule
             return scope;
         }
 
+        /// <summary>樣式會設、而且會讓元素藏起來或停用的屬性（名稱一樣那一組：兩個不一定同時在）。</summary>
+        internal static readonly HashSet<string> VaryProps = new(StringComparer.Ordinal) { "IsVisible", "IsEnabled", "Opacity" };
+
         /// <summary>這份樣式設的屬性；一個名稱相關的都沒有就回 null（那份樣式跟這條規則無關）。</summary>
         private static HashSet<string>? SetsOf(XElement styleOrTheme)
         {
@@ -536,7 +604,7 @@ internal static class AvaloniaNameRule
             foreach (var s in styleOrTheme.Elements().SelectMany(c => c.Name.LocalName.EndsWith(".Setters", StringComparison.Ordinal) ? c.Elements() : [c]))
                 if (s.Name.LocalName == "Setter" && (string?)s.Attribute("Property") is { } p)
                     sets.Add(p.Trim());
-            return sets.Overlaps(NameProps) || sets.Overlaps(SizeProps) ? sets : null;
+            return sets.Overlaps(NameProps) || sets.Overlaps(SizeProps) || sets.Overlaps(VaryProps) ? sets : null;
         }
 
         /// <summary>選擇器展開超過這兩個上限就當成「什麼都可能選到」（見 <see cref="AnyElement"/>）。</summary>
@@ -625,6 +693,10 @@ internal static class AvaloniaNameRule
         }
 
         public bool ReplacesTheme(string control) => _typedThemes.Contains(control);
+
+        /// <summary>專案的樣式可能把這個元素藏起來、停用、調成透明嗎（名稱一樣那一組用）。</summary>
+        public bool StyleMayHide(XElement e) =>
+            _styles.Any(s => s.Sets.Overlaps(VaryProps) && s.Alternatives.Any(a => Matches(a, e)));
 
         public string? DensityReason(string file)
         {

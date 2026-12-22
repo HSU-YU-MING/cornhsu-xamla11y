@@ -38,6 +38,7 @@
 | 匯出端怎麼量文字排出來多寬多高 | `prototype/UiaOracle/TextCapture.cs`（字型一定要帶到畫面上；「被切掉」是觀測不是推論；可用寬與可用高**同一趟**取祖先交集 —— `actualHeight` 不是可用高，那是文字自己的高度） |
 | Avalonia 的名稱（名稱那四組） | `Rules/AvaloniaNameRule.cs`＋`Analysis/AvaloniaNames.cs`，真值 `prototype/AvaloniaOracle/facts/avalonia-names.txt`（`AvaloniaNameTests` 逐支對），見「Avalonia：名稱那四組接上」 |
 | Avalonia 的點擊目標大小 | `SizeRule`（`Fw.Avalonia`）＋`AvaloniaNames.ThemeMinimum`＋`AvaloniaNameRule.SizeGate`，真值 `prototype/AvaloniaOracle/facts/avalonia-sizes.txt`（`--sizes` 重量，`AvaloniaTargetSizeTests` 逐列對），見「Avalonia：target-size 接上」 |
+| Avalonia 的名稱含畫面的字、名稱一樣 | `Rules/AvaloniaVisibleTextRule.cs`、`Rules/AvaloniaSameNameRule.cs`＋`AvaloniaNames.Drawn`，真值 `prototype/AvaloniaOracle/facts/avalonia-texts.txt`（`--texts` 重量，`AvaloniaTextRulesTests` 逐支對），見「Avalonia：名稱含畫面的字、名稱一樣接上」 |
 | 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
@@ -1541,6 +1542,48 @@ target-size 在 7 個有 Avalonia 檔的專案上多了候選：imageglass 5 筆
 幾乎都是「主題不是 FluentTheme」（Semi、SukiUI…），其次是範本零件。**沒有一筆是 Blocked，所以可解析率一個都沒動。**
 ⚠ 不要把「0 筆 finding」讀成死碼：路徑真的被跑到是測試與變異證明的（上面那一節），語料說的是野外的 Avalonia 專案
 多半不套 FluentTheme、或寫的大小本來就夠。
+
+## Avalonia：名稱含畫面的字、名稱一樣接上（2026-12-22，AvaloniaOracle 第四輪）
+
+規則在 `Rules/AvaloniaVisibleTextRule.cs` 與 `Rules/AvaloniaSameNameRule.cs`，共用的讀法在 `AvaloniaNameRule`
+（`Comparable`、`WrittenName`、`SpokenName`、`StringContent`、`StyleMayHide`）與 `AvaloniaNames.Drawn`。
+**比法跟 WPF、WinUI 共用**（`LabelRule.Covers` 那一套、同一句訊息、同一個鍵），不一樣的只有「兩段字從哪裡讀」。
+真值是 `prototype/AvaloniaOracle` 的 `--texts`（`Texts.cs`），凍在 `facts/avalonia-texts.txt`：
+`name|`（AutomationPeer 給的名稱）、`drawn|`（排版之後真的畫出來的 TextBlock）、`tab|`（從 `Tb_Start` 真的按 Tab 走到 `Tb_End`）。
+`AvaloniaTextRulesTests` 三條真值測試逐支對：畫字探針拿 `Drawn` 去算、Tab 探針每一支複製兩份（做不同事）看報不報。
+
+### 量到的
+
+| | Avalonia |
+|---|---|
+| `Content="_Save"` | **畫出來是 Save、名稱是 `_Save`**；`Sa_ve` 畫 Save；`__Save` 畫 `_Save` |
+| 哪些型別拿掉底線 | Button、ToggleButton、CheckBox、RadioButton、ToggleSwitch、HyperlinkButton、SplitButton、DropDownButton |
+| ⚠ `RepeatButton` | **照寫的畫**（`_More`），內容包成 TextBlock 也照寫的畫 |
+| 明寫 Name、LabeledBy | 名稱是它，畫面照樣畫 Content（V_NameContent、V_LabeledBy） |
+| 內容是元素、第一段字藏起來 | 名稱是藏起來那一段、畫面是另一段（V_HiddenFirst）—— 所以元素內容一律不比 |
+| Tab 跳過 | `IsTabStop`、`KeyboardNavigation.IsTabStop`、`Focusable`、`IsEnabled`、`IsVisible` 是 False |
+| ⚠ `Opacity="0"` | **照樣停**（看不見卻停得到；名稱一樣照判） |
+| 同一個 GroupName 的兩顆 RadioButton | 兩顆都停 |
+
+### 門與取捨
+
+- **讀不準的不是候選**（`Comparable`：設計期、別的命名空間、範本與樣式裡、AccessibilityView、主題不是 FluentTheme、
+  自己換 Theme／Template／ContentTemplate、專案的樣式改了名稱相關的屬性）。這兩組不在可解析率的分母裡，跟 WPF、WinUI 一樣。
+- **沒量過的型別遇到底線一律不比**（`AvaloniaNames.Drawn` 回 null）：`ToggleSplitButton` 就是。兩個存取鍵、結尾的單一底線也不比。
+  ⚠ 名稱那一側**不拿掉**底線（量到名稱留著），`LabelRule.Normalize` 本來就把底線當空白，所以 `_Save` 與 Save 比得過。
+- 名稱一樣的名稱照名稱那支的順序（Name > LabeledBy > 內容的深度優先第一段字），**只有按鈕家族走內容**。
+- 會輪流出現的：`IsVisible`／`IsEnabled` 不是寫死 True、任何 `Classes.X`、綁定的 `Classes`、專案樣式設了 IsVisible／IsEnabled／Opacity、
+  程式碼會改。⚠ 為此 `Scope` 也記「只設 IsVisible／IsEnabled／Opacity」的樣式（`VaryProps`）—— 以前那種樣式不記，因為名稱與大小都用不到。
+- ⚠ `Project.CodeBehind` 以前只找 `Docs` 與 `NamesOnlyDocs`，**Avalonia 的檔讀不到自己的 `.axaml.cs`**（坑 133 的同一個形狀，這次在寫測試時就抓到）。
+  現在也找 `AvaloniaDocs`。名稱那支與 target-size 不讀程式碼，所以它們的行為沒變。
+
+### 語料：一個數字都沒變，而那是查過的
+
+`corpus-diff.mjs` 兩段都 `no change`、兩張凍結表 0 列漂移。⚠ **不要讀成死碼**：插探針跑 12 個有 Avalonia 檔的專案，
+名稱一樣有 **125 個候選走完全程**（avsamples 那幾個 MusicStore、計算機的 + - * /…），只是沒有一組同一容器、同名、做不同事；
+名稱含畫面的字有 193 個走到「沒有明寫名稱」、3565 個被門擋下（幾乎全是主題不是 FluentTheme），**沒有一個走到比對**。
+路徑真的被跑到是測試與 12 個變異證明的（拿掉底線處理、RepeatButton、Focusable、Classes、樣式、程式碼、主題、LabeledBy、
+`.axaml.cs`、VaryProps、ContentTemplate、GroupName —— 每一個都至少紅 1 條）。
 
 ## 不要「修正」的設計
 

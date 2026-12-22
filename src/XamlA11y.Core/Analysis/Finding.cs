@@ -131,7 +131,7 @@ public sealed class AuditResult
     /// ⚠ JSON 的 <c>namesOnlyFiles</c> 欄位名照舊，那是消費端看得到的介面。
     /// </summary>
     public IReadOnlyList<string> NamesOnly { get; init; } = [];
-    /// <summary>Avalonia 的檔：只跑了量過的那幾組（<c>AvaloniaRules.Ran</c>，名稱四組 ＋ target-size；欄位名是歷史）。是 Foreign 的子集。</summary>
+    /// <summary>Avalonia 的檔：只跑了量過的那幾組（<c>AvaloniaRules.Ran</c>，名稱四組 ＋ target-size ＋ 名稱含畫面的字 ＋ 名稱一樣；欄位名是歷史）。是 Foreign 的子集。</summary>
     public IReadOnlyList<string> AvaloniaNamed { get; init; } = [];
     public required IReadOnlyList<ThemeUse> Themes { get; init; }
     /// <summary>不認得的控制項 → 卡住幾個位置。</summary>
