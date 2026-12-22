@@ -6,6 +6,22 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **Avalonia 套 `FluentAvaloniaTheme` 或 `SukiTheme` 的檔也照判了**：AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME=fluentavalonia`／`suki`，
+  同一批探針在 FluentAvaloniaUI 3.1.0（語料上 fluentavalonia 釘的就是這一版）與 SukiUI 7.0.1 底下各量一遍，凍在
+  `prototype/AvaloniaOracle/facts/fluentavalonia/`、`facts/suki/`。`SukiTheme` 疊在 `FluentTheme` 上（SukiUI 的範例就這樣寫）五份表跟單獨一樣，所以那種寫法也算 SukiTheme。
+  **FluentAvaloniaTheme**：名稱逐列相同；`ComboBox`、`CalendarDatePicker` 明寫的大小**不撐**（其餘跟 FluentTheme 一樣）；
+  `CheckBox`、`HyperlinkButton` 的字串內容**照畫底線**、存取鍵按不下去，`RepeatButton` 反過來；`Slider` 寫了 `IsTabStop`／`Focusable` 是 False
+  Tab 照樣停在它的兩顆 RepeatButton 上（不是 not-in-tab-order 的候選）；`ComboBox` 關掉 `FocusAdorner` 就看不見焦點。
+  **SukiTheme**：`TabItem` 跟 SemiTheme 一樣看字串的 `Content`、`Header` 不是名稱；大小是自己一張表（`ComboBox` 高撐到 45、`TextBox`／`NumericUpDown` 高 36、
+  `AutoCompleteBox` 寬 100、`Slider` 寬 40、`SplitButton` 高 24，`CheckBox`、`DropDownButton` 不撐）；`RepeatButton` 拿掉底線、存取鍵按得下去；
+  關掉 `FocusAdorner` 之後只有 `ListBox` 看得見（`TextBox`、`ComboBox` 都看不見）；`HyperlinkButton`、`NumericUpDown` 沒人關也幾乎看不見，所以不判。
+  兩套都算進「這支工具分析得到的那一份」。「別的主題」那幾句理由改成「不是 FluentTheme、SimpleTheme、SemiTheme、FluentAvaloniaTheme 或 SukiTheme」。
+- **Semi 的附屬主題與 `DialogHostStyles` 可以一起擺了**：`UrsaSemiTheme`、`AvaloniaEditSemiTheme`，以及 `StyleInclude` 引進來的
+  `avares://Semi.Avalonia.DataGrid/Index.axaml`、`avares://Semi.Avalonia.ColorPicker/Index.axaml`，疊在 `SemiTheme` 上重量五份表逐列相同；
+  `DialogHostStyles`（DialogHost.Avalonia 0.12.3）疊在五套主題上也都逐列相同。⚠ `UrsaSemiTheme` 會改它自己的 `ToolBar`、`ButtonGroup` 裡的控制項
+  （讀過樣式），那些位置的名稱、大小照舊不判，其餘照判。
+- **鍵盤與焦點兩組的理由改說對**：`App.axaml` 卡住它的是「引了掃描範圍外的樣式」時，這兩組以前講成「套了別的主題」——
+  主題量過之後那句是假話（SukiUI 的範例就是 FluentTheme ＋ SukiTheme 再引一串範圍外的樣式）。判定沒變，只改理由。
 - **Avalonia 套 `SemiTheme` 的檔也照判了**：AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME=semi`，同一批探針在 Semi.Avalonia
   **12.0.1、12.1.0.1、12.2.0 三版**底下各量一遍（語料上 ursa 釘 12.0.1、v2rayN 釘 12.1.0.1），**五份表三版逐列相同**，凍在
   `prototype/AvaloniaOracle/facts/semi/`。跟 FluentTheme 不一樣的地方各照自己的表判：`TabItem` 的 `Header`（字串、TextBlock、Label 都一樣）
@@ -14,7 +30,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   所以寫了 `IsTabStop="False"` 的不是 not-in-tab-order 的候選、關掉 `FocusAdorner` 的不判、**寫在它上面的名稱不判**（到不到得了裡面那顆鈕沒量過），
   內容給的名稱照判；`RepeatButton` 的字串內容拿掉底線、存取鍵按得下去；按鈕家族與輸入框的**高撐到 32**，`CheckBox` 與 `TextBox`／`NumericUpDown` 的寬**不撐**。
   Semi 自己那一家、不碰量過那幾種的附屬主題（`SemiPopupAnimations`、`ColorPickerSemiTheme`、`DataGridSemiTheme`）可以一起擺；
-  `UrsaSemiTheme`（它的樣式碰得到 ButtonGroup、ToolBar 裡的一般 Button）、跟別的主題疊在一起的照舊不判。
+  跟別的主題疊在一起的照舊不判（`UrsaSemiTheme` 那時還不算，見上面那一條）。
   外層清單本地寫了 `Theme` 或 `ItemContainerTheme` 的項目改成擋著（三套主題都一樣）：Semi 的 `LineTabControl` 會把分頁換成 `LineTabItem`，
   量的是預設那一份 —— semi-avalonia 的示範頁 36 個分頁全是這種，沒有這道門就是 36 筆沒量過的 finding。
   套 `SemiTheme` 的檔也算進「這支工具分析得到的那一份」。「別的主題」那幾句理由改成「不是 FluentTheme、SimpleTheme 或 SemiTheme」。

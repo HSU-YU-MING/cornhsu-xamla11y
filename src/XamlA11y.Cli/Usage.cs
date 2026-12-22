@@ -156,7 +156,7 @@ internal static class Usage
             o.WriteLine("  焦點看得見是比焦點移進來前後的像素：FocusAdorner=\"{x:Null}\" 讓 Button、CheckBox、Slider 等看不見焦點，");
             o.WriteLine("  TextBox、ComboBox、NumericUpDown、ListBox 自己的框還會變色；FocusAdorner 不會從容器往下傳。");
             if (avSkipped.Length == 0)
-                o.WriteLine($"  {avRan.Length} 組都在 Avalonia 上跑；套 FluentTheme、SimpleTheme 或 SemiTheme 的檔算進分析得到的那一份，套別的主題（或上面沒有 App.axaml）的不算，那種專案照樣回 exit 3。");
+                o.WriteLine($"  {avRan.Length} 組都在 Avalonia 上跑；套 FluentTheme、SimpleTheme、SemiTheme、FluentAvaloniaTheme 或 SukiTheme 的檔算進分析得到的那一份，套別的主題（或上面沒有 App.axaml）的不算，那種專案照樣回 exit 3。");
             else
             {
                 o.WriteLine($"  在 Avalonia 上會跑的 {avRan.Length} 組：{string.Join("、", avRan.Select(c => c.Zh))}。");
@@ -167,7 +167,10 @@ internal static class Usage
             o.WriteLine("  不撐大，Slider 寬撐到 40；ComboBox 關掉 FocusAdorner 就看不見焦點）。");
             o.WriteLine("  SemiTheme 也量過（Semi.Avalonia 12.0.1、12.1.0.1、12.2.0 一樣）：TabItem 的 Header 不是名稱（Content 才是）、SplitButton");
             o.WriteLine("  自己拿不到焦點（停在裡面那兩顆鈕上）、RepeatButton 的存取鍵按得下去、按鈕與輸入框的高撐到 32，各照自己的表判。");
-            o.WriteLine("  App.axaml 套的不是 FluentTheme、SimpleTheme 或 SemiTheme、或檔案上面沒有 App.axaml 的，名稱一律不判。");
+            o.WriteLine("  FluentAvaloniaTheme（3.1.0）與 SukiTheme（7.0.1，疊在 FluentTheme 上一樣）也量過，大小、鍵盤、焦點、畫面的字各照自己的表；");
+            o.WriteLine("  SukiTheme 的 TabItem 跟 SemiTheme 一樣看 Content。Semi 的附屬主題（UrsaSemiTheme、AvaloniaEditSemiTheme）與 DialogHostStyles");
+            o.WriteLine("  疊上去重量逐列相同，可以一起擺；UrsaSemiTheme 改了它的 ToolBar、ButtonGroup 裡的控制項，那些照舊不判。");
+            o.WriteLine("  App.axaml 套的不是 FluentTheme、SimpleTheme、SemiTheme、FluentAvaloniaTheme 或 SukiTheme、或檔案上面沒有 App.axaml 的，名稱一律不判。");
             o.WriteLine();
             o.WriteLine("  .NET MAUI 的名稱是在 Windows 上量的：一個 WinUI 3 視窗裡放 MAUI 的控制項，從外面讀 UI Automation 樹，");
             o.WriteLine($"  {MauiProbes} 支探針。SemanticProperties.Description 蓋過一切；舊的 AutomationProperties.Name、LabeledBy 在");
@@ -248,7 +251,7 @@ internal static class Usage
             o.WriteLine("  Button, CheckBox, Slider and others, while a TextBox, ComboBox, NumericUpDown or ListBox still recolours");
             o.WriteLine("  its own border; FocusAdorner is not inherited from a container.");
             if (avSkipped.Length == 0)
-                o.WriteLine($"  All {avRan.Length} groups run on Avalonia files. Those under FluentTheme, SimpleTheme or SemiTheme count toward the share this tool analyses; those under another theme (or with no App.axaml above them) do not, so such a project still gives exit 3.");
+                o.WriteLine($"  All {avRan.Length} groups run on Avalonia files. Those under FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme count toward the share this tool analyses; those under another theme (or with no App.axaml above them) do not, so such a project still gives exit 3.");
             else
             {
                 o.WriteLine($"  The {avRan.Length} group(s) measured on Avalonia, which do run: {string.Join(", ", avRan.Select(c => c.En))}.");
@@ -260,8 +263,12 @@ internal static class Usage
             o.WriteLine("  grows to 40 wide; a ComboBox with FocusAdorner off shows no focus). SemiTheme was measured too");
             o.WriteLine("  (Semi.Avalonia 12.0.1, 12.1.0.1 and 12.2.0 alike): a TabItem's Header is not its name (its Content is), a SplitButton never");
             o.WriteLine("  takes focus itself (its inner buttons do), a RepeatButton's access key works, and buttons and input boxes");
-            o.WriteLine("  grow to 32 high; each uses its own table.");
-            o.WriteLine("  Under an App.axaml that is not FluentTheme, SimpleTheme or SemiTheme, or none, names are not judged.");
+            o.WriteLine("  grow to 32 high; each uses its own table. FluentAvaloniaTheme (3.1.0) and SukiTheme (7.0.1, the same on top of");
+            o.WriteLine("  FluentTheme) were measured too, with their own tables for sizes, the keyboard, focus and drawn text; under");
+            o.WriteLine("  SukiTheme a TabItem is named by its Content, as under SemiTheme. Semi's companion themes (UrsaSemiTheme,");
+            o.WriteLine("  AvaloniaEditSemiTheme) and DialogHostStyles measured the same when stacked, so they may sit alongside;");
+            o.WriteLine("  UrsaSemiTheme restyles controls inside its ToolBar and ButtonGroup, and those are still not judged.");
+            o.WriteLine("  Under an App.axaml that is not FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, or none, names are not judged.");
             o.WriteLine();
             o.WriteLine("  .NET MAUI naming was measured on Windows: MAUI controls in a WinUI 3 window, the UI Automation tree");
             o.WriteLine($"  read from outside, {MauiProbes} probes. SemanticProperties.Description wins over everything; the old");

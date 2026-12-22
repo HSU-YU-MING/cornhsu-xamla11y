@@ -268,7 +268,7 @@ public sealed class ResolutionTests
         Assert.Equal(3, r.Exit);
         Assert.Contains("only 5.0% of the 20 XAML file(s) is WPF or WinUI/UWP", r.Out + r.Err, StringComparison.Ordinal);
         // WinUI 那一個是分析得到的那一份；19 個 Avalonia 上面沒有 App.axaml，主題沒量過，不算分析過 —— 句子要說是哪一種
-        Assert.Contains("(19 Avalonia file(s) apply a theme other than FluentTheme, SimpleTheme or SemiTheme, or have no App.axaml above them)", r.Out + r.Err, StringComparison.Ordinal);
+        Assert.Contains("(19 Avalonia file(s) apply a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, or have no App.axaml above them)", r.Out + r.Err, StringComparison.Ordinal);
         Assert.DoesNotContain("checked for some groups only", r.Out + r.Err, StringComparison.Ordinal);
     }
 
@@ -290,7 +290,7 @@ public sealed class ResolutionTests
         for (var i = 0; i < 6; i++) av.Add($"Av{i}.axaml", AvaloniaFile);
         var a = av.Run("audit", av.Root).Out + av.Run("audit", av.Root).Err;
         // 十一組都在 Avalonia 上跑，但上面沒有 App.axaml（主題沒量過）：照實講是哪一件事讓它不算，不要說成「一個都不是 WPF」，也不要說「其餘 0 組沒跑」
-        Assert.Contains("all 6 XAML file(s) are Avalonia, and 6 of them apply a theme other than FluentTheme, SimpleTheme or SemiTheme, or have no App.axaml above them", a, StringComparison.Ordinal);
+        Assert.Contains("all 6 XAML file(s) are Avalonia, and 6 of them apply a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, or have no App.axaml above them", a, StringComparison.Ordinal);
         Assert.DoesNotContain("did not run at all", a, StringComparison.Ordinal);
         // ⚠ 對照組：Avalonia 那邊**不准**出現 WinUI 那句，不然兩種又混成一句了
         Assert.DoesNotContain("WinUI/UWP", a, StringComparison.Ordinal);

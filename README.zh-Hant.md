@@ -166,16 +166,18 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 （`AutomationProperties.AccessibilityView="Control"` 才把它放回去）。`NumericUpDown`、`ListBox` 寫了 `IsTabStop="False"`
 裡面的文字框、項目照樣停，所以不報。
 量的是 `AutomationPeer` 那一層；Avalonia 再把它交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。
-名稱、大小與只能用滑鼠只在套 `FluentTheme`、`SimpleTheme` 或 `SemiTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
+名稱、大小與只能用滑鼠只在套 `FluentTheme`、`SimpleTheme`、`SemiTheme`、`FluentAvaloniaTheme` 或 `SukiTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
 回報「不判」，不用猜的。每一支探針都在 `SimpleTheme` 底下重量過：名稱、鍵盤、畫面的字量起來一樣，大小與焦點不一樣 ——
 `SimpleTheme` 不把 `CheckBox`、`ComboBox`、`TextBox` 撐大（只有 `Slider` 寬撐到 40、`SplitButton` 高撐到 24），焦點框是一條細虛線，
 `ComboBox` 寫了 `FocusAdorner="{x:Null}"` 就看不見焦點，所以這兩組各照自己的表判。`SemiTheme`（Semi.Avalonia 12.0.1、12.1.0.1、12.2.0
 量起來一樣）不一樣的地方更多，各有自己的表：`TabItem` 的 `Header` 不是名稱（文字的 `Content` 才是，有 Header 也一樣）；`SplitButton` 自己拿不到焦點（Tab 停在裡面那兩顆鈕上，
 所以 `IsTabStop="False"` 拿不掉它、寫在它上面的名稱不判）；`RepeatButton` 的存取鍵按得下去；按鈕與輸入框的高撐到 32，
-`CheckBox` 與 `TextBox` 的寬不撐。焦點看得見是比焦點移進來前後的像素：`FocusAdorner="{x:Null}"` 讓 `Button`、`CheckBox`、`Slider`
+`CheckBox` 與 `TextBox` 的寬不撐。`FluentAvaloniaTheme`（FluentAvaloniaUI 3.1.0）與 `SukiTheme`（SukiUI 7.0.1，疊在 `FluentTheme` 上量起來一樣）也量過，
+大小、鍵盤、焦點、畫面的字各照自己的表；`SukiTheme` 的 `TabItem` 跟 `SemiTheme` 一樣看 `Content`。Semi 的附屬主題（`UrsaSemiTheme`、`AvaloniaEditSemiTheme`、
+DataGrid 與 ColorPicker 的 include）與 `DialogHostStyles` 疊上去量起來一樣；`UrsaSemiTheme` 改了它的 `ToolBar`、`ButtonGroup` 裡的控制項，那些不判。焦點看得見是比焦點移進來前後的像素：`FocusAdorner="{x:Null}"` 讓 `Button`、`CheckBox`、`Slider`
 看不見焦點，`TextBox`、`ComboBox`、`NumericUpDown`、`ListBox` 自己的框還會變色；`FocusAdorner` 不會從容器往下傳。
-套 `FluentTheme`、`SimpleTheme` 或 `SemiTheme` 的 Avalonia 檔跟 WPF、WinUI 的檔一樣算進這支工具分析得到的那一份；套別的主題、或上面沒有 `App.axaml` 的不算，
-所以整包套 SukiUI、FluentAvalonia 的專案照樣 exit 3。判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
+套這五套主題之一的 Avalonia 檔跟 WPF、WinUI 的檔一樣算進這支工具分析得到的那一份；套別的主題、或上面沒有 `App.axaml` 的不算，
+所以 `App.axaml` 套別的主題、或引了掃描範圍外樣式的專案照樣 exit 3。判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
 
 .NET MAUI 的名稱**只在 Windows 上量過**：一個 WinUI 3 視窗裡放 MAUI 的控制項，從外面讀 UI Automation 樹。
 `SemanticProperties.Description` 蓋過一切（寫空字串等於沒寫）；舊的 `AutomationProperties.Name`、`LabeledBy` 在那裡什麼都不做，
