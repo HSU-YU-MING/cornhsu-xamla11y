@@ -84,27 +84,30 @@ public static class Trust
         //   可解析率是 0／0 = 100%，於是拿到 exit 0 —— 假綠燈（2026-12-22 實測，加這一條之前 exit 3）。
         var avaloniaCounted = avaloniaAnalysed ? r.AvaloniaMeasured.Count : 0;
         var otherTheme = avaloniaAnalysed ? avalonia - avaloniaCounted : 0;
-        var notAnalysed = r.Foreign.Count - (winUiAnalysed ? namesOnly : 0) - avaloniaCounted;
-        var analysed = r.Files - notAnalysed;
-        var what = Names(winUiAnalysed && namesOnly > 0 ? "WinUI/UWP" : null, winUiAnalysed && namesOnly > 0 ? "WinUI／UWP" : null, avaloniaCounted > 0);
-        // 有一組不跑的時候，WinUI／Avalonia 的檔算「只查了部分組」、不進分析得到的那一份（WinUI 第十二輪、Avalonia 第六輪之後兩邊都每一組都跑）
-        // ⚠ .NET MAUI：十一組都跑了（名稱四組 facts/maui-names.txt，其餘七組 facts/maui-measure.txt），但**只量了 Windows**，
-        //   所以它的檔還是不進分析得到的那一份（跟 Avalonia 在 #87 同一個位子：分母要不要動是另外一個決定）。
-        //   有一組不跑的時候它們算「只查了部分組」；每一組都跑的時候講的是「不算進分母」，不是「只查了部分組」。
+        // ⚠ .NET MAUI：十一組都跑了（名稱四組 facts/maui-names.txt，其餘七組 facts/maui-measure.txt），但**只量了 Windows**。
+        //   2026-12-23 使用者照建議定的：往上最近的專案檔把 Windows 當目標的才算進分析得到的那一份（AuditResult.MauiMeasured）——
+        //   跟 Avalonia 只算 FluentTheme 底下的同一個形狀。一個只出 Android／iOS 的專案，拿 Windows 的量測發「通過」是假綠燈；
+        //   找不到專案檔的（語料只抓了 .xaml 的那種）也不算，多擋一點比發錯證明好。哪天拿掉一組，自己退回「只查了部分組」。
         var maui = r.MauiNamed.Count;
         var mauiAll = r.On.Count() - r.On.Count(c => Rules.MauiRules.Ran.Contains(c.Check)) == 0;
+        var mauiCounted = mauiAll ? r.MauiMeasured.Count : 0;
+        var mauiUncounted = mauiAll ? maui - mauiCounted : 0;
+        var notAnalysed = r.Foreign.Count - (winUiAnalysed ? namesOnly : 0) - avaloniaCounted - mauiCounted;
+        var analysed = r.Files - notAnalysed;
+        var what = Names(winUiAnalysed && namesOnly > 0 ? "WinUI/UWP" : null, winUiAnalysed && namesOnly > 0 ? "WinUI／UWP" : null, avaloniaCounted > 0, mauiCounted > 0);
+        // 有一組不跑的時候，WinUI／Avalonia／MAUI 的檔算「只查了部分組」、不進分析得到的那一份（三邊現在都每一組都跑）
         var partial = (winUiAnalysed ? 0 : namesOnly) + (avaloniaAnalysed ? 0 : avalonia) + (mauiAll ? 0 : maui);
-        var mauiUncounted = mauiAll ? maui : 0;
         // 「只有 X% 是 …」那句講的是這支真的分析的框架：WPF，加上每一組都跑的那幾個
-        string Names(string? winUiEn, string? winUiZh, bool withAvalonia)
+        string Names(string? winUiEn, string? winUiZh, bool withAvalonia, bool withMaui)
         {
             List<string> en = ["WPF"], zh = ["WPF"];
             if (winUiEn is not null) { en.Add(winUiEn); zh.Add(winUiZh!); }
             if (withAvalonia) { en.Add("Avalonia under FluentTheme"); zh.Add("套 FluentTheme 的 Avalonia"); }
+            if (withMaui) { en.Add(".NET MAUI targeting Windows"); zh.Add("以 Windows 為目標的 .NET MAUI"); }
             return en.Count == 1 ? "WPF" : lang.T(string.Join(", ", en[..^1]) + " or " + en[^1], string.Join("、", zh[..^1]) + " 或 " + zh[^1]);
         }
         string Only(string en, string zh) => (partial == 0 ? "" : lang.T($" ({partial} checked for some groups only)", $"（其中 {partial} 個只查了部分組）"))
-            + (mauiUncounted == 0 ? "" : lang.T($" ({mauiUncounted} .NET MAUI file(s) were checked for every group, measured on Windows only, and are not counted)", $"（{mauiUncounted} 個 .NET MAUI 檔每一組都查了，但只在 Windows 上量過，不算進去）"))
+            + (mauiUncounted == 0 ? "" : lang.T($" ({mauiUncounted} .NET MAUI file(s) were checked for every group, but no project file above them targets Windows, the only platform measured, so they are not counted)", $"（{mauiUncounted} 個 .NET MAUI 檔每一組都查了，但它們上面沒有以 Windows 為目標的專案檔，而只有 Windows 量過，不算進去）"))
             + (otherTheme == 0 ? "" : lang.T($" ({otherTheme} Avalonia file(s) apply a theme other than FluentTheme or have no App.axaml above them)", $"（{otherTheme} 個 Avalonia 檔套的不是 FluentTheme、或上面沒有 App.axaml）"));
         if (notAnalysed > 0 && 100.0 * analysed / r.Files < MinAnalysedShare)
         {
@@ -130,8 +133,8 @@ public static class Trust
                 // 每一組都跑了：「其餘 0 組沒跑」講不通，改講機制（Avalonia #87、WinUI 第十二輪同一句形狀）
                 if (notOnMaui == 0)
                     return Say(
-                        string.Create(inv, $"all {r.Files} XAML file(s) are .NET MAUI: all {ranOnMaui} rule groups ran on them, but they were measured on Windows only, so .NET MAUI files do not count toward the share of files this tool analyses"),
-                        string.Create(inv, $"{r.Files} 個 XAML 檔全是 .NET MAUI：{ranOnMaui} 組都跑過了，但只在 Windows 上量過，所以 .NET MAUI 的檔不算進這支工具分析得到的那一份"));
+                        string.Create(inv, $"all {r.Files} XAML file(s) are .NET MAUI: all {ranOnMaui} rule groups ran on them, but they were measured on Windows only, and the project of {mauiUncounted} of them does not target Windows (or this tool found no project file saying so), so those do not count toward the share of files this tool analyses"),
+                        string.Create(inv, $"{r.Files} 個 XAML 檔全是 .NET MAUI：{ranOnMaui} 組都跑過了，但只在 Windows 上量過，而其中 {mauiUncounted} 個的專案沒有以 Windows 為目標（或找不到寫著這件事的專案檔），所以那些不算進這支工具分析得到的那一份"));
                 return Say(
                     string.Create(inv, $"all {r.Files} XAML file(s) are .NET MAUI: the {ranOnMaui} group(s) measured on .NET MAUI (Windows only) did run on them, but the other {notOnMaui} group(s) were measured on WPF and did not run at all"),
                     string.Create(inv, $"{r.Files} 個 XAML 檔全是 .NET MAUI：在 .NET MAUI 上量過的那 {ranOnMaui} 組（只量了 Windows）真的跑過了，但其餘 {notOnMaui} 組是對 WPF 實查出來的、一條都沒跑"));
@@ -141,7 +144,7 @@ public static class Trust
                     string.Create(inv, $"all {r.Files} XAML file(s) are WinUI/UWP: the {ranOnNamesOnly} rule group(s) measured on WinUI did run on them, but the other {didNotRun} group(s) were measured on WPF and did not run at all"),
                     string.Create(inv, $"{r.Files} 個 XAML 檔全是 WinUI／UWP：量過 WinUI 的那 {ranOnNamesOnly} 組真的跑過了，但其餘 {didNotRun} 組是對 WPF 實查出來的、一條都沒跑"));
             // ⚠ 純 Avalonia 這句不准出現「WinUI/UWP」（ResolutionTests 守著：兩種情形不能混成一句），所以只寫「WinUI」
-            var none = Names(winUiAnalysed ? "WinUI" : null, winUiAnalysed ? "WinUI" : null, avaloniaAnalysed);
+            var none = Names(winUiAnalysed ? "WinUI" : null, winUiAnalysed ? "WinUI" : null, avaloniaAnalysed, mauiAll);
             return notAnalysed + r.ParseErrors.Count == r.Files
                 ? Say($"none of the {r.Files} XAML file(s) is {none}{Only("", "")}", $"{r.Files} 個 XAML 檔都不是 {none}{Only("", "")}")
                 : Say(string.Create(inv, $"only {100.0 * analysed / r.Files:F1}% of the {r.Files} XAML file(s) is {what}{Only("", "")}"),

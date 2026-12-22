@@ -185,7 +185,8 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 掛了 `TapGestureRecognizer` 或 `PointerGestureRecognizer` 的 `Label`、`Image`、`Border`、`Grid` 與其他版面一律停不到 Tab，
 鍵盤到不了。.NET MAUI 10 沒有 `IsTabStop`、`TabIndex`，也沒有關掉焦點框的開關，所以那幾組幾乎沒有東西可查。
 `Button` 的 `Description` 跟它畫出來的 `Text` 對不上就是 `name-differs`。
-每一組都會在 MAUI 的檔上跑，但只在 Windows 上量過，所以 MAUI 的檔不算進這支工具分析得到的那一份：整包都是 MAUI 的專案照樣 exit 3。
+每一組都會在 MAUI 的檔上跑，但只在 Windows 上量過，所以只有上面的專案檔以 Windows 為目標（目標框架寫了 `-windows`，MAUI 範本就是這樣寫的）的 MAUI 檔，
+才算進這支工具分析得到的那一份：只出 Android、iOS 的 MAUI 專案照樣 exit 3。
 Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）上 MAUI 走的是別的 handler，這台機器量不了 —— MAUI 的每一筆 finding 都寫「在 Windows 上」。
 
 ## 能信到什麼程度

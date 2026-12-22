@@ -1762,7 +1762,7 @@ ControlTheme 當確定、預設停不到的不看 Focusable、祖先 IsVisible �
 ### 那道 exit 3 的門照舊
 
 其餘七組是對 WPF 量的，MAUI 的檔照舊是外來檔，純 MAUI 專案 exit 3，理由講「4 組跑了、7 組沒跑」（`MauiRules.Ran` 是真相源）。
-⚠ 2026-12-23 其餘七組也接上了，見「.NET MAUI：其餘七組接上」；分母照舊不動。
+⚠ 2026-12-23 其餘七組也接上了，分母也動了（以 Windows 為目標的專案才算），見「.NET MAUI：其餘七組接上」。
 Android、iOS、Mac Catalyst 走別的 handler，**這台機器量不了**，所以每一句訊息都帶「on Windows」。
 
 ### 語料
@@ -1844,10 +1844,25 @@ Android、iOS、Mac Catalyst；`MenuItem`（格子的 ContextActions）；`Switc
 - **name-differs／same-name**：只比 `Comparable` 的（MAUI 命名空間、不在範本、沒換 `ControlTemplate`、沒寫 `IsInAccessibleTree`、專案樣式沒碰名稱）；
   觸發器、視覺狀態、`IsVisible`／`IsEnabled` 不是寫死 True、樣式設那兩個、code-behind 會改 → 不比。
 
-### 那道 exit 3 的門照舊（要使用者決定）
+### 分母：以 Windows 為目標的專案才算（2026-12-23，使用者照建議定的）
 
-十一組都跑，但 MAUI 的檔**照舊是 `Foreign`**：只在 Windows 上量過，而 MAUI 的使用者多半也要上 Android／iOS，那兩邊走別的 handler。
-`Trust` 的句子在每一組都跑時改講這個理由（不再說「N 組跑了、M 組沒跑」），`MauiRules.Ran` 照舊是那句話的真相源。
+十一組都跑，但只在 Windows 上量過，而 MAUI 的使用者多半也要上 Android／iOS（那兩邊走別的 handler）。比照 Avalonia 只算 FluentTheme 底下的：
+**往上最近的專案檔把 Windows 當目標**的 MAUI 檔才算進分析得到的那一份（`AuditResult.MauiMeasured`，`Project.TargetsWindows`）。
+判斷是那個資料夾裡任何一份專案檔的 `TargetFramework`／`TargetFrameworks` 寫了 `-windows`；範本那種掛在 `IsOSPlatform('windows')` 條件上的也算
+（在 Windows 上建置就有那個目標）。「最近的專案檔」跟 `.resw` 同一條（`Resw.ProjectOf`），所以外層出 Windows 不代表裡面那個只出手機的也出。
+
+⚠ **讀不準一律當「不算」**：找不到專案檔、讀不了、目標寫在 `Directory.Build.props` 或屬性裡。多擋一點的代價是 exit 3 加一句講得出原因的話；
+算錯的代價是拿 Windows 的量測對一個只出手機的專案發「通過」—— 假綠燈。不算進去的那些，句子會說幾個、為什麼
+（「no project file above them targets Windows」／純 MAUI 時「the project of N of them does not target Windows」）。
+
+| | 結果 |
+|---|---|
+| 主表 55 個專案＋三個 App | 一個數字都沒變（livecharts2、scottplot 混著別的框架，本來就過那道 10% 的門） |
+| livecharts2 `samples/MauiSample` 單獨跑 | exit 3 → **1**（三筆名稱的 finding 本來就在） |
+| scottplot `Sandbox.Maui` 單獨跑 | 3（理由是「沒有互動元件」，跟分母無關） |
+| 另外 7 個 MAUI 專案（`$S/mauicorpus`） | 不變：語料只抓了 `.xaml`，**一份專案檔都沒有**，所以全部不算 —— 這是設計，不是漏 |
+
+變異驗過六個（全部算、永遠不算、不看 `-windows`、不看最近那一份、句子不講 MAUI、分母不扣），每一個都至少紅 1 條。
 
 ### 語料
 

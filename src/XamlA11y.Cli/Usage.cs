@@ -177,7 +177,10 @@ internal static class Usage
             o.WriteLine("  MAUI 10 沒有 IsTabStop、TabIndex，也沒有關掉焦點框的開關（拍過焦點移進來前後的像素，只有 Stepper 的外框不變），");
             o.WriteLine("  所以 Tab 到不了、停到了卻沒聲音、焦點看得見這三組跑了也幾乎沒有候選；Description 是名稱、畫面照樣畫 Text。");
             if (mauiSkipped.Length == 0)
-                o.WriteLine($"  {mauiRan.Length} 組都在 .NET MAUI 上跑，但只量了 Windows，所以 MAUI 的檔不算進分析得到的那一份，整包都是 MAUI 的專案照樣回 exit 3。");
+            {
+                o.WriteLine($"  {mauiRan.Length} 組都在 .NET MAUI 上跑，但只量了 Windows，所以只有上面的專案檔以 Windows 為目標（目標框架寫了 -windows）的 MAUI 檔");
+                o.WriteLine("  才算進分析得到的那一份；只出 Android、iOS 的 MAUI 專案照樣回 exit 3。");
+            }
             else
                 o.WriteLine($"  在 .NET MAUI 上會跑的 {mauiRan.Length} 組：{string.Join("、", mauiRan.Select(c => c.Zh))}；其餘 {mauiSkipped.Length} 組一條都不跑，所以整包都是 MAUI 的專案照樣回 exit 3。");
             o.WriteLine("  Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的 handler，沒量過 —— finding 講的都是「在 Windows 上」。");
@@ -266,7 +269,11 @@ internal static class Usage
             o.WriteLine("  tab order, silent stops and visible focus run but almost never have candidates; a Description is the name");
             o.WriteLine("  while the Text is still drawn.");
             if (mauiSkipped.Length == 0)
-                o.WriteLine($"  All {mauiRan.Length} groups run on .NET MAUI files, but they were measured on Windows only, so MAUI files do not count toward the share this tool analyses and a project that is entirely MAUI still gives exit 3.");
+            {
+                o.WriteLine($"  All {mauiRan.Length} groups run on .NET MAUI files, but they were measured on Windows only, so MAUI files count toward");
+                o.WriteLine("  the share this tool analyses only when the project file above them targets Windows (a -windows target");
+                o.WriteLine("  framework); a MAUI project that targets only Android and iOS still gives exit 3.");
+            }
             else
                 o.WriteLine($"  The {mauiRan.Length} group(s) that run on .NET MAUI: {string.Join(", ", mauiRan.Select(c => c.En))}; the other {mauiSkipped.Length} do not run at all, so a project that is entirely MAUI still gives exit 3.");
             o.WriteLine("  Android (TalkBack), iOS and Mac Catalyst (VoiceOver) use other handlers and were not measured: findings say \"on Windows\".");

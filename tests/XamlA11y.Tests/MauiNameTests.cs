@@ -390,8 +390,92 @@ public class MauiNameTests
         // 十一組都跑了：不准再說「其餘 0 組沒跑」，要講為什麼還不算進去（只量了 Windows）
         Assert.Contains($"all {MauiRules.Ran.Length} rule groups ran on them", why, StringComparison.Ordinal);
         Assert.Contains("do not count toward the share", why, StringComparison.Ordinal);
+        // 這一頁上面沒有專案檔：照實講是哪一件事讓它不算
+        Assert.Contains("does not target Windows", why, StringComparison.Ordinal);
         Assert.DoesNotContain("did not run at all", why, StringComparison.Ordinal);
         Assert.Equal(["A/P.xaml"], r.MauiNamed);
+        Assert.Empty(r.MauiMeasured);
+    }
+
+    private const string MauiTemplateProject = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks>"
+        + "<TargetFrameworks Condition=\"$([MSBuild]::IsOSPlatform('windows'))\">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks><UseMaui>true</UseMaui></PropertyGroup></Project>";
+    private const string MauiPhoneProject = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks><UseMaui>true</UseMaui></PropertyGroup></Project>";
+
+    private static Folder MauiProject(string? project, string body = "<Button Text=\"Save\"/>", string dir = "App/")
+    {
+        var f = new Folder();
+        if (project is not null) f.Add(dir + "App.csproj", project);
+        for (var i = 0; i < 6; i++) f.Add($"{dir}P{i}.xaml", $"<ContentPage {Ns}><VerticalStackLayout>{body}</VerticalStackLayout></ContentPage>");
+        return f;
+    }
+
+    /// <summary>
+    /// 分母（2026-12-23，使用者照建議定的）：十一組只量了 Windows，所以**往上最近的專案檔把 Windows 當目標**的 MAUI 檔才算進分析得到的那一份。
+    /// 範本那種寫法（Windows 目標掛在 <c>IsOSPlatform('windows')</c> 條件上）算；只出手機的、找不到專案檔的、最近那一份沒寫的都不算，照舊 exit 3。
+    /// ⚠ 線的另一側才是重點：只出 Android／iOS 的專案拿 Windows 的量測發 exit 0，是假綠燈（Avalonia 套 Semi 那一條同一個形狀）。
+    /// </summary>
+    [Fact]
+    public void Maui_files_count_as_analysed_only_when_their_project_targets_windows()
+    {
+        using var windows = MauiProject(MauiTemplateProject);
+        var w = windows.Run("audit", windows.Root);
+        Assert.Equal(0, w.Exit);
+        Assert.DoesNotContain("not trustworthy", w.Out + w.Err, StringComparison.Ordinal);
+        // 算進去之後就照判：沒有名稱的照樣 exit 1
+        using var bad = MauiProject(MauiTemplateProject, "<Button ImageSource=\"a.png\"/>");
+        var b = bad.Run("audit", bad.Root);
+        Assert.Equal(1, b.Exit);
+        Assert.Contains("missing-name", b.Out + b.Err, StringComparison.Ordinal);
+
+        foreach (var (why, folder) in new (string, Folder)[]
+        {
+            ("phone only", MauiProject(MauiPhoneProject)),
+            ("no project file", MauiProject(null)),
+        })
+            using (folder)
+            {
+                var r = folder.Run("audit", folder.Root, "--min-coverage", "0");
+                Assert.True(r.Exit == 3, why);
+                Assert.Contains("the project of 6 of them does not target Windows", r.Out + r.Err, StringComparison.Ordinal);
+            }
+    }
+
+    /// <summary>看的是**往上最近的**專案檔（跟 .resw 同一條）：外層的專案出 Windows，不代表裡面那個只出手機的也出。</summary>
+    [Fact]
+    public void The_nearest_project_file_decides()
+    {
+        using var f = MauiProject(MauiPhoneProject, dir: "Mobile/App/");
+        f.Add("Mobile/Host.csproj", MauiTemplateProject);
+        Assert.Equal(3, f.Run("audit", f.Root, "--min-coverage", "0").Exit);
+        var r = f.Audit();
+        Assert.Equal(6, r.MauiNamed.Count);
+        Assert.Empty(r.MauiMeasured);
+        // 只差那一份專案檔：換成出 Windows 的，六個都算
+        f.Add("Mobile/App/App.csproj", MauiTemplateProject);
+        Assert.Equal(6, f.Audit().MauiMeasured.Count);
+    }
+
+    /// <summary>混用：沒以 Windows 為目標的那些 MAUI 檔要在句子裡講出來，而且是講「專案沒以 Windows 為目標」，不是「只查了部分組」。</summary>
+    [Fact]
+    public void A_mostly_maui_project_says_which_maui_files_were_not_counted()
+    {
+        using var f = MauiProject(MauiPhoneProject);
+        for (var i = 0; i < 13; i++) f.Add($"App/More{i}.xaml", $"<ContentPage {Ns}><Button Text=\"Save\"/></ContentPage>");
+        // clr-namespace: 是 WPF 的記號：沒有記號的檔會被鄰居投票判成 MAUI
+        f.Add("W/Main.xaml", "<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:l=\"clr-namespace:A\"><Button Content=\"OK\"/></Window>");
+        var r = f.Run("audit", f.Root);
+        Assert.Equal(3, r.Exit);
+        Assert.Contains("(19 .NET MAUI file(s) were checked for every group, but no project file above them targets Windows", r.Out + r.Err, StringComparison.Ordinal);
+        Assert.DoesNotContain("checked for some groups only", r.Out + r.Err, StringComparison.Ordinal);
+
+        // 算進去的那一份要講出來：再加一頁出 Windows 的 MAUI，句子講的是「WPF 或以 Windows 為目標的 .NET MAUI」
+        using var g = MauiProject(MauiPhoneProject);
+        for (var i = 0; i < 13; i++) g.Add($"App/More{i}.xaml", $"<ContentPage {Ns}><Button Text=\"Save\"/></ContentPage>");
+        g.Add("W/Main.xaml", "<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:l=\"clr-namespace:A\"><Button Content=\"OK\"/></Window>");
+        g.Add("Desk/Desk.csproj", MauiTemplateProject).Add("Desk/Main.xaml", $"<ContentPage {Ns}><Button Text=\"OK\"/></ContentPage>");
+        var s = g.Run("audit", g.Root);
+        Assert.Equal(3, s.Exit);
+        Assert.Contains("only 9.5% of the 21 XAML file(s) is WPF or .NET MAUI targeting Windows (19 .NET MAUI file(s)", s.Out + s.Err, StringComparison.Ordinal);
     }
 
     /// <summary>
