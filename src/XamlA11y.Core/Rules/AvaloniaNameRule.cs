@@ -150,15 +150,15 @@ internal static class AvaloniaNameRule
         switch (source)
         {
             case AvaloniaSource.DeepContent:
-            {
-                var c = ContentOf(e, "Content", "ContentTemplate", directChildren: true);
-                if (c.Why is not null) { ctx.Blocked(check, e, c.Why); return; }
-                if (c.Text is not null) { Say(ctx, e, doc, control, check, c.Text); return; }
-                var onOff = control == "ToggleSwitch" && (e.Attribute("OnContent") is not null || e.Attribute("OffContent") is not null
-                                                         || Prop(e, "OnContent") is not null || Prop(e, "OffContent") is not null);
-                Missing(ctx, e, doc, control, check, onOff ? OnOffHint : null);
-                return;
-            }
+                {
+                    var c = ContentOf(e, "Content", "ContentTemplate", directChildren: true);
+                    if (c.Why is not null) { ctx.Blocked(check, e, c.Why); return; }
+                    if (c.Text is not null) { Say(ctx, e, doc, control, check, c.Text); return; }
+                    var onOff = control == "ToggleSwitch" && (e.Attribute("OnContent") is not null || e.Attribute("OffContent") is not null
+                                                             || Prop(e, "OnContent") is not null || Prop(e, "OffContent") is not null);
+                    Missing(ctx, e, doc, control, check, onOff ? OnOffHint : null);
+                    return;
+                }
             case AvaloniaSource.TabHeader:
                 TabItem(ctx, e, doc, control, check);
                 return;
