@@ -251,6 +251,27 @@ public class MauiNameTests
         Assert.Equal("control-names:Blocked", Verdicts(Maui("<VerticalStackLayout.Resources><Style TargetType=\"Button\"><Style.Triggers><Trigger TargetType=\"Button\" Property=\"IsEnabled\" Value=\"False\"><Setter Property=\"Text\" Value=\"Off\"/></Trigger></Style.Triggers></Style></VerticalStackLayout.Resources><Button/>")));
     }
 
+    /// <summary>
+    /// 同一個鍵有好幾份樣式、一路 BasedOn 下去：只限深度的話是 10^9 次（5 份的時候只有 5^9，舊的寫法 2 秒跑完、這條抓不到 —— 變異驗過）。
+    /// ⚠ 時鐘在這裡是觀測手段：修好之後是幾毫秒，壞掉是好幾分鐘，餘裕千倍以上（不是牆鐘預算，見「不看時鐘怎麼守複雜度」）。
+    /// </summary>
+    [Fact]
+    public void Many_styles_with_the_same_key_do_not_multiply()
+    {
+        var f = new Folder();
+        for (var copy = 0; copy < 10; copy++)
+        {
+            var styles = string.Concat(Enumerable.Range(0, 10).Select(i =>
+                $"<Style x:Key=\"S{i}\" TargetType=\"Button\"" + (i < 9 ? $" BasedOn=\"{{StaticResource S{i + 1}}}\"" : "") + "><Setter Property=\"Padding\" Value=\"1\"/></Style>"));
+            f.Add($"R{copy}.xaml", "<ResourceDictionary " + Ns + ">" + styles + "</ResourceDictionary>");
+        }
+        f.Add("P.xaml", "<ContentPage " + Ns + "><VerticalStackLayout><Button Style=\"{StaticResource S0}\"/></VerticalStackLayout></ContentPage>");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var r = f.Audit();
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
+        Assert.Equal(["Finding"], r.Judgements.Where(j => j.Check == Checks.ControlNames).Select(j => j.Verdict.ToString()));
+    }
+
     [Fact]
     public void A_maui_page_is_named_in_the_trust_message()
     {

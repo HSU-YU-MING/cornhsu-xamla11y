@@ -348,19 +348,23 @@ internal static class MauiNameRule
         /// <summary>擋著的理由；樣式不碰名稱相關的屬性回 null。</summary>
         public string? Why(XElement e)
         {
-            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, e, 0) ? StyleHint : null;
-            if (_implicit.TryGetValue(e.Name.LocalName, out var imp) && imp.Any(s => Reaches(s, e) && Sets(s.Style, e, 0))) return StyleHint;
+            // 一次 Why 共用一份「走過的樣式」：同一個鍵可以有好幾份，只限深度的話是 k^10（坑 25 的形狀）
+            var seen = new HashSet<XElement>(ReferenceEqualityComparer.Instance);
+            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, e, 0, seen) ? StyleHint : null;
+            if (_implicit.TryGetValue(e.Name.LocalName, out var imp) && imp.Any(s => Reaches(s, e) && Sets(s.Style, e, 0, seen))) return StyleHint;
             var style = (string?)e.Attribute("Style");
             if (style is null) return null;
             if (Markup.ExtensionName(style) is not ("StaticResource" or "DynamicResource")) return OutsideStyleHint;
             var key = Markup.ExtensionBody(style).Trim();
             if (Keyed(key, e) is not { } found) return OutsideStyleHint;
-            return found.Any(s => Sets(s, e, 0)) ? StyleHint : null;
+            return found.Any(s => Sets(s, e, 0, seen)) ? StyleHint : null;
         }
 
-        private bool Sets(XElement s, XElement e, int depth)
+        /// <summary>走過的不再走：它要嘛回了 false，要嘛整個 Why 已經因為 true 結束了。</summary>
+        private bool Sets(XElement s, XElement e, int depth, HashSet<XElement> seen)
         {
             if (depth > 10) return true;
+            if (!seen.Add(s)) return false;
             // 觸發器、視覺狀態裡的 Setter 也算（執行時會換掉那段字）
             foreach (var setter in s.Descendants(Maui + "Setter"))
                 if ((string?)setter.Attribute("Property") is { } prop && MauiNames.NameProperties.Contains(prop.Trim())) return true;
@@ -369,7 +373,7 @@ internal static class MauiNameRule
                 if (Markup.ExtensionName(basedOn) is not ("StaticResource" or "DynamicResource")) return true;
                 var key = Markup.ExtensionBody(basedOn).Trim();
                 if (Keyed(key, e) is not { } parents) return true;
-                return parents.Any(p => Sets(p, e, depth + 1));
+                return parents.Any(p => Sets(p, e, depth + 1, seen));
             }
             return false;
         }
