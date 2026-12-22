@@ -152,7 +152,7 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 每一組規則在 WinUI 的檔上都會跑了，而且跟 WPF 的檔一樣算進這支工具分析得到的那一份。
 判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
 
-**Avalonia 的檔跑的是名稱那幾組、點擊目標大小、名稱含畫面的字、名稱一樣與鍵盤那三組**，而且是對 Avalonia 本身量的：開一個 headless 的 Avalonia 12（FluentTheme），
+**Avalonia 的檔每一組規則都跑**，而且是對 Avalonia 本身量的：開一個 headless 的 Avalonia 12（FluentTheme），
 直接問每個控制項的 `AutomationPeer` 名稱是什麼、Tab 停在哪一個。Avalonia 跟 WPF 一樣會把巢狀內容攤平成一串字，
 但 `Expander` 的焦點停在標題那顆鈕上（名稱寫在 `Expander` 自己身上到不了那顆鈕）、`TreeViewItem` 的 `Header`
 不是名稱、`MenuItem` 只認字串的 `Header`，而 `Label.Target`、`Watermark`、`ToolTip.Tip` 都不給名稱。
@@ -166,7 +166,9 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 裡面的文字框、項目照樣停，所以不報。
 量的是 `AutomationPeer` 那一層；Avalonia 再把它交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。
 名稱、大小與只能用滑鼠只在套 `FluentTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
-回報「不判」，不用猜的。焦點看得見只對 WPF 量過，在 Avalonia 的檔上不跑，所以整包都是 Avalonia 的專案照樣 exit 3。
+回報「不判」，不用猜的。焦點看得見是比焦點移進來前後的像素：`FocusAdorner="{x:Null}"` 讓 `Button`、`CheckBox`、`Slider`
+看不見焦點，`TextBox`、`ComboBox`、`NumericUpDown`、`ListBox` 自己的框還會變色；`FocusAdorner` 不會從容器往下傳。
+Avalonia 的檔照舊不算進這支工具分析得到的那一份，所以整包都是 Avalonia 的專案照樣 exit 3。
 
 MAUI 則是 TalkBack 與 VoiceOver 各一套規則，那是兩個新題目，不是移植。
 

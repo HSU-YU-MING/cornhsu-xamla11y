@@ -22,6 +22,7 @@ internal static class Program
     // --names [<facts>]：第二輪的 XAML 探針，印出來；給了凍結表就比對（--update 改成重寫那份表）。
     // --sizes [<facts>]：第三輪，明寫的大小排出來是多大（target-size），同一套比對。
     // --keys [<facts>]：第五輪，Tab 停在哪、停到了在不在樹上、Enter／空白鍵會不會觸發滑鼠的處理器（鍵盤三組），同一套比對。
+    // --focus [<facts>]：第六輪，用鍵盤把焦點移進來，那一格的像素有沒有變（focus-not-visible），同一套比對。
     // --texts [<facts>]：第四輪，畫面上畫出哪段字、按 Tab 停在哪裡（name-differs、same-name），同一套比對。
     private static int Main(string[] args)
     {
@@ -43,6 +44,12 @@ internal static class Program
             var update = args.Contains("--update");
             var facts = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
             return session.Dispatch(() => Keys.Run(!update, facts), CancellationToken.None).GetAwaiter().GetResult();
+        }
+        if (args.Length > 0 && args[0] == "--focus")
+        {
+            var update = args.Contains("--update");
+            var facts = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
+            return session.Dispatch(() => Focus.Run(!update, facts), CancellationToken.None).GetAwaiter().GetResult();
         }
         if (args.Length > 0 && args[0] == "--sizes")
         {
