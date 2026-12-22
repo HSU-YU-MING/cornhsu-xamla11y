@@ -58,7 +58,7 @@ internal static class Sizes
     public static int Run(bool check, string? factsPath)
     {
         var all = All().ToList();
-        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, FluentTheme, headless; size probes {all.Count}" };
+        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, {OracleApp.ThemeName}, headless; size probes {all.Count}" };
         var panel = new StackPanel { Spacing = 8 };
         var roots = new List<(string Id, Control? Root, string? Error)>();
         foreach (var (id, xaml) in all)

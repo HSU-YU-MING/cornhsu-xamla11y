@@ -31,7 +31,7 @@ public class AvaloniaFocusTests
     private static string Seen(string id) => Assert.Single(Facts(), l => l.StartsWith($"focus|{id}|", StringComparison.Ordinal)).Split('|')[2];
 
     /// <summary><c>Focus.cs</c> 的探針（id、XAML），字串常數接起來的也還原。</summary>
-    private static List<(string Id, string Xaml)> Probes()
+    internal static List<(string Id, string Xaml)> Probes()
     {
         var src = File.ReadAllText(Root("prototype", "AvaloniaOracle", "Focus.cs"));
         var consts = Regex.Matches(src, @"private const string (?<n>\w+)\s*=\s*""(?<v>(?:[^""\\]|\\.)*)"";")
@@ -220,7 +220,7 @@ public class AvaloniaFocusTests
         Assert.Equal("NotJudged: a template part",
             Why($"<Button><Button.Template><ControlTemplate><Button {Null}/></ControlTemplate></Button.Template></Button>"));
         const string semi = "<Application " + Ns + "><Application.Styles><StyleInclude Source=\"avares://Semi.Avalonia/Index.axaml\"/></Application.Styles></Application>";
-        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, and the focus visual",
+        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the focus visual",
             Why($"<Button {Null}/>", semi), StringComparison.Ordinal);
     }
 

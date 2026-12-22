@@ -166,10 +166,12 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 （`AutomationProperties.AccessibilityView="Control"` 才把它放回去）。`NumericUpDown`、`ListBox` 寫了 `IsTabStop="False"`
 裡面的文字框、項目照樣停，所以不報。
 量的是 `AutomationPeer` 那一層；Avalonia 再把它交給 UIA、AT-SPI、NSAccessibility 的那一段沒量過。
-名稱、大小與只能用滑鼠只在套 `FluentTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
-回報「不判」，不用猜的。焦點看得見是比焦點移進來前後的像素：`FocusAdorner="{x:Null}"` 讓 `Button`、`CheckBox`、`Slider`
+名稱、大小與只能用滑鼠只在套 `FluentTheme` 或 `SimpleTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
+回報「不判」，不用猜的。每一支探針都在 `SimpleTheme` 底下重量過：名稱、鍵盤、畫面的字量起來一樣，大小與焦點不一樣 ——
+`SimpleTheme` 不把 `CheckBox`、`ComboBox`、`TextBox` 撐大（只有 `Slider` 寬撐到 40、`SplitButton` 高撐到 24），焦點框是一條細虛線，
+`ComboBox` 寫了 `FocusAdorner="{x:Null}"` 就看不見焦點，所以這兩組各照自己的表判。焦點看得見是比焦點移進來前後的像素：`FocusAdorner="{x:Null}"` 讓 `Button`、`CheckBox`、`Slider`
 看不見焦點，`TextBox`、`ComboBox`、`NumericUpDown`、`ListBox` 自己的框還會變色；`FocusAdorner` 不會從容器往下傳。
-套 `FluentTheme` 的 Avalonia 檔跟 WPF、WinUI 的檔一樣算進這支工具分析得到的那一份；套別的主題、或上面沒有 `App.axaml` 的不算，
+套 `FluentTheme` 或 `SimpleTheme` 的 Avalonia 檔跟 WPF、WinUI 的檔一樣算進這支工具分析得到的那一份；套別的主題、或上面沒有 `App.axaml` 的不算，
 所以整包套 Semi、SukiUI 的專案照樣 exit 3。判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
 
 .NET MAUI 的名稱**只在 Windows 上量過**：一個 WinUI 3 視窗裡放 MAUI 的控制項，從外面讀 UI Automation 樹。

@@ -189,8 +189,8 @@ public class AvaloniaNameTests
         var none = new Folder().Add("Lib/V.axaml", $"<UserControl {Ns}><Button/></UserControl>").Audit();
         Assert.StartsWith("NotJudged: no App.axaml above it", Kit.Why(none, Checks.ControlNames), StringComparison.Ordinal);
 
-        var simple = Ava("<Button/>", $"<Application {Ns}><Application.Styles><SimpleTheme/></Application.Styles></Application>");
-        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme", Kit.Why(simple, Checks.ControlNames), StringComparison.Ordinal);
+        var semi = Ava("<Button/>", $"<Application {Ns}><Application.Styles><sm:SemiTheme xmlns:sm=\"https://irihi.tech/semi\"/></Application.Styles></Application>");
+        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme", Kit.Why(semi, Checks.ControlNames), StringComparison.Ordinal);
 
         var outside = Ava("<Button/>", $"<Application {Ns}><Application.Styles><FluentTheme/><StyleInclude Source=\"avares://Other/Styles.axaml\"/></Application.Styles></Application>");
         Assert.StartsWith("NotJudged: the App.axaml above it includes styles from outside", Kit.Why(outside, Checks.ControlNames), StringComparison.Ordinal);

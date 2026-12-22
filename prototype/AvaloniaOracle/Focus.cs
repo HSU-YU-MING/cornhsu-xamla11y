@@ -119,7 +119,7 @@ internal static class Focus
 
     public static int Run(bool check, string? factsPath)
     {
-        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, FluentTheme, headless Skia; focus probes {Probes.Length}" };
+        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, {OracleApp.ThemeName}, headless Skia; focus probes {Probes.Length}" };
         var dump = Environment.GetEnvironmentVariable("AVALONIA_ORACLE_DUMP");
         if (dump is not null) Directory.CreateDirectory(dump);
 
@@ -186,7 +186,11 @@ internal static class Focus
         w.Close();
 
         foreach (var l in lines) Console.WriteLine(l);
-        if (!lines.Contains("focus|Fc_Button|visible"))
+        // ⚠ SimpleTheme 的焦點框是一條細虛線，預設 Button 量到 83～99 個像素（faint），不到 visible 的 100：
+        //   那一套的正向對照收 faint，FluentTheme 照舊要 visible（2026-12-23 第七輪）
+        var positive = lines.Contains("focus|Fc_Button|visible")
+                       || OracleApp.ThemeName == "SimpleTheme" && lines.Any(l => l.StartsWith("focus|Fc_Button|faint=", StringComparison.Ordinal));
+        if (!positive)
         {
             Console.Error.WriteLine("positive control failed: the default Button must show its focus — nothing above was measured");
             return 2;

@@ -105,14 +105,14 @@ public sealed class AvaloniaTargetSizeTests
 
     [Fact]
     public void Another_theme_is_not_judged() =>
-        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, and the sizes were measured with FluentTheme",
-            Verdict(Pair("Button"), "<Application " + Ns + "><Application.Styles><SimpleTheme/></Application.Styles></Application>"), StringComparison.Ordinal);
+        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the sizes were measured with those two",
+            Verdict(Pair("Button"), "<Application " + Ns + "><Application.Styles><sm:SemiTheme xmlns:sm=\"https://irihi.tech/semi\"/></Application.Styles></Application>"), StringComparison.Ordinal);
 
     [Fact]
     public void No_app_is_not_judged()
     {
         var f = new Folder().Add("A/V.axaml", $"<UserControl {Ns}>{Pair("Button")}</UserControl>");
-        Assert.StartsWith("NotJudged: no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme",
+        Assert.StartsWith("NotJudged: no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme and SimpleTheme",
             Kit.Why(f.Audit(), "target-size"), StringComparison.Ordinal);
     }
 
@@ -128,7 +128,7 @@ public sealed class AvaloniaTargetSizeTests
 
     [Fact]
     public void A_typed_control_theme_in_the_project_is_blocked() =>
-        Assert.StartsWith("Blocked: a ControlTheme in this project replaces this control's FluentTheme look",
+        Assert.StartsWith("Blocked: a ControlTheme in this project replaces the look the theme gives this control",
             Verdict(Pair("Button"), more: ("A/Themes.axaml",
                 $"<ResourceDictionary {Ns}><ControlTheme x:Key=\"{{x:Type Button}}\" TargetType=\"Button\"><Setter Property=\"Padding\" Value=\"2\"/></ControlTheme></ResourceDictionary>")), StringComparison.Ordinal);
 

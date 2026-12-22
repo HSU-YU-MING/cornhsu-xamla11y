@@ -1488,7 +1488,7 @@ ComboBox、Slider、NumericUpDown、ListBox、TreeView，圖示按鈕（`PathIco
 
 ### 還沒量的
 
-`DataGrid`（擋著）；主題只量了 FluentTheme（`SimpleTheme`、Semi、SukiUI… 不判）；AutomationPeer 交給 UIA／AT-SPI／NSAccessibility 那一段。
+`DataGrid`（擋著）；主題量了 FluentTheme 與 SimpleTheme（第七輪；Semi 量了沒接，SukiUI… 不判）；AutomationPeer 交給 UIA／AT-SPI／NSAccessibility 那一段。
 
 ## Avalonia：target-size 接上（2026-12-22，AvaloniaOracle 第三輪）
 
@@ -1717,6 +1717,51 @@ KeyEventsPage、WinUIEmbedSample 是**可聚焦、自己處理 KeyDown 的 Canva
 `FocusOwnLook` 少 TextBox、`FocusOffHides` 少 Button、本地看得見也算候選、樣式全看得見也算、`Applies` 永遠真、單純型別永遠真、
 ControlTheme 當確定、預設停不到的不看 Focusable、祖先 IsVisible 不看、`:focus` 樣式不看、`/template/` 不切、框線粗細不看、
 樣式每個元素都報、主題門拿掉、本地不贏樣式、程式碼不看、GotFocus 不看、透明當看得見、範本零件也判、讀不懂當關掉 —— 每一個都至少紅 1 條。
+
+## Avalonia：SimpleTheme 接上、Semi 量了沒接（2026-12-23，AvaloniaOracle 第七輪）
+
+AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME`（`fluent`／`simple`／`semi`，預設 fluent），同一批探針換主題重量。
+凍結檔的第一行寫著量的是哪一套主題，而**比對不看 `#` 那幾行** —— 所以 `Program.Main` 另外擋：拿 SimpleTheme 去比 FluentTheme 的表
+（或反過來）是 exit 2，不是一句 drift。SimpleTheme 的表在 `facts/simple/`（五份），測試在 `AvaloniaSimpleThemeTests`。
+⚠ 重量要先 `dotnet restore` 拿到 `Avalonia.Themes.Simple` 12.2.2 與 `Semi.Avalonia` 12.2.0（加 `Irihi.Avalonia.Shared` 0.5.0）；
+這台機器是從 scratchpad 的三個本機來源還原的。⚠ oracle 寫的凍結檔是 CRLF，`--update` 之後要轉成 LF（repo 釘 LF）。
+
+### SimpleTheme：三份一樣、兩份不一樣
+
+| 表 | 跟 FluentTheme 比 |
+|---|---|
+| 名稱（148 支） | 只差一列：`stop|P_CalendarBare`（Calendar 裡 Tab 停不進去）。Calendar 不在任何一張表上 |
+| 鍵盤、畫面的字 | 逐列相同 |
+| 大小 | 明寫 20×20 的只有 `Slider` 寬撐到 40、`SplitButton` 高撐到 24，其餘（含 CheckBox、ComboBox、TextBox、NumericUpDown）就是 20×20。`SzMin_*` 32×26、`SzGrid_*` 同 `Sz_*`（跟 FluentTheme 同兩件） |
+| 焦點 | 焦點框是細虛線，預設 Button 只有 83～99 個像素（`faint=`），所以正向對照在 SimpleTheme 收 faint。關掉之後：TextBox、ListBox 看得見；**ComboBox 也看不見**；NumericUpDown 開著關著都是 `trace` |
+
+所以名稱、鍵盤、畫面的字三組照 FluentTheme 的表判（`Names_keys_and_texts_measured_the_same_as_fluent` 逐列釘著 —— 哪天重量多出差異會紅，
+那時候這句話就不成立了），大小與焦點照主題挑表：`AvaloniaNames.ThemeMinimum(control, theme)`、`FocusTables(theme)`。
+`NumericUpDown` 在 SimpleTheme 上不報（`SimpleFocusFaint`）：沒人關也幾乎看不見，所以看不見不是那一行的錯。
+
+**主題從哪裡讀**：`AvaloniaNameRule.ThemeOf(ctx, file)`（往上最近的 App.axaml，跟 `ThemeReason` 同一個範圍），
+target-size 算下限的地方拿不到檔名，所以 `Scope` 另外記 `XDocument → 檔名`（`ThemeOf(ctx, element)`）。
+FluentTheme 與 SimpleTheme 疊在同一份 App.axaml 裡 → 照舊「別的主題」（沒量過疊在一起的樣子）。
+
+### Semi（12.2.0）：量了，沒接
+
+跟 FluentTheme 處處不一樣：名稱 22 列（`TabItem` 的 Header **不是**名稱、`SplitButton`／`ToggleSplitButton` 自己停不到、裡面那顆鈕才停，
+`DatePicker`／`TimePicker` 的欄位名是「日」「时」—— 照系統語言給的）；畫面的字 `RepeatButton` 拿掉底線、`ToggleSwitch` 只畫 Off；
+焦點 `SplitButton` 拿不到焦點；鍵盤 105 列（SplitButton 兩個停留點、NumericUpDown 的兩顆 RepeatButton 在 Tab 序裡、RepeatButton 的存取鍵按得下去）；大小也不一樣。
+**沒接的理由**：語料上用 Semi 的 ursa 釘 12.0.1、v2rayN 釘 12.1.0.1（semi-avalonia 是它自己的原始碼），12.2.0 的答案一個專案都套不上，
+而 Semi 的差異大到版本之間很可能也不一樣。要接就先量那兩版（12.0.1 要 Avalonia 12.0.1 ＋ Irihi 0.4.0，12.1.0.1 要 Avalonia 12.1.0 ＋ Irihi 0.5.0）。
+
+### 語料：0 筆新 finding、退出碼一個都沒變
+
+套 SimpleTheme 的：netsparkle 四個範例 App、ILSpy、avalonia 的 PlatformSanityChecks 與 DesignerSupport.TestApp。
+netsparkle 名稱 5 處從「主題沒量過」變通過、大小 4 處改成「只寫了一個方向」；ILSpy 的理由換成「App.axaml 引了掃描範圍外的樣式」
+（以前是「別的主題」，現在主題認得了，卡住它的是那一件）；avalonia 1 處改擋著（專案樣式可能改了它）。凍結表兩列漂移（netsparkle、avalonia）。
+avalonia 的 ControlCatalog 把三套主題都放在 `Application.Resources` 裡、程式碼切換，照舊不判。
+
+### 變異驗過（九個）
+
+不認 SimpleTheme、兩套疊在一起照判、大小不看主題、Slider／SplitButton 的下限各拿掉、焦點不看主題、ComboBox 不放進關掉就看不見、
+NumericUpDown 那道門拿掉、元素找不到檔（`ThemeOf(e)` 回 null）—— 每一個都至少紅 1 條。
 
 ## .NET MAUI：名稱那四組接上（只量了 Windows，2026-12-22）
 

@@ -191,6 +191,22 @@ public static class AvaloniaNames
         _ => null,
     };
 
+    /// <summary>
+    /// **SimpleTheme 把明寫的 Width／Height 撐到多大**（第七輪，<c>facts/simple/avalonia-sizes.txt</c>，同一批 60 支探針）。
+    /// ⚠ 跟 FluentTheme 幾乎反過來：CheckBox、ComboBox、TextBox、NumericUpDown 都**沒有**下限，
+    ///   只有 Slider 的寬撐到 40、SplitButton 的高撐到 24。Min*、格子那兩件跟 FluentTheme 一樣（<c>SzMin_*</c> 32x26、<c>SzGrid_*</c> 同 <c>Sz_*</c>）。
+    /// </summary>
+    public static (double? Width, double? Height)? SimpleThemeMinimum(string control) => control switch
+    {
+        "Slider" => (40, null),
+        "SplitButton" => (null, 24),
+        _ => null,
+    };
+
+    /// <summary>照主題挑下限：<c>"SimpleTheme"</c> 走 <see cref="SimpleThemeMinimum"/>，其餘（FluentTheme）走 <see cref="ThemeMinimum(string)"/>。</summary>
+    public static (double? Width, double? Height)? ThemeMinimum(string control, string? theme) =>
+        theme == "SimpleTheme" ? SimpleThemeMinimum(control) : ThemeMinimum(control);
+
     /// <summary><see cref="ThemeMinimum"/> 量過的型別（含明寫的贏的那幾種）。target-size 的候選不在這裡面就擋著。</summary>
     public static readonly HashSet<string> SizeMeasured = new(StringComparer.Ordinal)
     {
@@ -307,5 +323,22 @@ public static class AvaloniaNames
     };
 
     /// <summary>焦點那一組認得的型別（專案自己的類別沿基底往上找到這裡面的第一個）。</summary>
+    /// <summary>
+    /// SimpleTheme 的焦點（第七輪，<c>facts/simple/avalonia-focus.txt</c>）。焦點框是一條細虛線（預設 Button 83～99 個像素，faint），
+    /// 關掉之後跟 FluentTheme 一樣是 none。⚠ 不一樣的三種：**ComboBox 關掉就看不見**（FluentTheme 上自己的框會變色）；
+    /// **NumericUpDown 開著關著都只動幾個像素**（trace）；TextBox、ListBox 照樣看得見。
+    /// </summary>
+    public static readonly HashSet<string> SimpleFocusOwnLook = new(StringComparer.Ordinal) { "TextBox", "ListBox" };
+
+    /// <summary>SimpleTheme 底下 <c>FocusAdorner="{x:Null}"</c> 之後一個像素都不變的型別：FluentTheme 那一份加 ComboBox。</summary>
+    public static readonly HashSet<string> SimpleFocusOffHides = new([.. FocusOffHides, "ComboBox"], StringComparer.Ordinal);
+
+    /// <summary>SimpleTheme 底下沒人關也幾乎看不見的型別（trace）：關不關都一樣，所以不是關掉的那一行的錯。</summary>
+    public static readonly HashSet<string> SimpleFocusFaint = new(StringComparer.Ordinal) { "NumericUpDown" };
+
+    /// <summary>照主題挑焦點的兩張表。</summary>
+    public static (HashSet<string> OwnLook, HashSet<string> OffHides) FocusTables(string? theme) =>
+        theme == "SimpleTheme" ? (SimpleFocusOwnLook, SimpleFocusOffHides) : (FocusOwnLook, FocusOffHides);
+
     public static bool FocusKnown(string control) => FocusOwnLook.Contains(control) || FocusOffHides.Contains(control) || KeyboardKnown(control);
 }

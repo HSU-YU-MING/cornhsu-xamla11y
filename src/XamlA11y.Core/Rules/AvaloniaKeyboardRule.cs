@@ -35,8 +35,8 @@ internal static class AvaloniaKeyboardRule
     // ── 理由（每一句都要在 Zh 裡有對應，AvaloniaKeyboardTests 從原始碼抽出來查）──
     private const string UnmeasuredHint = "this kind has not been measured on Avalonia";
     private const string FocusStyleHint = "a style or control theme in this project may change whether it can take focus";
-    private const string KeyThemeHint = "the App.axaml above it applies a theme other than FluentTheme, and the keyboard was measured with FluentTheme";
-    private const string KeyNoAppHint = "no App.axaml above it says which theme applies, and the keyboard was measured with FluentTheme";
+    private const string KeyThemeHint = "the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the keyboard was measured with those two";
+    private const string KeyNoAppHint = "no App.axaml above it says which theme applies, and the keyboard was measured with FluentTheme and SimpleTheme";
     private const string DefaultHint = "IsDefault or IsCancel may press it (not measured on Avalonia)";
     private const string HotKeyHint = "it has a HotKey, which has not been measured on this kind";
     private const string ViewControlHint = "AutomationProperties.AccessibilityView=\"Control\" puts it in the automation tree";

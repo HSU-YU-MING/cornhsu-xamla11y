@@ -196,7 +196,7 @@ internal static class Probes
 
     public static int Run(bool check, string? factsPath)
     {
-        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, FluentTheme, headless; probes {All.Length}" };
+        var lines = new List<string> { $"# Avalonia {typeof(Application).Assembly.GetName().Version}, {OracleApp.ThemeName}, headless; probes {All.Length}" };
         var panel = new StackPanel();
         var roots = new List<(string Id, Control? Root, string? Error)>();
         foreach (var (id, xaml) in All)

@@ -192,7 +192,7 @@ internal static class SizeRule
         var theme = fw switch
         {
             Fw.WinUi => WinUi.ThemeMinimum(e.Name.LocalName),
-            Fw.Avalonia => AvaloniaNames.ThemeMinimum(e.Name.LocalName),
+            Fw.Avalonia => AvaloniaNames.ThemeMinimum(e.Name.LocalName, AvaloniaNameRule.ThemeOf(ctx, e)),
             Fw.Maui => MauiNames.ThemeMinimum(e.Name.LocalName),
             _ => null,
         };

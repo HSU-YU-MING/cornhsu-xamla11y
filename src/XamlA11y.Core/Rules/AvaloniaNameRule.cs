@@ -32,9 +32,9 @@ internal static class AvaloniaNameRule
     private const string TemplatePartHint = "a part of a control template or a style; not measured on Avalonia";
     private const string AccessibilityViewHint = "AutomationProperties.AccessibilityView is set, which has not been measured on Avalonia";
     private const string UnmeasuredHint = "an Avalonia control no oracle probe has measured yet";
-    private const string OtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, and the names were measured with FluentTheme";
+    private const string OtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the names were measured with those two";
     private const string OutsideStylesHint = "the App.axaml above it includes styles from outside the scanned files";
-    private const string NoAppHint = "no App.axaml above it says which theme applies, and the names were measured with FluentTheme";
+    private const string NoAppHint = "no App.axaml above it says which theme applies, and the names were measured with FluentTheme and SimpleTheme";
     private const string OwnTemplateHint = "it sets its own Theme or Template, which may draw different text";
     private const string StyleHint = "a style or control theme in this project may change its content, template or name";
     private const string DataHint = "the name comes from data at run time";
@@ -52,12 +52,12 @@ internal static class AvaloniaNameRule
     private const string DensityHint = "the App.axaml above it sets FluentTheme's DensityStyle, and sizes were measured with the default density";
     private const string SizeTemplateHint = "a part of a control template or a style; sizes were not measured there on Avalonia";
     private const string SizeOwnTemplateHint = "it sets its own Theme or Template, which may change its minimum size";
-    private const string SizeThemeHint = "a ControlTheme in this project replaces this control's FluentTheme look, including its minimum size";
+    private const string SizeThemeHint = "a ControlTheme in this project replaces the look the theme gives this control, including its minimum size";
     private const string SizeStyleHint = "a style or control theme in this project may set it";
     // ⚠ 主題那兩句要換成講尺寸的版本：名稱那一支的句子寫「名稱是在 FluentTheme 底下量的」，拿來講 target-size 是錯的話
-    private const string SizeOtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, and the sizes were measured with FluentTheme";
-    private const string SizeNoAppHint = "no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme";
-    private const string SizeUnmeasuredHint = "an Avalonia control whose FluentTheme minimum size no oracle probe has measured yet";
+    private const string SizeOtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the sizes were measured with those two";
+    private const string SizeNoAppHint = "no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme and SimpleTheme";
+    private const string SizeUnmeasuredHint = "an Avalonia control whose minimum size under the theme no oracle probe has measured yet";
 
     /// <summary>target-size 的屬性：Avalonia 的檔只讀本地值；樣式可能設它的時候是讀不準（不是沒設）。</summary>
     internal static Resolved SizeValue(Context ctx, XElement e, string property)
@@ -159,8 +159,17 @@ internal static class AvaloniaNameRule
         return false;
     }
 
-    /// <summary>往上最近的 App.axaml 套的不是 FluentTheme（或看不出來）的理由；是 FluentTheme 就是 null。</summary>
+    /// <summary>往上最近的 App.axaml 套的不是量過的主題（FluentTheme、SimpleTheme），或看不出來的理由；量過的就是 null。</summary>
     internal static string? ThemeReason(Context ctx, string file) => Scope.Of(ctx.Project).ThemeReason(file);
+
+    /// <summary>
+    /// 這個檔套的是哪一套量過的主題：<c>"FluentTheme"</c>、<c>"SimpleTheme"</c>，不是量過的就是 null（<see cref="ThemeReason(Context, string)"/> 不是 null 的那些）。
+    /// 兩套的名稱、鍵盤、畫面的字量起來一樣（第七輪），不一樣的只有尺寸的下限與焦點框 —— 那兩組才問這一個。
+    /// </summary>
+    internal static string? ThemeOf(Context ctx, string file) => Scope.Of(ctx.Project).ThemeOf(file);
+
+    /// <summary><see cref="ThemeOf(Context, string)"/>，從元素找它所在的檔（target-size 的下限算在拿不到檔名的地方）。</summary>
+    internal static string? ThemeOf(Context ctx, XElement e) => Scope.Of(ctx.Project).ThemeOf(e);
 
     /// <summary>專案的樣式可能把它藏起來或停用嗎（名稱一樣那一組用）。</summary>
     internal static bool StyleMayHide(Context ctx, XElement e) => Scope.Of(ctx.Project).StyleMayHide(e);
@@ -538,6 +547,8 @@ internal static class AvaloniaNameRule
     {
         private static readonly ConditionalWeakTable<Project, Scope> Cache = [];
         private readonly Dictionary<string, string?> _apps = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string?> _themes = new(StringComparer.Ordinal);
+        private readonly Dictionary<XDocument, string> _files = [];
         private readonly List<(string[] Alternatives, HashSet<string> Sets)> _styles = [];
         private readonly Dictionary<string, string?> _density = new(StringComparer.Ordinal);
         private readonly HashSet<string> _typedThemes = new(StringComparer.Ordinal);
@@ -565,6 +576,8 @@ internal static class AvaloniaNameRule
             var scope = new Scope();
             var rels = project.AvaloniaDocs.Select(d => d.File.Replace('\\', '/')).ToList();
             foreach (var d in project.AvaloniaDocs)
+                if (d.Root.Document is { } doc) scope._files[doc] = d.File;
+            foreach (var d in project.AvaloniaDocs)
             {
                 var root = d.Root;
                 if (root.Name != Ava + "Application") continue;
@@ -572,6 +585,7 @@ internal static class AvaloniaNameRule
                 string? reason = null;
                 var styles = root.Element(Ava + "Application.Styles");
                 var fluent = false;
+                var simple = false;
                 foreach (var s in styles?.Elements() ?? [])
                 {
                     if (s.Name == Ava + "FluentTheme")
@@ -580,14 +594,18 @@ internal static class AvaloniaNameRule
                         // ⚠ 尺寸是用預設密度量的；Compact 會把 MinHeight 調小（沒量過）
                         if ((string?)s.Attribute("DensityStyle") is { } density && density.Trim() != "Normal") scope._density[Dir(rel)] = DensityHint;
                     }
+                    // ⚠ SimpleTheme 第七輪量過（2026-12-23）：名稱、鍵盤、畫面的字跟 FluentTheme 一樣，尺寸與焦點框各有自己的表
+                    else if (s.Name == Ava + "SimpleTheme") simple = true;
                     else if (s.Name == Ava + "StyleInclude")
                     {
                         if (!Inside((string?)s.Attribute("Source"), rels)) reason ??= OutsideStylesHint;
                     }
                     else if (s.Name != Ava + "Style" && s.Name != Ava + "Styles") reason ??= OtherThemeHint;
                 }
-                if (!fluent) reason ??= styles is null ? NoAppHint : OtherThemeHint;
+                if (!fluent && !simple) reason ??= styles is null ? NoAppHint : OtherThemeHint;
+                if (fluent && simple) reason ??= OtherThemeHint;   // 兩套疊在一起沒量過
                 scope._apps[Dir(rel)] = reason;
+                scope._themes[Dir(rel)] = reason is not null ? null : fluent ? "FluentTheme" : "SimpleTheme";
             }
 
             var memo = new Expansion();
@@ -763,6 +781,11 @@ internal static class AvaloniaNameRule
             }
             return false;
         }
+
+        public string? ThemeOf(string file) =>
+            ThemeReason(file) is null && AppOf(file.Replace('\\', '/')) is { } app ? _themes[app] : null;
+
+        public string? ThemeOf(XElement e) => e.Document is { } doc && _files.TryGetValue(doc, out var file) ? ThemeOf(file) : null;
 
         public bool ReplacesTheme(string control) => _typedThemes.Contains(control);
 
