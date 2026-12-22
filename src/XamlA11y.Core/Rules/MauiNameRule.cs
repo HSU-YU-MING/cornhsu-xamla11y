@@ -7,12 +7,14 @@ namespace XamlA11y.Core.Rules;
 
 /// <summary>
 /// **.NET MAUI 的檔上，哪幾組檢查真的跑過。** 給 `Trust` 與報告算「N 組跑了、M 組沒跑」用。
-/// ⚠ 只有名稱那四組（<c>prototype/MauiOracle/facts/maui-names.txt</c>，Windows 上量的）。
-/// 其餘幾組在 MAUI 上一條都沒量過，**不要為了讓那道門不開火往這裡加**。
+/// 名稱那四組是 <c>facts/maui-names.txt</c>，其餘七組是 <c>facts/maui-measure.txt</c>（Measure.xaml），都是 Windows 上量的。
+/// ⚠ 有三組在 MAUI 上**跑了但永遠沒有候選**（量出來的，不是沒做）：tab-order 與 silent-stops 要作者寫得出「讓它停／不停」，
+///   而 MAUI 10 沒有 IsTabStop、TabIndex；focus 要作者寫得出「關掉焦點框」，而 MAUI 沒有那個開關（透明底、無框線、
+///   Focused 視覺狀態量過都還看得見）。**不要為了讓那道門不開火往這裡加**，也不要因為它們沒候選就拿掉。
 /// </summary>
 public static class MauiRules
 {
-    public static readonly string[] Ran = [.. WinUiNameRule.Reports];
+    public static readonly string[] Ran = [.. WinUiNameRule.Reports, Checks.TargetSize, Checks.Mouse, Checks.TabOrder, Checks.SilentStops, Checks.Focus, Checks.VisibleText, Checks.SameNames];
 }
 
 /// <summary>
@@ -299,6 +301,116 @@ internal static class MauiNameRule
         return null;
     }
 
+    // ── 名稱以外那七組共用的讀法 ──
+
+    private const string SizeStyleHint = "a style in this project may set its size";
+    internal const string SizeTemplateHint = "a part of a control template or a style; not measured on .NET MAUI";
+    internal const string SizeOwnTemplateHint = "it sets its own ControlTemplate, which may draw it at another size";
+
+    /// <summary>SizeRule 用 WPF 的屬性名問，MAUI 的叫 *Request。</summary>
+    private static string MauiProperty(string property) => property switch
+    {
+        "Width" => "WidthRequest",
+        "Height" => "HeightRequest",
+        "MinWidth" => "MinimumWidthRequest",
+        "MinHeight" => "MinimumHeightRequest",
+        "MaxWidth" => "MaximumWidthRequest",
+        "MaxHeight" => "MaximumHeightRequest",
+        _ => property,
+    };
+
+    /// <summary>
+    /// target-size 讀的值：**只讀本地值**（屬性或屬性元素）。標記延伸（OnPlatform、OnIdiom、資源、綁定）、屬性元素裡放元素 → 讀不準；
+    /// 沒寫而專案的樣式可能設 → 讀不準（不是沒設）；負數（MAUI 的 -1 = 沒設）→ 沒設。
+    /// ⚠ 不走 WPF 的 <c>StyleIndex</c>：它的資源查找會把混用 repo 裡 WPF 的資源解給 MAUI 的元素（Avalonia 那一支同一個理由）。
+    /// </summary>
+    internal static Resolved SizeValue(Context ctx, XElement e, string property)
+    {
+        var p = MauiProperty(property);
+        var a = (string?)e.Attribute(p);
+        if (a is null && Prop(e, p) is { } slot)
+        {
+            if (slot.HasElements) return new Resolved(ResolveKind.Unreadable, Why: PlatformHint);
+            a = slot.Value;
+        }
+        if (a is not null)
+        {
+            if (Markup.IsMarkup(a)) return new Resolved(ResolveKind.Unreadable, Why: MarkupHint);
+            if (SizeRule.Number(a) is < 0) return Resolved.NotSet;
+            return new Resolved(ResolveKind.Value, a.Trim(), Origin: e);
+        }
+        return Styles.Of(ctx.Project).MaySet(e, new HashSet<string>(StringComparer.Ordinal) { p }) ? new Resolved(ResolveKind.Unreadable, Why: SizeStyleHint) : Resolved.NotSet;
+    }
+
+    /// <summary>target-size 在 MAUI 上的門（只對已經是候選的元素問）。回 (理由, 是不是擋著)；null = 照判。</summary>
+    internal static (string Why, bool Blocked)? SizeGate(XElement e)
+    {
+        if (e.Ancestors().Any(a => a.Name.LocalName is "ControlTemplate" or "Style" or "Setter")) return (SizeTemplateHint, false);
+        if (e.Attribute("ControlTemplate") is not null || Prop(e, "ControlTemplate") is not null) return (SizeOwnTemplateHint, true);
+        return null;
+    }
+
+    /// <summary>MAUI 的縮放、旋轉寫在元素自己的屬性上（Scale、ScaleX、Rotation…），自己或祖先有就排出來的大小不是寫的那個。</summary>
+    internal static bool Transformed(XElement e) =>
+        e.AncestorsAndSelf().Any(a => a.Attributes().Any(x => x.Name.LocalName is "Scale" or "ScaleX" or "ScaleY" or "Rotation" or "RotationX" or "RotationY"));
+
+    /// <summary>名稱含畫面的字、名稱一樣：讀不準的不是候選（範本與樣式裡的、專案樣式改了名稱相關的屬性、自己換範本）。</summary>
+    internal static bool Comparable(Context ctx, XElement e)
+    {
+        if (e.Name.Namespace != Maui) return false;
+        if (e.Ancestors().Any(a => a.Name.LocalName is "ControlTemplate" or "Style" or "Setter")) return false;
+        if (e.Attribute("ControlTemplate") is not null || Prop(e, "ControlTemplate") is not null) return false;
+        if (e.Attribute("AutomationProperties.IsInAccessibleTree") is not null) return false;
+        return Styles.Of(ctx.Project).Why(e) is null;
+    }
+
+    /// <summary>
+    /// 念出來的名稱（量過的順序）：Description（不是空字串）贏過一切，沒有才看那個型別自己的那一格（Text、Placeholder、Title、
+    /// RadioButton 的字串內容）。綁定、資源、讀不懂、沒有字 → null。只回答這幾種，其餘（沒有自己的字、型別名）→ null。
+    /// </summary>
+    internal static string? SpokenName(XElement e)
+    {
+        var desc = Value(e, "SemanticProperties.Description");
+        if (desc.Why is not null) return null;
+        if (MauiNames.DescriptionCounts(desc.Text)) return desc.Text;
+        var r = MauiNames.Sources.GetValueOrDefault(e.Name.LocalName) switch
+        {
+            MauiSource.Text => Value(e, "Text"),
+            MauiSource.Placeholder => Value(e, "Placeholder"),
+            MauiSource.Title => Value(e, "Title"),
+            MauiSource.Content => StringContent(e) is { } s ? new Read(s, null) : new Read(null, MarkupHint),
+            _ => new Read(null, MarkupHint),
+        };
+        return r.Why is null && !string.IsNullOrEmpty(r.Text) ? r.Text : null;
+    }
+
+    /// <summary>明寫的 Description（字面值、不是空字串）；沒有、綁定、讀不懂 → null。</summary>
+    internal static string? WrittenDescription(XElement e)
+    {
+        var desc = Value(e, "SemanticProperties.Description");
+        return desc.Why is null && MauiNames.DescriptionCounts(desc.Text) ? desc.Text : null;
+    }
+
+    /// <summary>畫在按鈕上的字：Button 的 Text、RadioButton 的字串 Content（屬性或屬性元素的字）。綁定、元素、沒寫 → null。</summary>
+    internal static string? DrawnText(XElement e) => e.Name.LocalName switch
+    {
+        "Button" => Value(e, "Text") is { Why: null, Text: { Length: > 0 } t } ? t : null,
+        "RadioButton" => StringContent(e),
+        _ => null,
+    };
+
+    private static string? StringContent(XElement e)
+    {
+        var attr = (string?)e.Attribute("Content");
+        if (attr is not null) return Markup.IsMarkup(attr) ? null : Markup.Literal(attr) is { Length: > 0 } l ? l : null;
+        var slot = Prop(e, "Content");
+        if (slot is not null) return slot.HasElements || slot.Value.Length == 0 ? null : slot.Value;
+        return null;
+    }
+
+    /// <summary>專案的樣式可能設這幾個屬性之一嗎（鍵盤、名稱一樣用）。</summary>
+    internal static bool StyleMaySet(Context ctx, XElement e, IReadOnlySet<string> properties) => Styles.Of(ctx.Project).MaySet(e, properties);
+
     // ── 讀一個屬性的值 ──
 
     private readonly record struct Read(string? Text, string? Why);
@@ -418,34 +530,47 @@ internal static class MauiNameRule
         }
 
         /// <summary>擋著的理由；樣式不碰名稱相關的屬性回 null。</summary>
+        /// <summary>可能設這幾個屬性之一嗎：自己的 &lt;X.Style&gt;、隱含的、具名的（含 BasedOn）；具名的找不到、標記不是資源 → 當成可能（多算只會少判）。</summary>
+        public bool MaySet(XElement e, IReadOnlySet<string> properties)
+        {
+            var seen = new HashSet<XElement>(ReferenceEqualityComparer.Instance);
+            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, e, 0, seen, properties);
+            if (_implicit.TryGetValue(e.Name.LocalName, out var imp) && imp.Any(s => Reaches(s, e) && Sets(s.Style, e, 0, seen, properties))) return true;
+            var style = (string?)e.Attribute("Style");
+            if (style is null) return false;
+            if (Markup.ExtensionName(style) is not ("StaticResource" or "DynamicResource")) return true;
+            if (Keyed(Markup.ExtensionBody(style).Trim(), e) is not { } found) return true;
+            return found.Any(s => Sets(s, e, 0, seen, properties));
+        }
+
         public string? Why(XElement e)
         {
             // 一次 Why 共用一份「走過的樣式」：同一個鍵可以有好幾份，只限深度的話是 k^10（坑 25 的形狀）
             var seen = new HashSet<XElement>(ReferenceEqualityComparer.Instance);
-            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, e, 0, seen) ? StyleHint : null;
-            if (_implicit.TryGetValue(e.Name.LocalName, out var imp) && imp.Any(s => Reaches(s, e) && Sets(s.Style, e, 0, seen))) return StyleHint;
+            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, e, 0, seen, MauiNames.NameProperties) ? StyleHint : null;
+            if (_implicit.TryGetValue(e.Name.LocalName, out var imp) && imp.Any(s => Reaches(s, e) && Sets(s.Style, e, 0, seen, MauiNames.NameProperties))) return StyleHint;
             var style = (string?)e.Attribute("Style");
             if (style is null) return null;
             if (Markup.ExtensionName(style) is not ("StaticResource" or "DynamicResource")) return OutsideStyleHint;
             var key = Markup.ExtensionBody(style).Trim();
             if (Keyed(key, e) is not { } found) return OutsideStyleHint;
-            return found.Any(s => Sets(s, e, 0, seen)) ? StyleHint : null;
+            return found.Any(s => Sets(s, e, 0, seen, MauiNames.NameProperties)) ? StyleHint : null;
         }
 
         /// <summary>走過的不再走：它要嘛回了 false，要嘛整個 Why 已經因為 true 結束了。</summary>
-        private bool Sets(XElement s, XElement e, int depth, HashSet<XElement> seen)
+        private bool Sets(XElement s, XElement e, int depth, HashSet<XElement> seen, IReadOnlySet<string> properties)
         {
             if (depth > 10) return true;
             if (!seen.Add(s)) return false;
             // 觸發器、視覺狀態裡的 Setter 也算（執行時會換掉那段字）
             foreach (var setter in s.Descendants(Maui + "Setter"))
-                if ((string?)setter.Attribute("Property") is { } prop && MauiNames.NameProperties.Contains(prop.Trim())) return true;
+                if ((string?)setter.Attribute("Property") is { } prop && properties.Contains(prop.Trim())) return true;
             if ((string?)s.Attribute("BasedOn") is { } basedOn)
             {
                 if (Markup.ExtensionName(basedOn) is not ("StaticResource" or "DynamicResource")) return true;
                 var key = Markup.ExtensionBody(basedOn).Trim();
                 if (Keyed(key, e) is not { } parents) return true;
-                return parents.Any(p => Sets(p, e, depth + 1, seen));
+                return parents.Any(p => Sets(p, e, depth + 1, seen, properties));
             }
             return false;
         }

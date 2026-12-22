@@ -141,4 +141,44 @@ public static class MauiNames
 
     /// <summary><c>SemanticProperties.Description</c> 算不算寫了：空字串不算（P_ButtonDescEmpty），一個空白算（P_ButtonDescSpace）。</summary>
     public static bool DescriptionCounts(string? value) => !string.IsNullOrEmpty(value);
+
+    // ── 名稱以外那七組（MauiOracle 的 Measure.xaml，facts/maui-measure.txt，只量了 Windows）──
+
+    /// <summary>
+    /// target-size 的候選（每一種都量過 <c>Sz_</c>／<c>SzMin_</c>／<c>SzGrid_</c>／<c>SzBare_</c> 四支）。
+    /// Slider 不在這裡：跟 WPF、WinUI、Avalonia 一樣只當鄰居（拖的是滑桿上的那一顆，不是整條）。
+    /// </summary>
+    public static readonly IReadOnlySet<string> SizeTargets = new HashSet<string>(StringComparer.Ordinal)
+        { "Button", "ImageButton", "CheckBox", "RadioButton", "Switch", "Entry", "Editor", "Picker", "DatePicker", "TimePicker", "SearchBar", "Stepper" };
+
+    /// <summary>
+    /// 明寫 <c>WidthRequest="20" HeightRequest="20"</c> 之後，Windows 的預設樣式把它撐到多大（size|Sz_*）：
+    /// CheckBox 120×32、RadioButton 寬 120、Entry／Editor 64×32（底下是 WinUI 的 CheckBox、RadioButton、TextBox，跟 WinUI 那張同一組數字）。
+    /// 其餘（含 Picker、DatePicker、SearchBar、Switch、Stepper）明寫的 20 贏。
+    /// ⚠ 專案寫了 <c>MinimumWidthRequest</c>／<c>MinimumHeightRequest</c> 就沒有下限：SzMin_* 全部是 32×26（本地值贏過樣式的 Setter）。
+    /// </summary>
+    public static (double? Width, double? Height)? ThemeMinimum(string control) => control switch
+    {
+        "CheckBox" => (120, 32),
+        "RadioButton" => (120, null),
+        "Entry" or "Editor" => (64, 32),
+        _ => null,
+    };
+
+    /// <summary>真的按 Tab 停得到的（tab|NNN 那幾列）。停在它們裡面的（TimePicker、SearchBar、Stepper 的兩顆鈕）也算。</summary>
+    public static readonly IReadOnlySet<string> TabStops = new HashSet<string>(StringComparer.Ordinal)
+        { "Button", "ImageButton", "CheckBox", "RadioButton", "Switch", "Entry", "Editor", "Picker", "DatePicker", "TimePicker", "SearchBar", "Slider", "Stepper" };
+
+    /// <summary>
+    /// 掛了 TapGestureRecognizer（或 PointerGestureRecognizer）、**真的按 Tab 停不到**的（act|Kb_Tap* 都是 not-a-control 或 not-focused，
+    /// tab| 那一串裡一個都沒有）。MAUI 10 沒有 <c>IsTabStop</c>／<c>TabIndex</c>，所以 XAML 裡沒有辦法讓它們停。
+    /// </summary>
+    public static readonly IReadOnlySet<string> NotTabStops = new HashSet<string>(StringComparer.Ordinal)
+        { "Label", "Span", "Image", "Border", "Frame", "BoxView", "ContentView", "Grid", "VerticalStackLayout", "HorizontalStackLayout",
+          "StackLayout", "AbsoluteLayout", "FlexLayout", "ScrollView", "SwipeView", "Rectangle", "Ellipse", "GraphicsView" };
+
+    /// <summary>
+    /// 專案自己的類別沿 C# 基底走到這幾種就停（<see cref="NotTabStops"/> 加 <see cref="TabStops"/>，再加範本型的 TemplatedView／ContentPage 不算）。
+    /// </summary>
+    public static bool KeyboardKnown(string control) => NotTabStops.Contains(control) || TabStops.Contains(control);
 }

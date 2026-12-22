@@ -139,7 +139,7 @@ public sealed class AuditResult
     /// （跟 XamlFit 同一條：分析了才不算外來；它的 Avalonia 要設了字型才分析）。
     /// </summary>
     public IReadOnlyList<string> AvaloniaMeasured { get; init; } = [];
-    /// <summary>.NET MAUI 的檔：只跑了名稱那四組（<c>MauiRules.Ran</c>，只量了 Windows）。是 Foreign 的子集。</summary>
+    /// <summary>.NET MAUI 的檔：十一組都跑（<c>MauiRules.Ran</c>），但只量了 Windows，所以還是 Foreign 的子集（不算進分母）。欄位名是歷史。</summary>
     public IReadOnlyList<string> MauiNamed { get; init; } = [];
     public required IReadOnlyList<ThemeUse> Themes { get; init; }
     /// <summary>不認得的控制項 → 卡住幾個位置。</summary>

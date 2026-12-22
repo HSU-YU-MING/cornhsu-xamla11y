@@ -119,7 +119,9 @@ internal static class Usage
             o.WriteLine(avSkipped.Length == 0
                 ? $"  讀，{avRan.Length} 組都查          Avalonia（每一組都量過 Avalonia，見下面）"
                 : $"  讀，但只查 {avRan.Length} 組       Avalonia（量過的那幾組；其餘 {avSkipped.Length} 組不跑，見下面）");
-            o.WriteLine($"  讀，但只查 {mauiRan.Length} 組       .NET MAUI（只量了 Windows；其餘 {mauiSkipped.Length} 組不跑，見下面）");
+            o.WriteLine(mauiSkipped.Length == 0
+                ? $"  讀，{mauiRan.Length} 組都查          .NET MAUI（每一組都量過，但只量了 Windows，見下面）"
+                : $"  讀，但只查 {mauiRan.Length} 組       .NET MAUI（只量了 Windows；其餘 {mauiSkipped.Length} 組不跑，見下面）");
             o.WriteLine("  找到、點名、不稽核    Xamarin.Forms");
             o.WriteLine("  .xaml 與 .axaml 都會掃。.axaml 是 Avalonia 的慣用副檔名 —— 從來不看它的工具會對一個");
             o.WriteLine("  Avalonia 專案說「找不到 XAML 檔」，而那句話跟「你把路徑打錯了」長得一模一樣。");
@@ -169,9 +171,16 @@ internal static class Usage
             o.WriteLine("  CheckBox、Switch、Slider、ImageButton 只能靠 Description；用 ItemTemplate 的 CollectionView 每一項念型別名，");
             o.WriteLine("  除非範本最外層有 Description；ToolbarItem 與選單的項目只認 Text（Description 沒有作用）；");
             o.WriteLine("  TableView 的每一格都念自己的型別名，不管寫了什麼；SwipeItem 上不了 UI Automation 樹。");
-            o.WriteLine($"  在 .NET MAUI 上會跑的 {mauiRan.Length} 組：{string.Join("、", mauiRan.Select(c => c.Zh))}；其餘 {mauiSkipped.Length} 組一條都不跑，");
-            o.WriteLine("  所以整包都是 MAUI 的專案照樣回 exit 3。Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的");
-            o.WriteLine("  handler，沒量過 —— finding 講的都是「在 Windows 上」。");
+            o.WriteLine("  其餘幾組在同一個視窗裡另開一頁量：明寫 WidthRequest=\"20\" 的 CheckBox 排出來是 120×32、RadioButton 寬 120、");
+            o.WriteLine("  Entry 與 Editor 64×32，其餘就是 20（寫了 MinimumWidthRequest 就沒有下限）；StackLayout 的 Spacing 預設 0；");
+            o.WriteLine("  真的按 Tab、Enter、空白鍵量過：掛 TapGestureRecognizer 的 Label、Image、Border、Grid、各種 Layout 一個都停不到；");
+            o.WriteLine("  MAUI 10 沒有 IsTabStop、TabIndex，也沒有關掉焦點框的開關（拍過焦點移進來前後的像素，只有 Stepper 的外框不變），");
+            o.WriteLine("  所以 Tab 到不了、停到了卻沒聲音、焦點看得見這三組跑了也幾乎沒有候選；Description 是名稱、畫面照樣畫 Text。");
+            if (mauiSkipped.Length == 0)
+                o.WriteLine($"  {mauiRan.Length} 組都在 .NET MAUI 上跑，但只量了 Windows，所以 MAUI 的檔不算進分析得到的那一份，整包都是 MAUI 的專案照樣回 exit 3。");
+            else
+                o.WriteLine($"  在 .NET MAUI 上會跑的 {mauiRan.Length} 組：{string.Join("、", mauiRan.Select(c => c.Zh))}；其餘 {mauiSkipped.Length} 組一條都不跑，所以整包都是 MAUI 的專案照樣回 exit 3。");
+            o.WriteLine("  Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的 handler，沒量過 —— finding 講的都是「在 Windows 上」。");
         }
         else
         {
@@ -182,7 +191,9 @@ internal static class Usage
             o.WriteLine(avSkipped.Length == 0
                 ? $"  reads, all {avRan.Length} groups          Avalonia (every group was measured on Avalonia, see below)"
                 : $"  reads, {avRan.Length} groups only         Avalonia (the groups measured on Avalonia; the other {avSkipped.Length} do not run, see below)");
-            o.WriteLine($"  reads, {mauiRan.Length} groups only         .NET MAUI (measured on Windows only; the other {mauiSkipped.Length} do not run, see below)");
+            o.WriteLine(mauiSkipped.Length == 0
+                ? $"  reads, all {mauiRan.Length} groups          .NET MAUI (every group was measured, on Windows only, see below)"
+                : $"  reads, {mauiRan.Length} groups only         .NET MAUI (measured on Windows only; the other {mauiSkipped.Length} do not run, see below)");
             o.WriteLine("  found, named, not audited    Xamarin.Forms");
             o.WriteLine("  Both .xaml and .axaml are scanned. .axaml is Avalonia's own extension, and a tool that");
             o.WriteLine("  never looks at it tells an Avalonia project 'no XAML files found' — which reads exactly");
@@ -247,9 +258,18 @@ internal static class Usage
             o.WriteLine("  the template's root has a Description; a ToolbarItem or a menu item is named only by its Text");
             o.WriteLine("  (Description does nothing on it); every cell of a TableView reads its own type name whatever it sets;");
             o.WriteLine("  and a SwipeItem never reaches the UI Automation tree.");
-            o.WriteLine($"  The {mauiRan.Length} group(s) that run on .NET MAUI: {string.Join(", ", mauiRan.Select(c => c.En))}; the other {mauiSkipped.Length} do not run at all,");
-            o.WriteLine("  so a project that is entirely MAUI still gives exit 3. Android (TalkBack), iOS and Mac Catalyst");
-            o.WriteLine("  (VoiceOver) use other handlers and were not measured: findings say \"on Windows\".");
+            o.WriteLine("  The other groups were measured on a second page in the same window: a CheckBox written WidthRequest=\"20\"");
+            o.WriteLine("  lays out 120x32, a RadioButton 120 wide, an Entry or Editor 64x32, the rest 20 (MinimumWidthRequest turns");
+            o.WriteLine("  the floor off); StackLayout Spacing defaults to 0; real Tab, Enter and Space presses never stop on a Label,");
+            o.WriteLine("  Image, Border, Grid or layout with a TapGestureRecognizer; MAUI 10 has no IsTabStop, no TabIndex and no");
+            o.WriteLine("  switch that turns the focus visual off (pixels compared before and after focus: only the Stepper frame stays the same), so");
+            o.WriteLine("  tab order, silent stops and visible focus run but almost never have candidates; a Description is the name");
+            o.WriteLine("  while the Text is still drawn.");
+            if (mauiSkipped.Length == 0)
+                o.WriteLine($"  All {mauiRan.Length} groups run on .NET MAUI files, but they were measured on Windows only, so MAUI files do not count toward the share this tool analyses and a project that is entirely MAUI still gives exit 3.");
+            else
+                o.WriteLine($"  The {mauiRan.Length} group(s) that run on .NET MAUI: {string.Join(", ", mauiRan.Select(c => c.En))}; the other {mauiSkipped.Length} do not run at all, so a project that is entirely MAUI still gives exit 3.");
+            o.WriteLine("  Android (TalkBack), iOS and Mac Catalyst (VoiceOver) use other handlers and were not measured: findings say \"on Windows\".");
         }
 
         void One(Kind k)

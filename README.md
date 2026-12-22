@@ -161,7 +161,7 @@ xamla11y --rules      # the frameworks section is in here, next to what it looks
 | **reads** | WPF |
 | **reads, the groups measured on WinUI** | WinUI/UWP |
 | **reads, the groups measured on Avalonia** | Avalonia |
-| **reads, the four name groups measured on .NET MAUI (Windows only)** | .NET MAUI |
+| **reads, every group, measured on .NET MAUI (Windows only)** | .NET MAUI |
 | **found, named, not audited** | Xamarin.Forms |
 
 Both `.xaml` and `.axaml` are scanned. `.axaml` is Avalonia's own extension. A tool that never
@@ -235,7 +235,15 @@ reads as the type name `Microsoft.Maui.Controls.Platform.ItemTemplateContext` un
 `Description`. A `ToolbarItem` or a menu item (`MenuFlyoutItem`, `MenuBarItem`) is named only by its `Text` —
 `Description` does nothing on them. In a `TableView` every cell reads its own type name (`Microsoft.Maui.Controls.TextCell`, …)
 whatever it sets, and a `SwipeItem` never reaches the UI Automation tree.
-Only those four name groups run on MAUI files, so a project that is entirely MAUI still gives exit 3.
+The other seven groups were measured the same way (`prototype/MauiOracle/facts/maui-measure.txt`). An explicit
+`WidthRequest`/`HeightRequest` is what gets laid out, except that the theme stretches a `CheckBox` to 120×32, a
+`RadioButton` to 120 wide and an `Entry` or `Editor` to 64×32 — unless the page sets `MinimumWidthRequest`/`MinimumHeightRequest`;
+a `StackLayout`'s `Spacing` is 0 unless set, and margins add up. A `Label`, `Image`, `Border`, `Grid` or any other
+layout with a `TapGestureRecognizer` or `PointerGestureRecognizer` is never a Tab stop: the keyboard cannot reach
+it. .NET MAUI 10 has no `IsTabStop`, `TabIndex` or switch that turns the focus visual off, so those groups find
+almost nothing to check. A `Button` whose `Description` differs from the `Text` it draws is `name-differs`.
+Every group runs on MAUI files, but they were measured on Windows only, so MAUI files do not count toward the share
+of the project this tool analyses: a project that is entirely MAUI still gives exit 3.
 On Android (TalkBack), iOS and Mac Catalyst (VoiceOver) MAUI uses other handlers, which this machine cannot measure —
 every MAUI finding says *on Windows*.
 

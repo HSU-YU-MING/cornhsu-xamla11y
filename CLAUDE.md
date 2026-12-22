@@ -42,6 +42,7 @@
 | Avalonia 的名稱含畫面的字、名稱一樣 | `Rules/AvaloniaVisibleTextRule.cs`、`Rules/AvaloniaSameNameRule.cs`＋`AvaloniaNames.Drawn`，真值 `prototype/AvaloniaOracle/facts/avalonia-texts.txt`（`--texts` 重量，`AvaloniaTextRulesTests` 逐支對），見「Avalonia：名稱含畫面的字、名稱一樣接上」 |
 | Avalonia 的焦點看得見 | `Rules/AvaloniaFocusRule.cs`＋`AvaloniaNames.FocusOwnLook`／`FocusOffHides`，真值 `prototype/AvaloniaOracle/facts/avalonia-focus.txt`（`--focus` 重量，`AvaloniaFocusTests` 逐支對），見「Avalonia：焦點看得見接上」 |
 | .NET MAUI 的名稱（名稱那四組，只量了 Windows） | `Rules/MauiNameRule.cs`＋`Analysis/MauiNames.cs`，真值 `prototype/MauiOracle/facts/maui-names.txt`（`MauiNameTests` 逐支對），見「.NET MAUI：名稱那四組接上」 |
+| .NET MAUI 的其餘七組（大小、鍵盤三組、焦點、名稱含畫面的字、名稱一樣） | `SizeRule`（`Fw.Maui`）、`Rules/MauiKeyboardRule.cs`、`MauiVisibleTextRule.cs`、`MauiSameNameRule.cs`＋`MauiNames` 的表，真值 `prototype/MauiOracle/facts/maui-measure.txt`（`measure.ps1`，`MauiMeasureTests` 逐列對），見「.NET MAUI：其餘七組接上」 |
 | 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
 **名字只有一套**：一種問題一個 slug（`missing-name`…，18 種），收成四組（念不出來、鍵盤到不了、看不到焦點、太小）。
@@ -1761,6 +1762,7 @@ ControlTheme 當確定、預設停不到的不看 Focusable、祖先 IsVisible �
 ### 那道 exit 3 的門照舊
 
 其餘七組是對 WPF 量的，MAUI 的檔照舊是外來檔，純 MAUI 專案 exit 3，理由講「4 組跑了、7 組沒跑」（`MauiRules.Ran` 是真相源）。
+⚠ 2026-12-23 其餘七組也接上了，見「.NET MAUI：其餘七組接上」；分母照舊不動。
 Android、iOS、Mac Catalyst 走別的 handler，**這台機器量不了**，所以每一句訊息都帶「on Windows」。
 
 ### 語料
@@ -1807,6 +1809,55 @@ TableView 外的 EntryCell 照判、工具列給「去用 Description」的建�
 
 Android、iOS、Mac Catalyst；`MenuItem`（格子的 ContextActions）；`SwitchCell` 裡那顆開關自己的名稱（傾印看到是空的，沒凍、沒報 —— 格子那一筆已經在 TableView 上）；
 `DataTemplateSelector`；`EntryCell` 上的 `Description`。
+
+## .NET MAUI：其餘七組接上（只量了 Windows，2026-12-23）
+
+規則：target-size 照用 `SizeRule`（`Fw.Maui`，值從 `MauiNameRule.SizeValue` 讀、門是 `SizeGate`／`Transformed`），
+鍵盤在 `Rules/MauiKeyboardRule.cs`，名稱含畫面的字在 `Rules/MauiVisibleTextRule.cs`，名稱一樣在 `Rules/MauiSameNameRule.cs`；
+表在 `MauiNames`（`SizeTargets`、`ThemeMinimum`、`TabStops`、`NotTabStops`）。
+真值是 `prototype/MauiOracle/Measure.xaml`（`MAUIORACLE_MEASURE=1` 開那一頁），`powershell -File prototype/MauiOracle/measure.ps1` 比對、
+`-Update` 重貼 `facts/maui-measure.txt`（286 列；`-NoBuild` 只在確定 exe 是新的時候用，坑 102）。
+`MauiMeasureTests` 拿凍結檔逐列對：`size|` 對下限與候選表（兩個方向）、`pos|` 對間距、`tab|`／`act|` 對兩張鍵盤表（兩個方向），
+並把整份 `Measure.xaml` 交給規則，每一支量到停不到的點擊探針都要報 `mouse-only`。
+
+### 量到的
+
+| | 結果 |
+|---|---|
+| 明寫 `WidthRequest="20" HeightRequest="20"`（`Sz_*`） | CheckBox 120×32、RadioButton 120×20、Entry／Editor 64×32，其餘就是 20×20 |
+| 另寫 `MinimumWidthRequest="32" MinimumHeightRequest="26"`（`SzMin_*`） | 全部 32×26：本地的 Minimum*Request 贏過主題 |
+| 擺在 10×10 的 Grid 格子（`SzGrid_*`） | 跟 `Sz_*` 一樣：格子不卡明寫的大小 |
+| 兩顆 20 寬的鈕（`Gap_*`） | StackLayout 家族 `Spacing` 預設 0；`Spacing="3"` ＋ 兩邊 Margin 5、2 = 10；FlexLayout 0 但會換行換方向，不判 |
+| 真的按 Tab（`tab|`） | 13 種停得到（Stepper 自己與裡面那兩顆鈕各記一列）；`TimePicker`、`SearchBar` 停在裡面那一個 |
+| 掛 Tap／Pointer 辨識器的（`act|`） | Label、Span、Image、Border、Frame、BoxView、ContentView、各種版面 → UIA 上不是控制項；ScrollView、SwipeView、Rectangle、Ellipse、GraphicsView → 焦點進不去。**一個都停不到** |
+| 焦點（`focus|`） | 15 種看得見，`Stepper` 外框那一格不變（框架自己的，專案改不了，所以不是候選）；MAUI 10 沒有 `IsTabStop`、`TabIndex`，也沒有關掉焦點框的開關 |
+| 名稱與畫面的字（`name|`、`drawn|`） | Button 畫 `Text`、RadioButton 畫字串 `Content`（`TextTransform` 照轉）；名稱是 `Description`（有寫的話） |
+
+### 門與取捨
+
+- **target-size**：沒寫大小的不是候選；寫了 Minimum*Request（或樣式可能設）就沒有下限 —— 樣式可能設時那個方向讀不準，是 NotJudged 不是 Pass
+  （`A_style_that_may_set_the_minimum_makes_the_size_unknown`）。`Scale`、`Rotation`… 在自己或祖先上 → NotJudged；範本與樣式裡 → NotJudged；
+  自己設 `ControlTemplate` → Blocked。只有 StackLayout 三種算面板。
+- **mouse-only**（照 Avalonia 那一支的門序）：真的控制項不是候選；不在 `NotTabStops` 的型別 → Blocked；停用、藏起來、根元素、拖曳類手勢、包著真的控制項、
+  清單範本、在真的控制項裡、範本零件、同一個動作有鍵盤到得了的控制項 → 不報；code-behind 碰 `KeyDown`、`HandlerChanged`、`PlatformView` → Blocked。
+- **tab-order**：只有舊版寫的 `IsTabStop="False"` 進得來，Blocked（那一版沒量過）。**silent-stops、focus 沒有候選**：MAUI 沒有讓非控制項停下來的開關，也沒有關焦點框的開關。
+- **name-differs／same-name**：只比 `Comparable` 的（MAUI 命名空間、不在範本、沒換 `ControlTemplate`、沒寫 `IsInAccessibleTree`、專案樣式沒碰名稱）；
+  觸發器、視覺狀態、`IsVisible`／`IsEnabled` 不是寫死 True、樣式設那兩個、code-behind 會改 → 不比。
+
+### 那道 exit 3 的門照舊（要使用者決定）
+
+十一組都跑，但 MAUI 的檔**照舊是 `Foreign`**：只在 Windows 上量過，而 MAUI 的使用者多半也要上 Android／iOS，那兩邊走別的 handler。
+`Trust` 的句子在每一組都跑時改講這個理由（不再說「N 組跑了、M 組沒跑」），`MauiRules.Ran` 照舊是那句話的真相源。
+
+### 語料
+
+主表 55 個專案加三個 App：一個數字都沒變（livecharts2、scottplot 那 124 個 MAUI 檔裡這七組沒有候選 —— 唯一長得像的是一個 Slider，不是候選）。
+另外 7 個公開 MAUI 專案（`$S/mauicorpus`，不在凍結表）：mouse-only +147、same-name +25、name-differs +2、target-size 34 個候選 0 筆，退出碼都沒變，抽樣開原始檔都對。
+
+### 變異驗過（十三個）
+
+CheckBox 沒有下限、SizeTargets 少 Stepper、NotTabStops 少 Label、同一個動作不看、code-behind 不看、Pointer 不算、IsTabStop 不擋、
+名稱一樣不看視覺狀態、畫面的字不看觸發器、Spacing 不算、Scale 不看、`x:Name` 不認 2009、IsInAccessibleTree 不看 —— 每一個都至少紅 1 條。
 
 ## 不要「修正」的設計
 
@@ -1944,6 +1995,7 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 103 | **在 Bash 用 `cmd \| tail; echo $?` 讀到的是 `tail` 的離開碼** | 同一天犯兩次：先把 `gh pr checks` 的 8（還在跑）讀成連線失敗，再把 `read-names.ps1` 的 1 讀成 0 —— 第二次差點讓我寫下「比對是假綠燈」這句錯話。要離開碼就**不要接管線**，導到檔案再讀 | 2026-12-16 |
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
+| 154 | **MAUI 的 `x:` 是 2009 那個命名空間，`Markup.NameOf` 只認 2006 的** | MAUI 元素的 `x:Name` 一律讀成沒有，於是 `Project.CodeSets` 那幾道「code-behind 改了它／處理了按鍵」的門在 MAUI 上**從來沒開過** —— 名稱那一輪就在，沒有一條測試會紅，因為測試頁沒寫 `x:Name`。是寫鍵盤那一支的 code-behind 測試才發現（坑 133 的同一個形狀，換一個框架又踩一次）。`NameOf` 現在兩個都認；變異驗過 | MAUI 其餘七組 |
 | 153 | **MAUI 的選單項目與格子不交 AutomationId，照 id 找探針會把「念得出來」量成「不在」** | 右鍵選單的六個項目都寫了 `AutomationId`，凍結檔一開始全是 `peer|…|absent` —— 而傾印裡它們明明在、名稱都對。改成照順序記（`menu|`），探針上的 id 拿掉，不然「不在」那一列是假話 | MAUI 第二輪 |
 | 152 | **用嵌入 API 量 MAUI，工具列與選單列根本畫不出來** | 第一輪的視窗是 `ToPlatformEmbedded` 轉出來的元素，第二輪放 `ToolbarItem` 進去，一個節點都沒有，看起來像「工具列項目不在樹上」。換成 `MauiWinUIApplication` ＋ NavigationPage 才有 —— **量不到要先懷疑儀器**（坑 125 同一類） | MAUI 第二輪 |
 | 151 | **MAUI 的 BasedOn 只限深度、不限分支** | 同一個鍵可以有好幾份樣式（不同檔），一路 BasedOn 下去是 k^10 —— 坑 25 又一次，提交後的自動安全審查抓到的。一次 `Why` 共用一份走過的樣式。⚠ 測試第一版 5 份 × 10 層，舊寫法 2 秒跑完、**照樣綠**；10 份才會卡住（變異驗過）。**守複雜度的測試要先讓它在壞掉的版本上真的紅** | MAUI 那一輪 |
