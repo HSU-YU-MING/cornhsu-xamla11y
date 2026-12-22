@@ -1444,7 +1444,7 @@ powertoys 另外兩個 `GridView` 用 `LabeledBy` 指到專案自己的 `Heading
 
 `Rules/AvaloniaNameRule.cs`，名稱從哪裡來在 `Analysis/AvaloniaNames.cs`。真值是 `prototype/AvaloniaOracle`
 （Avalonia 12.2.2、FluentTheme、headless，直接問 AutomationPeer，`stop|` 那幾列是 Tab 真的停在哪一個），
-148 支探針凍在 `facts/avalonia-names.txt`。`AvaloniaNameTests.Every_probe_agrees_with_the_oracle` 把 `Probes.cs`
+149 支探針凍在 `facts/avalonia-names.txt`。`AvaloniaNameTests.Every_probe_agrees_with_the_oracle` 把 `Probes.cs`
 的每一支原樣交給規則逐支對：規則說沒有名稱的、oracle 必須也是空的；說通過的、oracle 必須有字（117 支真的比到、擋著的 ≤3）。
 
 ### 量到跟 WPF 不一樣的
@@ -1488,7 +1488,7 @@ ComboBox、Slider、NumericUpDown、ListBox、TreeView，圖示按鈕（`PathIco
 
 ### 還沒量的
 
-`DataGrid`（擋著）；主題量了 FluentTheme 與 SimpleTheme（第七輪；Semi 量了沒接，SukiUI… 不判）；AutomationPeer 交給 UIA／AT-SPI／NSAccessibility 那一段。
+`DataGrid`（擋著）；主題量了 FluentTheme、SimpleTheme（第七輪）與 SemiTheme（第八輪；SukiUI、FluentAvalonia… 不判）；AutomationPeer 交給 UIA／AT-SPI／NSAccessibility 那一段。
 
 ## Avalonia：target-size 接上（2026-12-22，AvaloniaOracle 第三輪）
 
@@ -1718,7 +1718,7 @@ KeyEventsPage、WinUIEmbedSample 是**可聚焦、自己處理 KeyDown 的 Canva
 ControlTheme 當確定、預設停不到的不看 Focusable、祖先 IsVisible 不看、`:focus` 樣式不看、`/template/` 不切、框線粗細不看、
 樣式每個元素都報、主題門拿掉、本地不贏樣式、程式碼不看、GotFocus 不看、透明當看得見、範本零件也判、讀不懂當關掉 —— 每一個都至少紅 1 條。
 
-## Avalonia：SimpleTheme 接上、Semi 量了沒接（2026-12-23，AvaloniaOracle 第七輪）
+## Avalonia：SimpleTheme 接上（2026-12-23，AvaloniaOracle 第七輪）
 
 AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME`（`fluent`／`simple`／`semi`，預設 fluent），同一批探針換主題重量。
 凍結檔的第一行寫著量的是哪一套主題，而**比對不看 `#` 那幾行** —— 所以 `Program.Main` 另外擋：拿 SimpleTheme 去比 FluentTheme 的表
@@ -1730,7 +1730,7 @@ AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME`（`fluent`／`simple`／`semi`，�
 
 | 表 | 跟 FluentTheme 比 |
 |---|---|
-| 名稱（148 支） | 只差一列：`stop|P_CalendarBare`（Calendar 裡 Tab 停不進去）。Calendar 不在任何一張表上 |
+| 名稱（149 支） | 只差一列：`stop|P_CalendarBare`（Calendar 裡 Tab 停不進去）。Calendar 不在任何一張表上 |
 | 鍵盤、畫面的字 | 逐列相同 |
 | 大小 | 明寫 20×20 的只有 `Slider` 寬撐到 40、`SplitButton` 高撐到 24，其餘（含 CheckBox、ComboBox、TextBox、NumericUpDown）就是 20×20。`SzMin_*` 32×26、`SzGrid_*` 同 `Sz_*`（跟 FluentTheme 同兩件） |
 | 焦點 | 焦點框是細虛線，預設 Button 只有 83～99 個像素（`faint=`），所以正向對照在 SimpleTheme 收 faint。關掉之後：TextBox、ListBox 看得見；**ComboBox 也看不見**；NumericUpDown 開著關著都是 `trace` |
@@ -1743,13 +1743,7 @@ AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME`（`fluent`／`simple`／`semi`，�
 target-size 算下限的地方拿不到檔名，所以 `Scope` 另外記 `XDocument → 檔名`（`ThemeOf(ctx, element)`）。
 FluentTheme 與 SimpleTheme 疊在同一份 App.axaml 裡 → 照舊「別的主題」（沒量過疊在一起的樣子）。
 
-### Semi（12.2.0）：量了，沒接
-
-跟 FluentTheme 處處不一樣：名稱 22 列（`TabItem` 的 Header **不是**名稱、`SplitButton`／`ToggleSplitButton` 自己停不到、裡面那顆鈕才停，
-`DatePicker`／`TimePicker` 的欄位名是「日」「时」—— 照系統語言給的）；畫面的字 `RepeatButton` 拿掉底線、`ToggleSwitch` 只畫 Off；
-焦點 `SplitButton` 拿不到焦點；鍵盤 105 列（SplitButton 兩個停留點、NumericUpDown 的兩顆 RepeatButton 在 Tab 序裡、RepeatButton 的存取鍵按得下去）；大小也不一樣。
-**沒接的理由**：語料上用 Semi 的 ursa 釘 12.0.1、v2rayN 釘 12.1.0.1（semi-avalonia 是它自己的原始碼），12.2.0 的答案一個專案都套不上，
-而 Semi 的差異大到版本之間很可能也不一樣。要接就先量那兩版（12.0.1 要 Avalonia 12.0.1 ＋ Irihi 0.4.0，12.1.0.1 要 Avalonia 12.1.0 ＋ Irihi 0.5.0）。
+### Semi：第八輪接上，見下一節
 
 ### 語料：0 筆新 finding、退出碼一個都沒變
 
@@ -1762,6 +1756,60 @@ avalonia 的 ControlCatalog 把三套主題都放在 `Application.Resources` 裡
 
 不認 SimpleTheme、兩套疊在一起照判、大小不看主題、Slider／SplitButton 的下限各拿掉、焦點不看主題、ComboBox 不放進關掉就看不見、
 NumericUpDown 那道門拿掉、元素找不到檔（`ThemeOf(e)` 回 null）—— 每一個都至少紅 1 條。
+
+## Avalonia：SemiTheme 接上（2026-12-23，AvaloniaOracle 第八輪）
+
+同一批探針換 `AVALONIA_ORACLE_THEME=semi` 重量，凍在 `facts/semi/`（五份），測試在 `AvaloniaSemiThemeTests`。
+**Semi.Avalonia 12.0.1、12.1.0.1、12.2.0 三版五份表逐列相同**（語料上 ursa 釘 12.0.1、v2rayN 釘 12.1.0.1）：
+csproj 的 `SemiVersion` 屬性（預設 12.2.0）各還原、各建一份（`-p:SemiVersion=12.0.1 -o …`），凍的是 12.2.0，另外兩版拿它 recheck 都是 exit 0。
+三版都在 Avalonia 12.2.2 上跑（NuGet 照最低版本解析，12.0.1 拿 Irihi 0.4.0、另外兩版 0.5.0）—— **量的是那三版 Semi 的外觀，不是語料釘的 Avalonia 版本**。
+⚠ 還原要加 `-s` 指到 scratchpad 那六個本機來源；換版本之後 `obj/` 跟著換，最後要用 12.2.0 再還原一次。
+
+### 跟 FluentTheme 不一樣的（前四條測試逐列釘著，只差這幾列）
+
+| | Semi | 規則怎麼用 |
+|---|---|---|
+| `TabItem` | Header（字串、TextBlock、Label、存取鍵）**不是名稱**；**字串的 Content 才是，有 Header 也一樣**（`P_TabItemHeaderContent` 量到 Body，FluentTheme、SimpleTheme 量到 General） | `TabItem(…, semi)`：Content 是元素 → 擋著（沒量過） |
+| `SplitButton`／`ToggleSplitButton` | 自己拿不到焦點，Tab 停在裡面那顆鈕上，那顆鈕念內容；`IsTabStop="False"` 也照樣停 | `SemiNoFocus`：名稱寫在它上面 → 擋著（到不到那顆鈕沒量）；焦點 → NotJudged；不是 not-in-tab-order 的候選；名稱含畫面的字不比 |
+| `RepeatButton` | 字串內容**拿掉底線**、存取鍵按得下去 | `SemiAccessKeyWorks`、`SemiAccessKeyContent`、`Drawn(…, theme)` |
+| 大小 | 按鈕家族、ComboBox、TextBox、NumericUpDown、AutoCompleteBox、CalendarDatePicker 高撐到 32；CheckBox、RadioButton、ToggleSwitch、Slider、HyperlinkButton 不撐 | `SemiThemeMinimum` |
+| `DatePicker`／`TimePicker` | 欄位名是「日」「时」（照系統語言給） | 自己有名稱，跟以前一樣不比字串 |
+| `NumericUpDown` | 兩顆 RepeatButton 也在 Tab 序裡 | 規則用不到（它本來就是停得到的控制項） |
+| `ToggleSwitch` | 只畫目前那一邊（Off） | 規則只比 Content，用不到 |
+
+### 哪些 App.axaml 算 Semi
+
+`<semi:SemiTheme>`（`https://irihi.tech/semi`），可以另外擺 Semi 自己那一家、**不碰量過那幾種**的附屬主題：`SemiPopupAnimations`（只動 Popup 的轉場）、
+`ColorPickerSemiTheme`、`DataGridSemiTheme`（只給 ColorView／ColorPicker／DataGrid* 的 ControlTheme，巢狀選擇器都在那幾種的範本裡 —— 讀過原始碼）。
+⚠ **`UrsaSemiTheme` 不算**：它的樣式（`u|ButtonGroup Button`、`u|ToolBar Button`…）碰得到一般的 Button。v2rayN 的 `AvaloniaEditSemiTheme` 也沒讀過，照舊不判。
+跟 FluentTheme／SimpleTheme 疊在一起的、只寫附屬主題的 → 照舊「別的主題」。
+
+### ⚠⚠ 外層清單換了外觀的項目不判（三套主題都一樣，語料抓到的）
+
+第一次跑語料 semi-avalonia 多了 **36 筆** `item-type-name`，全是 `<TabControl Theme="{DynamicResource LineTabControl}">` 底下的分頁 ——
+`LineTabControl` 把 `ItemContainerTheme` 換成 `LineTabItem`，**量的是預設那一份 TabItem**。現在外層（跳過 `X.Items` 這種屬性元素）本地寫了
+`Theme` 或 `ItemContainerTheme` 的項目擋著（`AvaloniaNameRule.ContainerThemed`）。FluentTheme、SimpleTheme 的語料一個數字都沒動。
+⚠ 預設 TabControl 的 `.ReverseSeparator` 也會換 `ItemContainerTheme`，但那份 `BasedOn` 預設、只改 `BorderThickness`，不擋（class 是綁定的，本來也讀不到）。
+
+### ⚠ 剩下 4 筆是假紅燈，補量之後才知道
+
+擋掉那 36 筆之後剩 4 筆：`TabControlDemo.axaml` 的 `<TabItem Content="Hello 1" Header="文档"/>`。只有 Header、只有 Content 都量過，**兩個都寫沒量過** ——
+補 `P_TabItemHeaderContent`，三套主題都重量（`facts/avalonia-names.txt`、`simple/`、`semi/` 各多三列，探針數 148 → 149），Semi 量到 **Body**。
+那 4 筆變成通過。**「兩種寫法各自量過」不等於「兩種一起寫」量過**（第五輪 TreeViewItem 的 `P_TviGridIconText` 同一句話）。
+
+### 語料：0 筆新 finding
+
+只有 semi-avalonia 動了（它的 demo 套 SemiTheme ＋ 三個附屬主題）：名稱四組從「主題沒量過」（NotJudged）變成真的判 ——
+55 個按鈕通過、4 個分頁通過，其餘多半是它自己的樣式與 ControlTheme（它就是主題函式庫）、自己設 Theme、外層換了外觀 → 擋著。
+可解析率 19.5% → 10.6%（gate 判得出來 31 → 86、卡住 128 → 723），**退出碼 3 → 0**（語料 `--min-coverage 0`；預設 60% 下照樣 3，理由換成可解析率）。
+ursa（`UrsaSemiTheme`）、v2rayN（`AvaloniaEditSemiTheme` ＋ 範圍外的樣式）照舊不判，只有理由句多了 SemiTheme 三個字。凍結表一列漂移（semi-avalonia）。
+
+### 變異驗過（二十個）
+
+不認 SemiTheme、附屬主題的門放寬、兩套疊在一起照判、大小不看 Semi、Button 的下限拿掉、焦點不看 Semi、SplitButton 焦點那道門、
+Tab 序的表不看 Semi、存取鍵的表不看 Semi、畫面的字不看 Semi、分頁 Header 那道門、SplitButton 名稱那道門（名稱與名稱含畫面的字各一）、
+`SemiPopupAnimations` 拿掉、外層換外觀那道門（整個拿掉、不看 ItemContainerTheme、不跳過屬性元素）、
+分頁 Header 照樣贏、Content 是元素照判、整個 Semi 分頁分支拿掉 —— 每一個都至少紅 1 條。
 
 ## .NET MAUI：名稱那四組接上（只量了 Windows，2026-12-22）
 

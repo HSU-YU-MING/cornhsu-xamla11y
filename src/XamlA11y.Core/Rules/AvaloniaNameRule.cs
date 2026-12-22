@@ -32,10 +32,11 @@ internal static class AvaloniaNameRule
     private const string TemplatePartHint = "a part of a control template or a style; not measured on Avalonia";
     private const string AccessibilityViewHint = "AutomationProperties.AccessibilityView is set, which has not been measured on Avalonia";
     private const string UnmeasuredHint = "an Avalonia control no oracle probe has measured yet";
-    private const string OtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the names were measured with those two";
+    private const string OtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the names were measured with those three";
     private const string OutsideStylesHint = "the App.axaml above it includes styles from outside the scanned files";
-    private const string NoAppHint = "no App.axaml above it says which theme applies, and the names were measured with FluentTheme and SimpleTheme";
+    private const string NoAppHint = "no App.axaml above it says which theme applies, and the names were measured with FluentTheme, SimpleTheme and SemiTheme";
     private const string OwnTemplateHint = "it sets its own Theme or Template, which may draw different text";
+    internal const string ContainerThemeHint = "the list around it sets its Theme or ItemContainerTheme, which can give its items a look that was not measured";
     private const string StyleHint = "a style or control theme in this project may change its content, template or name";
     private const string DataHint = "the name comes from data at run time";
     private const string LabeledByLostHint = "AutomationProperties.LabeledBy points at an element this tool cannot find";
@@ -44,7 +45,11 @@ internal static class AvaloniaNameRule
     private const string ContentElementHint = "its content holds an element whose text has not been measured on Avalonia";
     private const string TabHeaderElementHint = "its Header is an element other than TextBlock or Label, which has not been measured";
     private const string TabContentElementHint = "it has no Header and its content is an element, which has not been measured";
+    private const string SemiTabContentElementHint = "under SemiTheme a TabItem's name comes from its Content, and an element as Content has not been measured";
     private const string MenuHeaderElementHint = "its Header is an element other than text or a panel, which has not been measured";
+    private const string SemiTabHeaderHint = "under SemiTheme a TabItem's Header does not become its name (measured); its text Content does, with or without a Header";
+    private const string SemiSplitNamedHint =
+        "under SemiTheme keyboard focus stops on the SplitButton's inner button, which takes its name from the content; whether a name written on the SplitButton reaches it has not been measured";
     private const string ExpanderNamedHint =
         "the name is on the Expander, but keyboard focus stops on its header button, which stays unnamed; whether a screen reader reads the Expander's name there has not been measured";
 
@@ -55,8 +60,8 @@ internal static class AvaloniaNameRule
     private const string SizeThemeHint = "a ControlTheme in this project replaces the look the theme gives this control, including its minimum size";
     private const string SizeStyleHint = "a style or control theme in this project may set it";
     // ⚠ 主題那兩句要換成講尺寸的版本：名稱那一支的句子寫「名稱是在 FluentTheme 底下量的」，拿來講 target-size 是錯的話
-    private const string SizeOtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the sizes were measured with those two";
-    private const string SizeNoAppHint = "no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme and SimpleTheme";
+    private const string SizeOtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the sizes were measured with those three";
+    private const string SizeNoAppHint = "no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme, SimpleTheme and SemiTheme";
     private const string SizeUnmeasuredHint = "an Avalonia control whose minimum size under the theme no oracle probe has measured yet";
 
     /// <summary>target-size 的屬性：Avalonia 的檔只讀本地值；樣式可能設它的時候是讀不準（不是沒設）。</summary>
@@ -103,6 +108,9 @@ internal static class AvaloniaNameRule
         if (e.Attribute("AutomationProperties.AccessibilityView") is not null) return false;
         var scope = Scope.Of(ctx.Project);
         if (scope.ThemeReason(file) is not null) return false;
+        // SemiTheme：SplitButton 自己拿不到焦點，寫在它上面的名稱到不到裡面那顆鈕沒量過
+        if (AvaloniaNames.SemiNoFocus.Contains(e.Name.LocalName) && scope.ThemeOf(file) == "SemiTheme"
+            && (e.Attribute("AutomationProperties.Name") is not null || e.Attribute("AutomationProperties.LabeledBy") is not null)) return false;
         foreach (var p in (ReadOnlySpan<string>)["Theme", "Template", "ContentTemplate"])
             if (e.Attribute(p) is not null || Prop(e, p) is not null) return false;
         return !scope.StyleMayChange(e);
@@ -248,10 +256,21 @@ internal static class AvaloniaNameRule
             ctx.Blocked(check, e, OwnTemplateHint);
             return;
         }
+        // 外層的清單換了 Theme／ItemContainerTheme：項目拿到的是另一份外觀（Semi 的 LineTabControl → LineTabItem），量的是預設那一份
+        if (ContainerThemed(e)) { ctx.Blocked(check, e, ContainerThemeHint); return; }
         if (scope.StyleMayChange(e)) { ctx.Blocked(check, e, StyleHint); return; }
 
         var named = (string?)e.Attribute("AutomationProperties.Name");
         var labeled = (string?)e.Attribute("AutomationProperties.LabeledBy");
+        var semi = scope.ThemeOf(file) == "SemiTheme";
+
+        // SemiTheme：SplitButton 自己拿不到焦點，Tab 停在裡面那顆鈕上（stop|P_SplitButton|Button|Button|Paste），那顆鈕念內容 ——
+        // 內容給的名稱照判；寫在 SplitButton 上的名稱到不到那顆鈕沒量過
+        if (semi && AvaloniaNames.SemiNoFocus.Contains(control) && (AvaloniaNames.NameAttributeCounts(named) || labeled is not null))
+        {
+            ctx.Blocked(check, e, SemiSplitNamedHint);
+            return;
+        }
 
         // Expander：焦點停在標題那顆切換鈕上，那顆鈕念 Header 的字 —— 明寫在 Expander 上的名稱到不了它（P_ExpanderNameOnly）
         if (source == AvaloniaSource.DeepHeader)
@@ -292,7 +311,7 @@ internal static class AvaloniaNameRule
                     return;
                 }
             case AvaloniaSource.TabHeader:
-                TabItem(ctx, e, doc, control, check);
+                TabItem(ctx, e, doc, control, check, semi);
                 return;
             case AvaloniaSource.StringHeader:
                 MenuItem(ctx, e, doc, control, check);
@@ -306,8 +325,29 @@ internal static class AvaloniaNameRule
         }
     }
 
-    private static void TabItem(Context ctx, XElement e, XDocument doc, string control, string check)
+    /// <summary>直接裝著它的那個元素（跳過 <c>X.Items</c> 這種屬性元素）本地寫了 Theme 或 ItemContainerTheme。</summary>
+    internal static bool ContainerThemed(XElement e)
     {
+        var owner = e.Ancestors().FirstOrDefault(a => !a.Name.LocalName.Contains('.', StringComparison.Ordinal));
+        return owner is not null && owner.Name.Namespace == Ava
+            && (owner.Attribute("Theme") is not null || owner.Attribute("ItemContainerTheme") is not null
+                || Prop(owner, "Theme") is not null || Prop(owner, "ItemContainerTheme") is not null);
+    }
+
+    private static void TabItem(Context ctx, XElement e, XDocument doc, string control, string check, bool semi)
+    {
+        // SemiTheme：Header 寫成什麼都不是名稱（P_TabItem、P_TabItemTextBlock、P_TabItemLabel、P_TabItemAccess 全是空的）；
+        // 名稱是字串的 Content，有沒有 Header 都一樣（P_TabItemContentOnly、P_TabItemHeaderContent 量到 Body —— FluentTheme 上是 Header）
+        if (semi)
+        {
+            if (e.Attribute("ContentTemplate") is not null || Prop(e, "ContentTemplate") is not null) { ctx.Blocked(check, e, TemplateResourceHint); return; }
+            var sc = PlainContent(e);
+            if (sc.Why is not null) { ctx.Blocked(check, e, sc.Why == ContentElementHint ? SemiTabContentElementHint : sc.Why); return; }
+            if (sc.Text is not null) { Say(ctx, e, doc, control, check, sc.Text); return; }
+            var hasHeader = (string?)e.Attribute("Header") is { Length: > 0 } || Prop(e, "Header") is not null;
+            Missing(ctx, e, doc, control, check, hasHeader ? SemiTabHeaderHint : null);
+            return;
+        }
         if (e.Attribute("HeaderTemplate") is not null || Prop(e, "HeaderTemplate") is not null) { ctx.Blocked(check, e, TemplateResourceHint); return; }
         if ((string?)e.Attribute("Header") is { Length: > 0 } header)
         {
@@ -586,6 +626,7 @@ internal static class AvaloniaNameRule
                 var styles = root.Element(Ava + "Application.Styles");
                 var fluent = false;
                 var simple = false;
+                var semiTheme = false;
                 foreach (var s in styles?.Elements() ?? [])
                 {
                     if (s.Name == Ava + "FluentTheme")
@@ -596,16 +637,21 @@ internal static class AvaloniaNameRule
                     }
                     // ⚠ SimpleTheme 第七輪量過（2026-12-23）：名稱、鍵盤、畫面的字跟 FluentTheme 一樣，尺寸與焦點框各有自己的表
                     else if (s.Name == Ava + "SimpleTheme") simple = true;
+                    // ⚠ SemiTheme 第八輪量過（2026-12-23，Semi.Avalonia 12.0.1、12.1.0.1、12.2.0 逐列相同）；同一個套件家族裡
+                    //   不碰量過那幾種的附屬主題（AvaloniaNames.SemiCompanions）可以一起擺，其餘（UrsaSemiTheme…）照舊是別的主題
+                    else if (s.Name == AvaloniaNames.SemiNamespace + "SemiTheme") semiTheme = true;
+                    else if (s.Name.Namespace == AvaloniaNames.SemiNamespace && AvaloniaNames.SemiCompanions.Contains(s.Name.LocalName)) { }
                     else if (s.Name == Ava + "StyleInclude")
                     {
                         if (!Inside((string?)s.Attribute("Source"), rels)) reason ??= OutsideStylesHint;
                     }
                     else if (s.Name != Ava + "Style" && s.Name != Ava + "Styles") reason ??= OtherThemeHint;
                 }
-                if (!fluent && !simple) reason ??= styles is null ? NoAppHint : OtherThemeHint;
-                if (fluent && simple) reason ??= OtherThemeHint;   // 兩套疊在一起沒量過
+                var themes = (fluent ? 1 : 0) + (simple ? 1 : 0) + (semiTheme ? 1 : 0);
+                if (themes == 0) reason ??= styles is null ? NoAppHint : OtherThemeHint;
+                if (themes > 1) reason ??= OtherThemeHint;   // 兩套疊在一起沒量過
                 scope._apps[Dir(rel)] = reason;
-                scope._themes[Dir(rel)] = reason is not null ? null : fluent ? "FluentTheme" : "SimpleTheme";
+                scope._themes[Dir(rel)] = reason is not null ? null : fluent ? "FluentTheme" : simple ? "SimpleTheme" : "SemiTheme";
             }
 
             var memo = new Expansion();

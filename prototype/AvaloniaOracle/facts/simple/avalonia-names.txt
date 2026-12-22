@@ -1,4 +1,4 @@
-# Avalonia 12.2.2.0, SimpleTheme, headless; probes 148
+# Avalonia 12.2.2.0, SimpleTheme, headless; probes 149
 name|P_BtnString|Button|Save
 view|P_BtnString|ctrl=True|focus=True
 kids|P_BtnString|1
@@ -96,6 +96,9 @@ kids|P_TabItemAccess|1
 name|P_TabItemContentOnly|TabItem|Body
 view|P_TabItemContentOnly|ctrl=True|focus=True
 kids|P_TabItemContentOnly|1
+name|P_TabItemHeaderContent|TabItem|General
+view|P_TabItemHeaderContent|ctrl=True|focus=True
+kids|P_TabItemHeaderContent|1
 name|P_MenuItemAccessText|MenuItem|-
 view|P_MenuItemAccessText|ctrl=True|focus=True
 kids|P_MenuItemAccessText|1

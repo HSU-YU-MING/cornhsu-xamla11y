@@ -32,7 +32,7 @@ internal static class AvaloniaVisibleTextRule
         // 空的、只有空白的 Name 會退回內容（量過），那就沒有「兩段字」可比
         var name = AvaloniaNameRule.WrittenName(doc, e)?.Trim();
         if (name is not { Length: > 0 } || NameResolver.Judge(name, null).Kind != NameKind.Named) return;
-        if (AvaloniaNameRule.StringContent(e) is not { } raw || AvaloniaNames.Drawn(control, raw) is not { } drawn) return;
+        if (AvaloniaNameRule.StringContent(e) is not { } raw || AvaloniaNames.Drawn(control, raw, AvaloniaNameRule.ThemeOf(ctx, file)) is not { } drawn) return;
         var shown = drawn.Trim();
         if (shown.Length == 0 || shown.Length > LabelRule.LongestLabel || NameResolver.Judge(shown, null).Kind != NameKind.Named) return;
         if (LabelRule.Normalize(LabelRule.WithoutParentheses(shown)).Count(char.IsLetter) < 2) return;

@@ -35,8 +35,8 @@ internal static class AvaloniaKeyboardRule
     // ── 理由（每一句都要在 Zh 裡有對應，AvaloniaKeyboardTests 從原始碼抽出來查）──
     private const string UnmeasuredHint = "this kind has not been measured on Avalonia";
     private const string FocusStyleHint = "a style or control theme in this project may change whether it can take focus";
-    private const string KeyThemeHint = "the App.axaml above it applies a theme other than FluentTheme or SimpleTheme, and the keyboard was measured with those two";
-    private const string KeyNoAppHint = "no App.axaml above it says which theme applies, and the keyboard was measured with FluentTheme and SimpleTheme";
+    private const string KeyThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the keyboard was measured with those three";
+    private const string KeyNoAppHint = "no App.axaml above it says which theme applies, and the keyboard was measured with FluentTheme, SimpleTheme and SemiTheme";
     private const string DefaultHint = "IsDefault or IsCancel may press it (not measured on Avalonia)";
     private const string HotKeyHint = "it has a HotKey, which has not been measured on this kind";
     private const string ViewControlHint = "AutomationProperties.AccessibilityView=\"Control\" puts it in the automation tree";
@@ -213,7 +213,9 @@ internal static class AvaloniaKeyboardRule
     private static void Tab(Context ctx, XElement e)
     {
         var control = e.Name.LocalName;
-        if (e.Name.Namespace != Ava || !AvaloniaNames.TabStopFalseMeasured.Contains(control) || e.Parent is null) return;
+        if (e.Name.Namespace != Ava || e.Parent is null) return;
+        var theme = AvaloniaNameRule.ThemeOf(ctx, e);
+        if (!AvaloniaNames.TabStopFalseFor(theme).Contains(control)) return;
 
         string? property = null, value = null;
         foreach (var p in (ReadOnlySpan<string>)["IsTabStop", "KeyboardNavigation.IsTabStop", "Focusable"])
@@ -233,7 +235,7 @@ internal static class AvaloniaKeyboardRule
         if (IsTemplated(e)) { ctx.NotJudged(Checks.TabOrder, e, "a template part"); return; }
         if (control == "TextBox" && IsTrue((string?)e.Attribute("IsReadOnly"))) { ctx.NotJudged(Checks.TabOrder, e, "read-only text"); return; }
         // 量過：存取鍵（按住 Alt 再按字母）與 HotKey 連 Focusable="False" 都按得下去
-        if (AvaloniaNames.AccessKeyWorks.Contains(control) && AvaloniaNameRule.StringContent(e) is { } content && HasAccessKey(control, content))
+        if (AvaloniaNames.AccessKeyWorksFor(theme).Contains(control) && AvaloniaNameRule.StringContent(e) is { } content && HasAccessKey(control, content, theme))
         {
             ctx.Pass(Checks.TabOrder, e, "it has an access key");
             return;
@@ -256,8 +258,8 @@ internal static class AvaloniaKeyboardRule
     }
 
     /// <summary>字串內容裡有一個存取鍵：畫出來的字跟寫的不一樣（底線被拿掉）就是有。</summary>
-    private static bool HasAccessKey(string control, string content) =>
-        AvaloniaNames.Drawn(control, content) is { } drawn && drawn != content.Replace("__", "_", StringComparison.Ordinal);
+    private static bool HasAccessKey(string control, string content, string? theme) =>
+        AvaloniaNames.Drawn(control, content, theme) is { } drawn && drawn != content.Replace("__", "_", StringComparison.Ordinal);
 
     // ───────────────────────── silent-tab-stop ─────────────────────────
 
