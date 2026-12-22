@@ -75,13 +75,30 @@ public static class Trust
         var ranOnNamesOnly = r.On.Count(c => Rules.WinUiRules.Ran.Contains(c.Check));
         var didNotRun = r.On.Count() - ranOnNamesOnly;
         var winUiAnalysed = didNotRun == 0;
-        var notAnalysed = winUiAnalysed ? r.Foreign.Count - namesOnly : r.Foreign.Count;
-        var analysed = r.Files - notAnalysed;
-        var what = winUiAnalysed && namesOnly > 0 ? lang.T("WPF or WinUI/UWP", "WPF 或 WinUI／UWP") : "WPF";
-        // ⚠ Avalonia 的檔（AvaloniaRules.Ran，第六輪之後十一組都跑）照舊算「只查了部分組」、不進分析得到的那一份 —— 改不改是使用者的決定
+        // ⚠ Avalonia 同一條（2026-12-22，使用者照建議定的）：第六輪之後十一組都在 Avalonia 上跑，算進分析得到的那一份。
+        //   XamlFit 也是「分析了就不算外來」（它設了 avalonia.defaultFontFamily 就分析 Avalonia）。哪天拿掉一組，自己退回舊分母。
+        var ranOnAvaloniaAll = r.On.Count(c => Rules.AvaloniaRules.Ran.Contains(c.Check));
+        var avaloniaAnalysed = r.On.Count() - ranOnAvaloniaAll == 0;
         var avalonia = r.AvaloniaNamed.Count;
-        var partial = (winUiAnalysed ? 0 : namesOnly) + avalonia;
-        string Only(string en, string zh) => partial == 0 ? "" : lang.T($" ({partial} checked for some groups only)", $"（其中 {partial} 個只查了部分組）");
+        // ⚠ 只算套 FluentTheme 的那些。全部都算的話，一個套 Semi 的純 Avalonia 專案每一組都「不判」（主題沒量過），
+        //   可解析率是 0／0 = 100%，於是拿到 exit 0 —— 假綠燈（2026-12-22 實測，加這一條之前 exit 3）。
+        var avaloniaCounted = avaloniaAnalysed ? r.AvaloniaMeasured.Count : 0;
+        var otherTheme = avaloniaAnalysed ? avalonia - avaloniaCounted : 0;
+        var notAnalysed = r.Foreign.Count - (winUiAnalysed ? namesOnly : 0) - avaloniaCounted;
+        var analysed = r.Files - notAnalysed;
+        var what = Names(winUiAnalysed && namesOnly > 0 ? "WinUI/UWP" : null, winUiAnalysed && namesOnly > 0 ? "WinUI／UWP" : null, avaloniaCounted > 0);
+        // 有一組不跑的時候，WinUI／Avalonia 的檔算「只查了部分組」、不進分析得到的那一份（WinUI 第十二輪、Avalonia 第六輪之後兩邊都每一組都跑）
+        var partial = (winUiAnalysed ? 0 : namesOnly) + (avaloniaAnalysed ? 0 : avalonia);
+        // 「只有 X% 是 …」那句講的是這支真的分析的框架：WPF，加上每一組都跑的那幾個
+        string Names(string? winUiEn, string? winUiZh, bool withAvalonia)
+        {
+            List<string> en = ["WPF"], zh = ["WPF"];
+            if (winUiEn is not null) { en.Add(winUiEn); zh.Add(winUiZh!); }
+            if (withAvalonia) { en.Add("Avalonia under FluentTheme"); zh.Add("套 FluentTheme 的 Avalonia"); }
+            return en.Count == 1 ? "WPF" : lang.T(string.Join(", ", en[..^1]) + " or " + en[^1], string.Join("、", zh[..^1]) + " 或 " + zh[^1]);
+        }
+        string Only(string en, string zh) => (partial == 0 ? "" : lang.T($" ({partial} checked for some groups only)", $"（其中 {partial} 個只查了部分組）"))
+            + (otherTheme == 0 ? "" : lang.T($" ({otherTheme} Avalonia file(s) apply a theme other than FluentTheme or have no App.axaml above them)", $"（{otherTheme} 個 Avalonia 檔套的不是 FluentTheme、或上面沒有 App.axaml）"));
         if (notAnalysed > 0 && 100.0 * analysed / r.Files < MinAnalysedShare)
         {
             // 外來檔全部都是「只查了部分組」的檔 —— 那幾組真的跑過，別講得像什麼都沒查（winUiAnalysed 時進不來）
@@ -89,12 +106,11 @@ public static class Trust
             {
                 var ranOnAvalonia = r.On.Count(c => Rules.AvaloniaRules.Ran.Contains(c.Check));
                 var notOnAvalonia = r.On.Count() - ranOnAvalonia;
-                // ⚠ 第六輪之後十一組都在 Avalonia 上跑了，「其餘 0 組沒跑」是一句不通的話 —— 而這道門照舊開火
-                //   （分母還是 Foreign；WinUI 走到同一步時改不改分母是使用者定的，Avalonia 的也一樣）。跟 WinUI 第十二輪同一個講法。
-                if (notOnAvalonia == 0)
+                // ⚠ 每一組都跑、而還是走到這裡 = 套的不是 FluentTheme（或上面沒有 App.axaml）的那些檔不算分析過
+                if (notOnAvalonia == 0 && otherTheme > 0)
                     return Say(
-                        string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia: all {ranOnAvalonia} rule groups ran on them, but Avalonia files do not count toward the share of the project this tool analyses"),
-                        string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia：{ranOnAvalonia} 組規則都跑過了，但 Avalonia 的檔不算進這支工具分析得到的那一份"));
+                        string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia, and {otherTheme} of them apply a theme other than FluentTheme or have no App.axaml above them; every rule was measured with FluentTheme, so most checks on them are not judged"),
+                        string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia，其中 {otherTheme} 個套的不是 FluentTheme、或上面沒有 App.axaml；每一條規則都是在 FluentTheme 底下量的，所以那些檔大多不判"));
                 return Say(
                     string.Create(inv, $"all {r.Files} XAML file(s) are Avalonia: the {ranOnAvalonia} group(s) measured on Avalonia did run on them, but the other {notOnAvalonia} group(s) were measured on WPF and did not run at all"),
                     string.Create(inv, $"{r.Files} 個 XAML 檔全是 Avalonia：量過 Avalonia 的那 {ranOnAvalonia} 組真的跑過了，但其餘 {notOnAvalonia} 組是對 WPF 實查出來的、一條都沒跑"));
@@ -104,7 +120,7 @@ public static class Trust
                     string.Create(inv, $"all {r.Files} XAML file(s) are WinUI/UWP: the {ranOnNamesOnly} rule group(s) measured on WinUI did run on them, but the other {didNotRun} group(s) were measured on WPF and did not run at all"),
                     string.Create(inv, $"{r.Files} 個 XAML 檔全是 WinUI／UWP：量過 WinUI 的那 {ranOnNamesOnly} 組真的跑過了，但其餘 {didNotRun} 組是對 WPF 實查出來的、一條都沒跑"));
             // ⚠ 純 Avalonia 這句不准出現「WinUI/UWP」（ResolutionTests 守著：兩種情形不能混成一句），所以只寫「WinUI」
-            var none = winUiAnalysed ? lang.T("WPF or WinUI", "WPF 或 WinUI") : "WPF";
+            var none = Names(winUiAnalysed ? "WinUI" : null, winUiAnalysed ? "WinUI" : null, avaloniaAnalysed);
             return notAnalysed + r.ParseErrors.Count == r.Files
                 ? Say($"none of the {r.Files} XAML file(s) is {none}{Only("", "")}", $"{r.Files} 個 XAML 檔都不是 {none}{Only("", "")}")
                 : Say(string.Create(inv, $"only {100.0 * analysed / r.Files:F1}% of the {r.Files} XAML file(s) is {what}{Only("", "")}"),

@@ -226,6 +226,35 @@ public sealed class ResolutionTests
         Assert.DoesNotContain("WinUI/UWP", b.Err, StringComparison.Ordinal);
     }
 
+    private const string AvaloniaApp = "<Application xmlns=\"https://github.com/avaloniaui\"><Application.Styles><FluentTheme/></Application.Styles></Application>";
+    private const string SemiApp = "<Application xmlns=\"https://github.com/avaloniaui\"><Application.Styles><StyleInclude Source=\"avares://Semi.Avalonia/Index.axaml\"/></Application.Styles></Application>";
+
+    /// <summary>
+    /// 第六輪之後十一組都在 Avalonia 上跑，套 FluentTheme 的 Avalonia 檔算進分析得到的那一份（跟 WinUI 第十二輪同一條，2026-12-22）。
+    /// ⚠ 線的另一側才是重點：套 Semi 的純 Avalonia 專案每一組都「不判」，可解析率是 0／0 = 100% ——
+    ///   把它也算進去就是 exit 0 的假綠燈（實測過，加這條之前是 3）。所以只算 FluentTheme 底下的。
+    /// </summary>
+    [Fact]
+    public void Avalonia_files_count_as_analysed_only_under_the_measured_theme()
+    {
+        using var fluent = new Folder();
+        fluent.Add("App.axaml", AvaloniaApp);
+        for (var i = 0; i < 6; i++) fluent.Add($"Av{i}.axaml", AvaloniaFile);
+        var f = fluent.Run("audit", fluent.Root);
+        Assert.Equal(0, f.Exit);
+        Assert.Contains("checked with Avalonia's own measurements: 7 Avalonia file(s)", f.Out + f.Err, StringComparison.Ordinal);
+        Assert.DoesNotContain("WinUI's own", f.Out + f.Err, StringComparison.Ordinal);
+
+        using var semi = new Folder();
+        semi.Add("App.axaml", SemiApp);
+        for (var i = 0; i < 6; i++) semi.Add($"Av{i}.axaml", "<UserControl xmlns=\"https://github.com/avaloniaui\"><StackPanel><Button/><TextBox/></StackPanel></UserControl>");
+        var s = semi.Run("audit", semi.Root);
+        Assert.Equal(3, s.Exit);
+        Assert.Contains("all 7 XAML file(s) are Avalonia, and 7 of them apply a theme other than FluentTheme", s.Out + s.Err, StringComparison.Ordinal);
+        // --min-coverage 0 也擋：這是「不是這支分析得到的專案」那道門，不吃 --min-coverage
+        Assert.Equal(3, semi.Run("audit", semi.Root, "--min-coverage", "0").Exit);
+    }
+
     /// <summary>
     /// 混用：外來檔多到「這支工具分析的那一份」不到一成，照樣不可信 —— 而那一份現在包含 WinUI，句子要說出來。
     /// </summary>
@@ -238,8 +267,9 @@ public sealed class ResolutionTests
         var r = p.Run("audit", p.Root);
         Assert.Equal(3, r.Exit);
         Assert.Contains("only 5.0% of the 20 XAML file(s) is WPF or WinUI/UWP", r.Out + r.Err, StringComparison.Ordinal);
-        // WinUI 那一個是分析得到的那一份，不算「只查了部分組」；19 個 Avalonia 真的只查了量過的那幾組
-        Assert.Contains("(19 checked for some groups only)", r.Out + r.Err, StringComparison.Ordinal);
+        // WinUI 那一個是分析得到的那一份；19 個 Avalonia 上面沒有 App.axaml，主題沒量過，不算分析過 —— 句子要說是哪一種
+        Assert.Contains("(19 Avalonia file(s) apply a theme other than FluentTheme or have no App.axaml above them)", r.Out + r.Err, StringComparison.Ordinal);
+        Assert.DoesNotContain("checked for some groups only", r.Out + r.Err, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -259,8 +289,8 @@ public sealed class ResolutionTests
         using var av = new Folder();
         for (var i = 0; i < 6; i++) av.Add($"Av{i}.axaml", AvaloniaFile);
         var a = av.Run("audit", av.Root).Out + av.Run("audit", av.Root).Err;
-        // 第六輪之後十一組都在 Avalonia 上跑了：照實講，不要說成「一個都不是 WPF」那種什麼都沒查的話，也不要說「其餘 0 組沒跑」
-        Assert.Contains($"all 6 XAML file(s) are Avalonia: all {XamlA11y.Core.Rules.AvaloniaRules.Ran.Length} rule groups ran on them, but Avalonia files do not count toward the share", a, StringComparison.Ordinal);
+        // 十一組都在 Avalonia 上跑，但上面沒有 App.axaml（主題沒量過）：照實講是哪一件事讓它不算，不要說成「一個都不是 WPF」，也不要說「其餘 0 組沒跑」
+        Assert.Contains("all 6 XAML file(s) are Avalonia, and 6 of them apply a theme other than FluentTheme or have no App.axaml above them", a, StringComparison.Ordinal);
         Assert.DoesNotContain("did not run at all", a, StringComparison.Ordinal);
         // ⚠ 對照組：Avalonia 那邊**不准**出現 WinUI 那句，不然兩種又混成一句了
         Assert.DoesNotContain("WinUI/UWP", a, StringComparison.Ordinal);

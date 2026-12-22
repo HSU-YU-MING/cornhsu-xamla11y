@@ -168,7 +168,8 @@ WinUI 的名稱是真的對 WinUI 量過的，不是從 WPF 搬過去的。「�
 名稱、大小與只能用滑鼠只在套 `FluentTheme` 的 `App.axaml` 底下判 —— 別的主題、或檔案上面沒有 `App.axaml`（控制項函式庫）
 回報「不判」，不用猜的。焦點看得見是比焦點移進來前後的像素：`FocusAdorner="{x:Null}"` 讓 `Button`、`CheckBox`、`Slider`
 看不見焦點，`TextBox`、`ComboBox`、`NumericUpDown`、`ListBox` 自己的框還會變色；`FocusAdorner` 不會從容器往下傳。
-Avalonia 的檔照舊不算進這支工具分析得到的那一份，所以整包都是 Avalonia 的專案照樣 exit 3。
+套 `FluentTheme` 的 Avalonia 檔跟 WPF、WinUI 的檔一樣算進這支工具分析得到的那一份；套別的主題、或上面沒有 `App.axaml` 的不算，
+所以整包套 Semi、SukiUI 的專案照樣 exit 3。判得出來的比例低於 `--min-coverage`（預設 60%）照樣 exit 3，理由會寫明是這一條。
 
 MAUI 則是 TalkBack 與 VoiceOver 各一套規則，那是兩個新題目，不是移植。
 
