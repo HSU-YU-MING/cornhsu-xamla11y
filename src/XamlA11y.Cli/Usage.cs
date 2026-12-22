@@ -26,7 +26,7 @@ internal static class Usage
     /// `prototype/MauiOracle/facts/maui-names.txt` 的 `peer|[count]|N declared`（宣告的探針數）。
     /// 同一條規矩：`CliTests.The_maui_probe_count_is_not_typed_by_hand` 逐次對。
     /// </summary>
-    private const int MauiProbes = 129;
+    private const int MauiProbes = 130;
 
     public static void Print(TextWriter o) => o.WriteLine("""
         xamla11y — static accessibility audit for WPF XAML

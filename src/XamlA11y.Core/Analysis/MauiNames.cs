@@ -90,13 +90,16 @@ public static class MauiNames
         ["MenuFlyoutItem"] = MauiSource.TextOnly,
         ["MenuFlyoutSubItem"] = MauiSource.TextOnly,
         ["MenuBarItem"] = MauiSource.TextOnly,
+        // ListView 格子的 ContextActions（2026-12-23 量的，menu|cell）：右鍵時現做一個 MenuFlyout，每一項只綁 Text。
+        // ⚠ 只有寫在 *.ContextActions 底下的算這一格；Shell 的 MenuItem 沒量過，規則另外擋著。
+        ["MenuItem"] = MauiSource.TextOnly,
         ["EntryCell"] = MauiSource.CellTypeName,
     };
 
     // ── 四組（照 WPF、WinUI、Avalonia 那四組的範圍）──
     public static readonly IReadOnlySet<string> Interactive = new HashSet<string>(StringComparer.Ordinal)
         { "Button", "ImageButton", "CheckBox", "Switch", "Slider", "DatePicker", "TimePicker", "Stepper", "RadioButton",
-          "ToolbarItem", "MenuFlyoutItem", "MenuFlyoutSubItem", "MenuBarItem" };
+          "ToolbarItem", "MenuFlyoutItem", "MenuFlyoutSubItem", "MenuBarItem", "MenuItem" };
     public static readonly IReadOnlySet<string> Inputs = new HashSet<string>(StringComparer.Ordinal)
         { "Entry", "Editor", "SearchBar", "Picker", "EntryCell" };
     public static readonly IReadOnlySet<string> Lists = new HashSet<string>(StringComparer.Ordinal)
@@ -107,11 +110,12 @@ public static class MauiNames
 
     /// <summary>
     /// 需要名稱、而**沒有探針量過**的型別：一律擋著。
-    /// MenuItem（ListView 格子的 ContextActions）要在項目上按右鍵才出來，還沒量。
+    /// 目前是空的：最後一種 MenuItem（ListView 格子的 ContextActions）2026-12-23 量掉了（<c>menu|cell</c>）。
+    /// 留著這一格是安全網：表上加了型別卻還沒有探針的，放這裡就會擋著，不會照表判。
     /// ⚠ 第二輪（2026-12-22）量掉了其餘九種：工具列、選單、TableView 與格子接上判定；SwipeItem 量到上不了樹
     ///   （<see cref="Unrealizable"/>）；IndicatorView 沒有 Description 時整個不在樹上，不是候選。
     /// </summary>
-    public static readonly IReadOnlySet<string> Unmeasured = new HashSet<string>(StringComparer.Ordinal) { "MenuItem" };
+    public static readonly IReadOnlySet<string> Unmeasured = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>
     /// **量了，而量到的是上不了 UIA 樹**：SwipeView 叫 <c>Open</c> 之後，SwipeItem 與 SwipeItemView 還是一個節點都沒有

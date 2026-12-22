@@ -40,13 +40,17 @@ This project follows [Semantic Versioning](https://semver.org/).
   `EntryCell` 的輸入框念 `Microsoft.Maui.Controls.EntryCell`（`Label`、`Placeholder` 都不是名稱）。`SwipeItem`／`SwipeItemView` 叫 `Open` 之後也不在樹上，
   擋著、理由講「量了，上不了樹」；`IndicatorView` 沒有 `Description` 就不在樹上，不是候選。項目範本最外層多量了 `Entry`、`Rectangle`、`FlexLayout`、
   `AbsoluteLayout`、`ScrollView`（都念型別名）；專案自己的控制項當最外層，寫了 `Description` 照判、沒寫擋著（那個類別可能自己設）。
-  還沒量的 `MenuItem`（格子的 ContextActions）、範本與樣式裡的、專案樣式可能改了名稱的、綁定的都擋著。
+  範本與樣式裡的、專案樣式可能改了名稱的、綁定的都擋著。
+  **格子的 `ContextActions`（`MenuItem`）也量了**（第三輪，`menu|cell`）：右鍵時 MAUI 現做一個選單、每一項只綁 `Text`，
+  所以跟其他選單一樣只認 `Text`，`Description` 與舊的 `AutomationProperties.Name` 都沒作用、只有圖示的沒有名稱。
+  Shell 的 `MenuItem` 走另一條路、沒量過，照樣擋著，理由講是哪一種。
   樣式的範圍照 MAUI 的資源查找：頁面 `Resources` 裡的只管那一頁那個元素底下、`App.xaml` 與資源字典管它所在的專案、寫在 `<Button.Style>` 裡的只管那一顆。
   其餘七組在同一版也接上了（見上一條），整包都是 MAUI 的專案照樣 exit 3；Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的 handler、沒量過，
   每一筆 MAUI 的 finding 都寫「在 Windows 上」。`rules` 的框架那一段多一列 .NET MAUI，「找到、點名、不稽核」只剩 Xamarin.Forms。
   語料：livecharts2 **+3 筆**（兩個沒有 `Title` 的 `Picker`、一個 `Slider`），退出碼不變、其餘 54 個專案一個數字都沒變。
   另外對 7 個公開 MAUI 專案（dotnet/maui、maui-samples、CommunityToolkit.Maui…，共 3,348 個檔）實跑、抽樣開原始檔看過；
-  第二輪在那 7 個上把「沒量過」擋著的 726 處降到 26 處（`MenuItem`），多出 73 筆 finding（TableView 與格子、EntryCell、只有圖示或只有符號的工具列項目、新量的項目範本最外層）。
+  第二輪在那 7 個上把「沒量過」擋著的 726 處降到 26 處（`MenuItem`），多出 73 筆 finding（TableView 與格子、EntryCell、只有圖示或只有符號的工具列項目、新量的項目範本最外層）；
+  第三輪那 26 處裡 14 處通過、6 處的字是綁定、6 處是 Shell 的（擋著），沒有新的 finding、退出碼都沒變。
 - **套 FluentTheme 的 Avalonia 檔算進「這支工具分析得到的那一份」了**（跟 WinUI 第十二輪同一條；XamlFit 也是分析了才不算外來）。
   只算 FluentTheme 底下的：套 Semi、SukiUI 這類（或上面沒有 `App.axaml`）的檔幾乎每一組都不判，可解析率會是 0／0 = 100% ——
   全部算進去的話，一個套 Semi 的純 Avalonia 專案會拿到 **exit 0 的假綠燈**（實測過）。那種專案照樣 exit 3，理由換成講主題那一句。

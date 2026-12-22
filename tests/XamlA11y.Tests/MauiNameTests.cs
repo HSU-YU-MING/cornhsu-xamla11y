@@ -202,7 +202,8 @@ public class MauiNameTests
     }
 
     /// <summary>
-    /// 選單的探針照順序：右鍵選單（menu|flyout）、選單列（menu|bar）、打開的第一個選單列項目（menu|baropen）。
+    /// 選單的探針照順序：右鍵選單（menu|flyout）、選單列（menu|bar）、打開的第一個選單列項目（menu|baropen）、
+    /// C_CtxCells 第一格右鍵打開的 ContextActions（menu|cell）。
     /// 子選單裡的項目沒打開，不算。
     /// </summary>
     private static Dictionary<string, List<XElement>> MenuProbes()
@@ -215,6 +216,7 @@ public class MauiNameTests
             ["flyout"] = [.. page.Descendants().Single(e => e.Name.LocalName == "MenuFlyout").Elements()],
             ["bar"] = bars,
             ["baropen"] = [.. bars[0].Elements()],
+            ["cell"] = [.. page.Descendants().Single(e => e.Name.LocalName == "TextCell.ContextActions").Elements()],
         };
     }
 
@@ -232,7 +234,7 @@ public class MauiNameTests
         {
             var heard = Assert.Contains(kind, (IDictionary<string, List<string>>)facts.Menus);
             Assert.Equal(elements.Count, heard.Count);
-            var file = kind == "flyout" ? "Probes.xaml" : "BarProbes.xaml";
+            var file = kind is "flyout" or "cell" ? "Probes.xaml" : "BarProbes.xaml";
             for (var i = 0; i < elements.Count; i++)
             {
                 var line = ((System.Xml.IXmlLineInfo)elements[i]).LineNumber;
@@ -243,7 +245,19 @@ public class MauiNameTests
                 compared++;
             }
         }
-        Assert.True(compared >= 14, $"只比到 {compared} 支");
+        Assert.True(compared >= 21, $"只比到 {compared} 支");
+    }
+
+    /// <summary>
+    /// 量的只是格子的 ContextActions（menu|cell）。Shell 的 MenuItem（語料上 6 處）走另一條路、沒量過 → 擋著，而且理由講是哪一種。
+    /// </summary>
+    [Fact]
+    public void A_shell_menu_item_is_not_judged_with_the_cell_measurement()
+    {
+        var r = new Folder().Add("A/AppShell.xaml", $"<Shell {Ns}><MenuItem Text=\"Help\"/><MenuItem IconImageSource=\"a.png\"/></Shell>").Audit();
+        Assert.Empty(r.Findings);
+        Assert.Equal(2, r.Judgements.Count(j => j.Check == Checks.ControlNames && j.Verdict == Verdict.Blocked
+            && j.Reason.Contains("outside a cell's ContextActions", StringComparison.Ordinal)));
     }
 
     /// <summary>名稱四組（maui-names.txt）加其餘七組（maui-measure.txt）：十一組都跑。少一組，Trust 那句會自己退回「N 組跑了、M 組沒跑」。</summary>
@@ -283,6 +297,10 @@ public class MauiNameTests
     [InlineData("<ToolbarItem IconImageSource=\"a.png\" SemanticProperties.Description=\"Save\"/>", "control-names:Finding")] // 工具列上 Description 也不算（P_TbIconDesc）
     [InlineData("<ToolbarItem Text=\"Save\" Order=\"Secondary\"/>", "control-names:Blocked")] // 收在「其他選項」裡，沒實體化
     [InlineData("<MenuFlyoutItem IconImageSource=\"a.png\" SemanticProperties.Description=\"Open\"/>", "control-names:Finding")]
+    // 格子的 ContextActions（menu|cell）：只有 Text；Description、舊的 AutomationProperties.Name 都沒作用
+    [InlineData("<ListView><ListView.ItemTemplate><DataTemplate><TextCell Text=\"a\"><TextCell.ContextActions><MenuItem Text=\"Delete\"/></TextCell.ContextActions></TextCell></DataTemplate></ListView.ItemTemplate></ListView>", "list-names:Finding,item-names:NotJudged,control-names:Pass")]
+    [InlineData("<ListView><ListView.ItemTemplate><DataTemplate><ViewCell><ViewCell.ContextActions><MenuItem IconImageSource=\"a.png\" SemanticProperties.Description=\"Delete\"/></ViewCell.ContextActions><Label Text=\"a\"/></ViewCell></DataTemplate></ListView.ItemTemplate></ListView>", "list-names:Finding,item-names:NotJudged,control-names:Finding")]
+    [InlineData("<ListView><ListView.ItemTemplate><DataTemplate><ViewCell><ViewCell.ContextActions><MenuItem AutomationProperties.Name=\"Delete\"/></ViewCell.ContextActions><Label Text=\"a\"/></ViewCell></DataTemplate></ListView.ItemTemplate></ListView>", "list-names:Finding,item-names:NotJudged,control-names:Finding")]
     [InlineData("<MenuBarItem Text=\"File\"/>", "control-names:Pass")]
     [InlineData("<SwipeItem Text=\"Delete\"/>", "control-names:Blocked")] // 量了，上不了樹
     [InlineData("<MenuItem Text=\"Delete\"/>", "control-names:Blocked")] // 沒量過

@@ -34,6 +34,8 @@ $errorPath = Join-Path ([System.IO.Path]::GetTempPath()) 'mauioracle-error.txt'
 # Probes.xaml.cs writes this after it has opened the swipe views and the context menu. Without it,
 # "not opened yet" and "opened, and still not in the tree" look exactly the same.
 $readyPath = Join-Path ([System.IO.Path]::GetTempPath()) 'mauioracle-ready.txt'
+$cellGoPath = Join-Path ([System.IO.Path]::GetTempPath()) 'mauioracle-cell-go.txt'
+$cellReadyPath = Join-Path ([System.IO.Path]::GetTempPath()) 'mauioracle-cell-ready.txt'
 
 if (-not $NoBuild) {
     Write-Host 'building...'
@@ -45,6 +47,7 @@ if (-not (Test-Path $exe)) { Fail "no exe at $exe" }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Remove-Item $errorPath -ErrorAction SilentlyContinue
 Remove-Item $readyPath -ErrorAction SilentlyContinue
+Remove-Item $cellGoPath, $cellReadyPath -ErrorAction SilentlyContinue
 $proc = Start-Process -FilePath $exe -PassThru
 try {
     $hwnd = [IntPtr]::Zero
@@ -185,9 +188,41 @@ try {
                     $c = $walker.GetNextSibling($c)
                 }
             }
+            # Close it again, or the cell menu read below would also find this one.
+            $pattern.Collapse()
+            Start-Sleep -Milliseconds 500
         }
     }
     if ($opened -eq 0) { $rows += "menu|baropen[none]|-|[empty]" }
+
+    # A cell's ContextActions open only on a right click, and opening them closes the menus above, so
+    # they come last: ask the page to open the first cell of C_CtxCells, wait for it to say how, read.
+    # 'none' (no platform element carries a flyout) is its own row, never "the menu has no items".
+    Set-Content -Path $cellGoPath -Value 'go'
+    foreach ($i in 1..40) { if ((Test-Path $cellReadyPath) -or (Test-Path $errorPath)) { break }; Start-Sleep -Milliseconds 250 }
+    if (Test-Path $errorPath) { Fail ("the page threw while opening the cell menu:`n" + (Get-Content $errorPath -Raw)) }
+    if (-not (Test-Path $cellReadyPath)) { Fail 'the page never opened the cell menu (no ready file within 10s)' }
+    $how = (Get-Content $cellReadyPath -Raw).Trim()
+    $cellItems = 0
+    if ($how -ne 'none') {
+        $stack.Push($root)
+        while ($stack.Count -gt 0) {
+            $n = $stack.Pop()
+            if ($n.Current.ControlType -eq [System.Windows.Automation.ControlType]::Menu) {
+                $c = $walker.GetFirstChild($n)
+                while ($null -ne $c) {
+                    if ($c.Current.ControlType -eq [System.Windows.Automation.ControlType]::MenuItem) {
+                        $ri = Row $c; $rows += "menu|cell[$cellItems]|$($ri[0])|$($ri[1])"; $cellItems++
+                    }
+                    $c = $walker.GetNextSibling($c)
+                }
+                continue
+            }
+            $c = $walker.GetFirstChild($n)
+            while ($null -ne $c) { $stack.Push($c); $c = $walker.GetNextSibling($c) }
+        }
+    }
+    if ($cellItems -eq 0) { $rows += "menu|cell[none]|-|$how" }
 
     # Which declared probes have NO node in the control view? Read the ids out of Probes.xaml so a
     # probe that is absent gets a row, instead of looking exactly like a probe nobody wrote (pit 98).

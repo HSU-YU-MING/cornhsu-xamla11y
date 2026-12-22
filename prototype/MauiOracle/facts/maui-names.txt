@@ -220,6 +220,10 @@ item|C_Carousel[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
 item|C_Carousel[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
 item|C_Carousel[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
 name|P_CtxHost|Button|右鍵的按鈕
+name|C_CtxCells|List|[empty]
+item|C_CtxCells[0]|ListItem|項目一
+item|C_CtxCells[1]|ListItem|項目二
+item|C_CtxCells[2]|ListItem|項目三
 name|C_Table|List|Microsoft.Maui.Controls.TableRoot
 item|C_Table[0]|ListItem|Microsoft.Maui.Controls.TextCell
 item|C_Table[1]|ListItem|Microsoft.Maui.Controls.TextCell
@@ -280,6 +284,13 @@ menu|baropen[1]|MenuItem|選單字與圖示
 menu|baropen[2]|MenuItem|[empty]
 menu|baropen[3]|MenuItem|被蓋的選單字
 menu|baropen[4]|MenuItem|選單列的子選單
+menu|cell[0]|MenuItem|格子選單的字
+menu|cell[1]|MenuItem|[empty]
+menu|cell[2]|MenuItem|格子字與圖示
+menu|cell[3]|MenuItem|被蓋的格子字
+menu|cell[4]|MenuItem|[empty]
+menu|cell[5]|MenuItem|[empty]
+menu|cell[6]|MenuItem|刪掉的格子字
 peer|P_ButtonNotInTree|absent|[empty]
 peer|P_ButtonInvisible|absent|[empty]
 peer|P_StepperBare|absent|[empty]
@@ -296,4 +307,4 @@ peer|P_SwClosed|absent|[empty]
 peer|P_SwClosedItem|absent|[empty]
 peer|C_Indicator|absent|[empty]
 peer|P_TbSecondary|absent|[empty]
-peer|[count]|129 declared|16 absent
+peer|[count]|130 declared|16 absent

@@ -208,6 +208,7 @@ public static partial class Zh
         ["this kind has not been measured on .NET MAUI"] = "這一種還沒在 .NET MAUI 上量過",
         ["IsTabStop and TabIndex were not measured: .NET MAUI 10, which was measured, no longer has them"] = "IsTabStop、TabIndex 沒量過：量的那一版 .NET MAUI 10 已經沒有這兩個屬性",
         ["a .NET MAUI control no oracle probe has measured yet"] = "還沒有探針量過的 .NET MAUI 控制項",
+        ["a .NET MAUI MenuItem outside a cell's ContextActions (a Shell flyout item, for one) has not been measured"] = "格子 ContextActions 以外的 .NET MAUI MenuItem（例如 Shell 的選單項目）還沒量過",
         ["the text comes from a binding or a resource this tool does not resolve"] = "那段字來自綁定或資源，這支不解析",
         ["the value is set per platform or in an element this tool does not read"] = "那個值照平台分開設、或寫成這支不讀的元素",
         ["a style in this project may set its text, content, template or SemanticProperties.Description"] = "這個專案的樣式可能設了它的字、內容、範本或 SemanticProperties.Description",

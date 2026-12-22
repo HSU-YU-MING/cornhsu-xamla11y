@@ -30,6 +30,7 @@ internal static class MauiNameRule
     private const string ForeignHint = "a control from another namespace that shares a .NET MAUI control's name; not measured";
     private const string TemplatePartHint = "a part of a control template or a style; not measured on .NET MAUI";
     private const string UnmeasuredHint = "a .NET MAUI control no oracle probe has measured yet";
+    private const string OtherMenuItemHint = "a .NET MAUI MenuItem outside a cell's ContextActions (a Shell flyout item, for one) has not been measured";
     private const string MarkupHint = "the text comes from a binding or a resource this tool does not resolve";
     private const string PlatformHint = "the value is set per platform or in an element this tool does not read";
     private const string StyleHint = "a style in this project may set its text, content, template or SemanticProperties.Description";
@@ -92,6 +93,9 @@ internal static class MauiNameRule
         if (Markup.IsMarkup(inTree)) { ctx.NotJudged(check, e, TreeBoundHint); return; }
 
         if (MauiNames.Unmeasured.Contains(control)) { ctx.Blocked(check, e, UnmeasuredHint); return; }
+        // 量的是格子的 ContextActions（menu|cell）；Shell 的選單項目走另一條路，沒量過
+        if (control == "MenuItem" && e.Parent?.Name.LocalName.EndsWith(".ContextActions", StringComparison.Ordinal) != true)
+        { ctx.Blocked(check, e, OtherMenuItemHint); return; }
         if (MauiNames.Unrealizable.Contains(control)) { ctx.Blocked(check, e, UnrealizableHint); return; }
         var source = MauiNames.Sources[control];
         // 次要的工具列項目收在「其他選項」那個選單裡，選單沒打開就不實體化（peer|P_TbSecondary|absent）
