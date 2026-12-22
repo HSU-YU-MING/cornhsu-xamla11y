@@ -21,6 +21,16 @@ public enum MauiSource
     Stepper,
     /// <summary>清單（CollectionView、CarouselView、ListView）：容器自己只有 <c>SemanticProperties.Description</c>。</summary>
     List,
+    /// <summary>
+    /// 工具列與選單的項目（ToolbarItem、MenuFlyoutItem、MenuFlyoutSubItem、MenuBarItem）：**只有 <c>Text</c>**。
+    /// <c>SemanticProperties.Description</c> 在這幾種上**也不算**（P_TbIconDesc、P_TbTextDesc、選單的「被蓋的」那幾列），
+    /// <c>AutomationProperties.Name</c>、<c>ToolTipProperties.Text</c> 也不算；只有圖示的沒有名稱。
+    /// </summary>
+    TextOnly,
+    /// <summary>TableView：沒有 Description 時念 <see cref="MauiNames.TableTypeName"/>（<c>TableRoot</c> 的 Title 不算）。</summary>
+    Table,
+    /// <summary>EntryCell：裡面那個輸入框念 <c>Microsoft.Maui.Controls.EntryCell</c>，Label 與 Placeholder 都不是名稱。</summary>
+    CellTypeName,
 }
 
 /// <summary>
@@ -47,6 +57,16 @@ public static class MauiNames
     /// <summary>項目範本最外層沒有 Description 時，項目念的那個型別名（量到的原字串）。</summary>
     public const string ItemTypeName = "Microsoft.Maui.Controls.Platform.ItemTemplateContext";
 
+    /// <summary>TableView 沒有 Description 時，清單念的那個型別名（C_Table、C_TableTitle）。</summary>
+    public const string TableTypeName = "Microsoft.Maui.Controls.TableRoot";
+
+    /// <summary>TableView 的格子念的是格子自己的完整型別名（這個前綴加型別），不管寫了什麼（item|C_Table）。</summary>
+    public const string CellTypePrefix = "Microsoft.Maui.Controls.";
+
+    /// <summary>TableView 裡量過的格子：每一種都念自己的型別名（Text、Detail、Description 都不算）。</summary>
+    public static readonly IReadOnlySet<string> Cells = new HashSet<string>(StringComparer.Ordinal)
+        { "TextCell", "ImageCell", "SwitchCell", "EntryCell", "ViewCell" };
+
     public static readonly IReadOnlyDictionary<string, MauiSource> Sources = new Dictionary<string, MauiSource>(StringComparer.Ordinal)
     {
         ["Button"] = MauiSource.Text,
@@ -65,30 +85,44 @@ public static class MauiNames
         ["CollectionView"] = MauiSource.List,
         ["CarouselView"] = MauiSource.List,
         ["ListView"] = MauiSource.List,
+        ["TableView"] = MauiSource.Table,
+        ["ToolbarItem"] = MauiSource.TextOnly,
+        ["MenuFlyoutItem"] = MauiSource.TextOnly,
+        ["MenuFlyoutSubItem"] = MauiSource.TextOnly,
+        ["MenuBarItem"] = MauiSource.TextOnly,
+        ["EntryCell"] = MauiSource.CellTypeName,
     };
 
     // ── 四組（照 WPF、WinUI、Avalonia 那四組的範圍）──
     public static readonly IReadOnlySet<string> Interactive = new HashSet<string>(StringComparer.Ordinal)
-        { "Button", "ImageButton", "CheckBox", "Switch", "Slider", "DatePicker", "TimePicker", "Stepper", "RadioButton" };
+        { "Button", "ImageButton", "CheckBox", "Switch", "Slider", "DatePicker", "TimePicker", "Stepper", "RadioButton",
+          "ToolbarItem", "MenuFlyoutItem", "MenuFlyoutSubItem", "MenuBarItem" };
     public static readonly IReadOnlySet<string> Inputs = new HashSet<string>(StringComparer.Ordinal)
-        { "Entry", "Editor", "SearchBar", "Picker" };
+        { "Entry", "Editor", "SearchBar", "Picker", "EntryCell" };
     public static readonly IReadOnlySet<string> Lists = new HashSet<string>(StringComparer.Ordinal)
-        { "CollectionView", "CarouselView", "ListView" };
+        { "CollectionView", "CarouselView", "ListView", "TableView" };
     /// <summary>項目由 ItemTemplate 畫的清單（ListView 的項目念資料自己，不在這裡）。</summary>
     public static readonly IReadOnlySet<string> TemplatedItems = new HashSet<string>(StringComparer.Ordinal)
         { "CollectionView", "CarouselView" };
 
     /// <summary>
     /// 需要名稱、而**沒有探針量過**的型別：一律擋著。
-    /// 選單與工具列的項目（ToolbarItem、MenuItem、MenuFlyoutItem）不在一般的頁面上，放不進那個視窗；
-    /// TableView 的儲存格、SwipeItem 要先滑開才實體化 —— 跟 WinUI 的 MenuFlyoutItem 同一類，還沒量。
+    /// MenuItem（ListView 格子的 ContextActions）要在項目上按右鍵才出來，還沒量。
+    /// ⚠ 第二輪（2026-12-22）量掉了其餘九種：工具列、選單、TableView 與格子接上判定；SwipeItem 量到上不了樹
+    ///   （<see cref="Unrealizable"/>）；IndicatorView 沒有 Description 時整個不在樹上，不是候選。
     /// </summary>
-    public static readonly IReadOnlySet<string> Unmeasured = new HashSet<string>(StringComparer.Ordinal)
-        { "ToolbarItem", "MenuItem", "MenuFlyoutItem", "MenuFlyoutSubItem", "SwipeItem", "SwipeItemView", "SwitchCell", "EntryCell", "TableView", "IndicatorView" };
+    public static readonly IReadOnlySet<string> Unmeasured = new HashSet<string>(StringComparer.Ordinal) { "MenuItem" };
+
+    /// <summary>
+    /// **量了，而量到的是上不了 UIA 樹**：SwipeView 叫 <c>Open</c> 之後，SwipeItem 與 SwipeItemView 還是一個節點都沒有
+    /// （peer|P_SwText…absent）。跟「還沒量」講不同的話（WinUI 的 <c>WinUi.Unrealizable</c> 同一類）。
+    /// </summary>
+    public static readonly IReadOnlySet<string> Unrealizable = new HashSet<string>(StringComparer.Ordinal) { "SwipeItem", "SwipeItemView" };
 
     /// <summary>項目範本的最外層是這幾種、而且沒有 Description → 項目念型別名（每一種都量過）。</summary>
     public static readonly IReadOnlySet<string> TypeNameRoots = new HashSet<string>(StringComparer.Ordinal)
-        { "Grid", "StackLayout", "VerticalStackLayout", "HorizontalStackLayout", "Border", "Frame", "ContentView", "Label", "Image", "Button" };
+        { "Grid", "StackLayout", "VerticalStackLayout", "HorizontalStackLayout", "Border", "Frame", "ContentView", "Label", "Image", "Button",
+          "Entry", "Rectangle", "FlexLayout", "AbsoluteLayout", "ScrollView" };
 
     /// <summary>
     /// 項目範本的最外層是這幾種時，項目念的是**資料自己**（ToString）—— 跟其他最外層相反（C_RootSwipe）。

@@ -232,7 +232,10 @@ the old `AutomationProperties.Name` and `LabeledBy` do nothing there, `ToolTipPr
 a `RadioButton` a string or a single `Label` as content; a `CheckBox`, `Switch`, `Slider`, `ImageButton` or
 `DatePicker` has only its `Description`. Every item of a `CollectionView` or `CarouselView` with an `ItemTemplate`
 reads as the type name `Microsoft.Maui.Controls.Platform.ItemTemplateContext` unless the template's root has a
-`Description`. Only those four name groups run on MAUI files, so a project that is entirely MAUI still gives exit 3.
+`Description`. A `ToolbarItem` or a menu item (`MenuFlyoutItem`, `MenuBarItem`) is named only by its `Text` —
+`Description` does nothing on them. In a `TableView` every cell reads its own type name (`Microsoft.Maui.Controls.TextCell`, …)
+whatever it sets, and a `SwipeItem` never reaches the UI Automation tree.
+Only those four name groups run on MAUI files, so a project that is entirely MAUI still gives exit 3.
 On Android (TalkBack), iOS and Mac Catalyst (VoiceOver) MAUI uses other handlers, which this machine cannot measure —
 every MAUI finding says *on Windows*.
 

@@ -11,6 +11,7 @@
 -->
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:MauiOracle"
              x:Class="MauiOracle.Probes">
   <ContentView.Resources>
     <FontImageSource x:Key="Glyph" Glyph="&#xE710;" FontFamily="Segoe MDL2 Assets" Color="Black" />
@@ -332,5 +333,154 @@
         </DataTemplate>
       </CarouselView.ItemTemplate>
     </CarouselView>
+
+    <!-- 第二輪（2026-12-22）：語料上數得到、第一輪沒量的型別。照語料的形狀寫（ToolbarItem 是 Text＋圖示 160、只有 Text 129；
+         SwipeItem 是 Text＋圖示；TableView 是 TextCell 的 Text＋Detail 與 ViewCell；MenuFlyoutItem 多半只有 Text）。 -->
+
+    <!-- 右鍵選單：關著的時候項目不會實體化，Probes.xaml.cs 在載入之後把它打開。
+         ⚠ MenuFlyoutItem 的 AutomationId MAUI 不交給 UIA（實測），所以這裡不寫；read-names.ps1 照順序讀（menu|flyout 那幾列）。 -->
+    <Button AutomationId="P_CtxHost" Text="右鍵的按鈕">
+      <FlyoutBase.ContextFlyout>
+        <MenuFlyout>
+          <MenuFlyoutItem Text="右鍵選單的字" />
+          <MenuFlyoutItem IconImageSource="{StaticResource Glyph}" />
+          <MenuFlyoutItem Text="右鍵字與圖示" IconImageSource="{StaticResource Glyph}" />
+          <MenuFlyoutItem Text="被蓋的右鍵字" SemanticProperties.Description="右鍵的描述" />
+          <MenuFlyoutItem IconImageSource="{StaticResource Glyph}" SemanticProperties.Description="右鍵圖示的描述" />
+          <MenuFlyoutSubItem Text="右鍵的子選單">
+            <MenuFlyoutItem Text="子選單裡的字" />
+          </MenuFlyoutSubItem>
+        </MenuFlyout>
+      </FlyoutBase.ContextFlyout>
+    </Button>
+
+    <!-- SwipeView 的項目：關著的不在畫面上，P_SwOpen 開頭的由 Probes.xaml.cs 打開；P_SwClosed 是關著的對照組 -->
+    <SwipeView AutomationId="P_SwOpenLeft" HeightRequest="60">
+      <SwipeView.LeftItems>
+        <SwipeItems>
+          <SwipeItem AutomationId="P_SwText" Text="滑動的字" />
+          <SwipeItem AutomationId="P_SwIcon" IconImageSource="{StaticResource Glyph}" />
+          <SwipeItem AutomationId="P_SwTextIcon" Text="滑動字與圖示" IconImageSource="{StaticResource Glyph}" />
+          <SwipeItem AutomationId="P_SwIconDesc" IconImageSource="{StaticResource Glyph}" SemanticProperties.Description="滑動的描述" />
+        </SwipeItems>
+      </SwipeView.LeftItems>
+      <Label Text="滑動的內容" />
+    </SwipeView>
+    <SwipeView AutomationId="P_SwOpenRight" HeightRequest="60">
+      <SwipeView.RightItems>
+        <SwipeItems>
+          <SwipeItemView AutomationId="P_SwView">
+            <Label Text="滑動項目裡的字" />
+          </SwipeItemView>
+          <SwipeItemView AutomationId="P_SwViewDesc" SemanticProperties.Description="滑動項目的描述">
+            <Label Text="被蓋的滑動項目字" />
+          </SwipeItemView>
+        </SwipeItems>
+      </SwipeView.RightItems>
+      <Label Text="右邊滑動的內容" />
+    </SwipeView>
+    <SwipeView AutomationId="P_SwClosed" HeightRequest="60">
+      <SwipeView.LeftItems>
+        <SwipeItems>
+          <SwipeItem AutomationId="P_SwClosedItem" Text="關著的滑動項目" />
+        </SwipeItems>
+      </SwipeView.LeftItems>
+      <Label Text="關著的滑動內容" />
+    </SwipeView>
+
+    <!-- TableView 與它的格子。⚠ 格子的 AutomationId MAUI 不交給 UIA（EntryCell 例外：交給裡面那個輸入框），
+         所以只有 EntryCell 寫；其餘從 C_Table 的項目讀（item|C_Table 那幾列）。 -->
+    <TableView AutomationId="C_Table" HeightRequest="420" Intent="Settings">
+      <TableRoot>
+        <TableSection Title="區段的標題">
+          <TextCell Text="文字格" Detail="文字格的說明" />
+          <TextCell Text="只有字的格" />
+          <TextCell />
+          <TextCell Text="被蓋的格" SemanticProperties.Description="格的描述" />
+          <SwitchCell Text="開關格" />
+          <EntryCell AutomationId="P_CellEntry" Label="輸入格的標籤" Placeholder="輸入格的預留字" />
+          <ImageCell Text="圖片格" ImageSource="{StaticResource Glyph}" />
+          <ViewCell>
+            <Label Text="自訂格裡的字" />
+          </ViewCell>
+        </TableSection>
+      </TableRoot>
+    </TableView>
+
+    <TableView AutomationId="C_TableDesc" HeightRequest="120" SemanticProperties.Description="表格的描述">
+      <TableRoot>
+        <TableSection>
+          <TextCell Text="有描述的表格裡的格" />
+        </TableSection>
+      </TableRoot>
+    </TableView>
+    <TableView AutomationId="C_TableTitle" HeightRequest="120">
+      <TableRoot Title="表格的標題">
+        <TableSection>
+          <TextCell Text="有標題的表格裡的格" />
+        </TableSection>
+      </TableRoot>
+    </TableView>
+
+    <!-- IndicatorView：點點自己念什麼 -->
+    <IndicatorView AutomationId="C_Indicator" Count="3" />
+    <IndicatorView AutomationId="C_IndicatorDesc" Count="3" SemanticProperties.Description="頁數指示的描述" />
+
+    <!-- ItemTemplate 的最外層，第二輪：語料上有、第一輪沒量的 -->
+    <CollectionView AutomationId="C_RootEntry" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Entry Text="{Binding .}" />
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootRectangle" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <Rectangle HeightRequest="20" Fill="Gray" />
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootFlex" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <FlexLayout>
+            <Label Text="{Binding .}" />
+          </FlexLayout>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootAbsolute" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <AbsoluteLayout HeightRequest="30">
+            <Label Text="{Binding .}" />
+          </AbsoluteLayout>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootCustom" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <local:Card />
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootCustomDesc" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <local:Card SemanticProperties.Description="{Binding .}" />
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
+    <CollectionView AutomationId="C_RootScroll" ItemsSource="{StaticResource Three}" HeightRequest="140">
+      <CollectionView.ItemTemplate>
+        <DataTemplate>
+          <ScrollView HeightRequest="30">
+            <Label Text="{Binding .}" />
+          </ScrollView>
+        </DataTemplate>
+      </CollectionView.ItemTemplate>
+    </CollectionView>
   </VerticalStackLayout>
 </ContentView>

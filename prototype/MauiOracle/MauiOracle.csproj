@@ -8,8 +8,8 @@
          所以 UIA 上看到的是 WinUI 的 AutomationPeer 加上 MAUI 寫過去的屬性。Android 的 TalkBack、
          iOS／Mac Catalyst 的 VoiceOver 走的是另一套 handler，這台機器量不了 —— 跟 Uno 那個但書同一類。
 
-       ⚠ 不需要 MAUI workload：只引用 NuGet 套件，用 MAUI 的嵌入 API（UseMauiEmbeddedApp ＋ ToPlatformEmbedded）
-         把 MAUI 的頁面轉成 WinUI 元素。所以這支跟 WinUiOracle 是同一種 App（非封裝的 WinUI 3）。 -->
+       ⚠ 不需要 MAUI workload：只引用 NuGet 套件。App 是 MauiWinUIApplication（跟真的 MAUI App 同一種啟動方式），
+         非封裝的 WinUI 3。第一版用嵌入 API（ToPlatformEmbedded），那樣工具列與選單列畫不出來 —— 見 App.xaml.cs。 -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
@@ -46,5 +46,6 @@
          Probes.xaml 是 MAUI 的（WinUI 那邊會報 WMC0001 Unknown type）。各自拿掉對方的。 -->
     <MauiXaml Remove="App.xaml" />
     <Page Remove="Probes.xaml" />
+    <Page Remove="BarProbes.xaml" />
   </ItemGroup>
 </Project>

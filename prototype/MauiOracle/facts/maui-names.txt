@@ -20,6 +20,30 @@
 # - IsInAccessibleTree="False" and IsVisible="False" take the element out of the tree; a Border with a
 #   TapGestureRecognizer is not in the tree at all unless it has a Description. ExcludedWithChildren on a layout
 #   did NOT remove the button inside it. A bare Stepper is not in the tree; its two buttons are named "-" and "+".
+#
+# Round 2 (2026-12-22): the window is now a real MAUI app (MauiWinUIApplication, a NavigationPage around BarProbes.xaml,
+# whose content is Probes.xaml). The first 181 rows did not change by a single character. MAUIORACLE_SHELL=1 puts the
+# page in a Shell instead: the toolbar and menu bar rows were the same there (checked by hand, not frozen).
+# - ToolbarItem (an AppBarButton): Text is the ONLY name. Description, AutomationProperties.Name and ToolTipProperties.Text
+#   do nothing on it; an icon-only item has no name. Order="Secondary" sits in the "more" menu and is not realized.
+# - MenuFlyoutItem / MenuFlyoutSubItem / MenuBarItem: Text is the only name (in a context menu and in a menu bar that
+#   was opened through UIA); Description does nothing; an icon-only item has no name. They hand UIA no AutomationId,
+#   so the menu| rows are read in order.
+# - SwipeItem / SwipeItemView: not in the tree, even after SwipeView.Open; a SwipeView itself has no node either.
+# - TableView: the list reads Microsoft.Maui.Controls.TableRoot (TableRoot Title does not change it; a Description on the
+#   TableView does). EVERY cell reads its own type name (Microsoft.Maui.Controls.TextCell, ...SwitchCell, ...), whatever
+#   Text, Detail or Description it has; an EntryCell's edit box is named Microsoft.Maui.Controls.EntryCell, not its Label.
+# - IndicatorView: not in the tree unless it has a Description (then a Group with that name).
+# - More ItemTemplate roots read the type name: Entry, Rectangle, FlexLayout, AbsoluteLayout, ScrollView, and a project's
+#   own ContentView subclass; a Description on that subclass is the name.
+name|P_TbText|Button|工具列的字
+name|P_TbIcon|Button|[empty]
+name|P_TbTextIcon|Button|工具列字與圖示
+name|P_TbIconDesc|Button|[empty]
+name|P_TbTextDesc|Button|被蓋的工具列字
+name|P_TbIconName|Button|[empty]
+name|P_TbIconTip|Button|[empty]
+name|P_TbTextEmpty|Button|[empty]
 name|P_ButtonText|Button|按鈕的字
 name|P_ButtonBare|Button|[empty]
 name|P_ButtonTextEmpty|Button|[empty]
@@ -195,9 +219,81 @@ name|C_Carousel|List|[empty]
 item|C_Carousel[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
 item|C_Carousel[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
 item|C_Carousel[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|P_CtxHost|Button|右鍵的按鈕
+name|C_Table|List|Microsoft.Maui.Controls.TableRoot
+item|C_Table[0]|ListItem|Microsoft.Maui.Controls.TextCell
+item|C_Table[1]|ListItem|Microsoft.Maui.Controls.TextCell
+item|C_Table[2]|ListItem|Microsoft.Maui.Controls.TextCell
+item|C_Table[3]|ListItem|Microsoft.Maui.Controls.TextCell
+item|C_Table[4]|ListItem|Microsoft.Maui.Controls.SwitchCell
+item|C_Table[5]|ListItem|Microsoft.Maui.Controls.EntryCell
+item|C_Table[6]|ListItem|Microsoft.Maui.Controls.ImageCell
+item|C_Table[7]|ListItem|Microsoft.Maui.Controls.ViewCell
+name|P_CellEntry|Edit|Microsoft.Maui.Controls.EntryCell
+name|C_TableDesc|List|表格的描述
+item|C_TableDesc[0]|ListItem|Microsoft.Maui.Controls.TextCell
+name|C_TableTitle|List|Microsoft.Maui.Controls.TableRoot
+item|C_TableTitle[0]|ListItem|Microsoft.Maui.Controls.TextCell
+name|C_IndicatorDesc|Group|頁數指示的描述
+item|C_IndicatorDesc[none]|-|[empty]
+name|C_RootEntry|List|[empty]
+item|C_RootEntry[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootEntry[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootEntry[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootRectangle|List|[empty]
+item|C_RootRectangle[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootRectangle[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootRectangle[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootFlex|List|[empty]
+item|C_RootFlex[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootFlex[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootFlex[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootAbsolute|List|[empty]
+item|C_RootAbsolute[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootAbsolute[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootAbsolute[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootCustom|List|[empty]
+item|C_RootCustom[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootCustom[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootCustom[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+name|C_RootCustomDesc|List|[empty]
+item|C_RootCustomDesc[0]|ListItem|項目一
+item|C_RootCustomDesc[1]|ListItem|項目二
+item|C_RootCustomDesc[2]|ListItem|項目三
+name|C_RootScroll|List|[empty]
+item|C_RootScroll[0]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootScroll[1]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
+item|C_RootScroll[2]|ListItem|Microsoft.Maui.Controls.Platform.ItemTemplateContext
 help|[count]|4 with help text
+menu|flyout[0]|MenuItem|右鍵選單的字
+menu|flyout[1]|MenuItem|[empty]
+menu|flyout[2]|MenuItem|右鍵字與圖示
+menu|flyout[3]|MenuItem|被蓋的右鍵字
+menu|flyout[4]|MenuItem|[empty]
+menu|flyout[5]|MenuItem|右鍵的子選單
+menu|bar[0]|MenuItem|檔案
+menu|bar[1]|MenuItem|被蓋的選單列字
+menu|bar[2]|MenuItem|[empty]
+menu|[count]|1 flyout|1 bar
+menu|baropen[0]|MenuItem|開啟舊檔
+menu|baropen[1]|MenuItem|選單字與圖示
+menu|baropen[2]|MenuItem|[empty]
+menu|baropen[3]|MenuItem|被蓋的選單字
+menu|baropen[4]|MenuItem|選單列的子選單
 peer|P_ButtonNotInTree|absent|[empty]
 peer|P_ButtonInvisible|absent|[empty]
 peer|P_StepperBare|absent|[empty]
 peer|P_TapBorder|absent|[empty]
-peer|[count]|96 declared|4 absent
+peer|P_SwOpenLeft|absent|[empty]
+peer|P_SwText|absent|[empty]
+peer|P_SwIcon|absent|[empty]
+peer|P_SwTextIcon|absent|[empty]
+peer|P_SwIconDesc|absent|[empty]
+peer|P_SwOpenRight|absent|[empty]
+peer|P_SwView|absent|[empty]
+peer|P_SwViewDesc|absent|[empty]
+peer|P_SwClosed|absent|[empty]
+peer|P_SwClosedItem|absent|[empty]
+peer|C_Indicator|absent|[empty]
+peer|P_TbSecondary|absent|[empty]
+peer|[count]|129 declared|16 absent

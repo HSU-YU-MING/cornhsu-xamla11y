@@ -38,6 +38,11 @@ internal static class MauiNameRule
     private const string ItemDataHint = "the items are read from the data itself (ToString) at run time, which the XAML cannot tell";
     private const string ItemTemplateResourceHint = "its ItemTemplate is a resource or a selector this tool does not follow";
     private const string ItemRootHint = "the root of its ItemTemplate is a kind whose item names have not been measured";
+    private const string UnrealizableHint = "a .NET MAUI control the oracle probed but could not get onto the UIA tree on Windows";
+    private const string CellOutsideHint = "a cell outside a TableView has not been measured on .NET MAUI";
+    private const string CellDescHint = "SemanticProperties.Description on an EntryCell has not been measured";
+    private const string CellsNotInXamlHint = "its cells are not written in the XAML";
+    private const string CustomRootHint = "the root of its ItemTemplate is a control of its own, which may set SemanticProperties.Description on itself";
 
     // ── 「沒有名稱」後面接的那一句 ──
     private const string AutomationHint = "AutomationProperties.Name and LabeledBy do nothing in .NET MAUI on Windows; use SemanticProperties.Description";
@@ -49,11 +54,15 @@ internal static class MauiNameRule
     private const string StepperHint = "its two buttons are read as \"-\" and \"+\"; set SemanticProperties.Description";
     private const string TextNotNameHint = "the typed Text is not its name; set Placeholder or SemanticProperties.Description";
     private const string SelectedNotNameHint = "the selected item is not its name; set Title or SemanticProperties.Description";
+    private const string TextOnlyHint = "only Text names it in .NET MAUI on Windows; SemanticProperties.Description, AutomationProperties.Name and ToolTipProperties.Text do nothing on it";
+    private const string IconHint = "an icon is not a name; set Text";
+    private const string TableHint = "set SemanticProperties.Description";
+    private const string EntryCellHint = "its Label and Placeholder are not the name";
 
     internal static string? CheckOf(string control) =>
         MauiNames.Inputs.Contains(control) ? Checks.InputNames
         : MauiNames.Lists.Contains(control) ? Checks.ListNames
-        : MauiNames.Interactive.Contains(control) || MauiNames.Unmeasured.Contains(control) ? Checks.ControlNames
+        : MauiNames.Interactive.Contains(control) || MauiNames.Unmeasured.Contains(control) || MauiNames.Unrealizable.Contains(control) ? Checks.ControlNames
         : null;
 
     private static Kind KindOf(string check) =>
@@ -81,7 +90,16 @@ internal static class MauiNameRule
         if (Markup.IsMarkup(inTree)) { ctx.NotJudged(check, e, TreeBoundHint); return; }
 
         if (MauiNames.Unmeasured.Contains(control)) { ctx.Blocked(check, e, UnmeasuredHint); return; }
+        if (MauiNames.Unrealizable.Contains(control)) { ctx.Blocked(check, e, UnrealizableHint); return; }
         var source = MauiNames.Sources[control];
+        // 次要的工具列項目收在「其他選項」那個選單裡，選單沒打開就不實體化（peer|P_TbSecondary|absent）
+        if (control == "ToolbarItem" && (string?)e.Attribute("Order") is { } order)
+        {
+            if (Markup.IsMarkup(order)) { ctx.Blocked(check, e, MarkupHint); return; }
+            if (order.Trim().Equals("Secondary", StringComparison.OrdinalIgnoreCase)) { ctx.Blocked(check, e, UnrealizableHint); return; }
+        }
+        // 格子只在 TableView 裡量過（ListView 的 ItemTemplate 裡的格子念資料，那是 ListView 那一段的事）
+        if (source == MauiSource.CellTypeName && !e.Ancestors(Maui + "TableView").Any()) { ctx.Blocked(check, e, CellOutsideHint); return; }
 
         var styles = Styles.Of(ctx.Project);
         if (styles.Why(e) is { } styled) { ctx.Blocked(check, e, styled); return; }
@@ -89,10 +107,36 @@ internal static class MauiNameRule
 
         NameOf(ctx, e, control, check, source);
         if (MauiNames.TemplatedItems.Contains(control) || control == "ListView") Items(ctx, e, control, styles);
+        if (control == "TableView") TableCells(ctx, e);
+    }
+
+    /// <summary>
+    /// TableView 的格子（item-names）：每一格都念自己的型別名（item|C_Table），Text、Detail、Description 都不算，
+    /// 所以這裡**沒有一個屬性修得好**。一個 TableView 報一次，念的是第一格的型別名。
+    /// </summary>
+    private static void TableCells(Context ctx, XElement e)
+    {
+        const string check = Checks.ItemNames;
+        var cells = e.Descendants().Where(d => d.Name.Namespace == Maui && d.Parent?.Name.LocalName == "TableSection").ToList();
+        if (cells.Count == 0) { ctx.NotJudged(check, e, CellsNotInXamlHint); return; }
+        var first = cells[0].Name.LocalName;
+        if (!MauiNames.Cells.Contains(first)) { ctx.Blocked(check, e, ItemRootHint); return; }
+        var spoken = MauiNames.CellTypePrefix + first;
+        ctx.Report(Kinds.ItemTypeName, e,
+            $"<TableView> cells are read as their type name ({spoken}) on Windows, whatever Text, Detail or Description they set; no property changes that",
+            check: check, control: "TableView", spokenName: spoken);
     }
 
     private static void NameOf(Context ctx, XElement e, string control, string check, MauiSource source)
     {
+        // 工具列與選單的項目：Description 也不算，只有 Text（P_TbTextDesc 念的是 Text、P_TbIconDesc 是空的）
+        if (source == MauiSource.TextOnly) { TextOnly(ctx, e, control, check); return; }
+        if (source == MauiSource.CellTypeName)
+        {
+            if (e.Attribute("SemanticProperties.Description") is not null || Prop(e, "SemanticProperties.Description") is not null) { ctx.Blocked(check, e, CellDescHint); return; }
+            TypeName(ctx, e, control, check, MauiNames.CellTypePrefix + control, EntryCellHint);
+            return;
+        }
         // SemanticProperties.Description 贏過一切（P_ButtonDesc、P_EntryDesc、P_PickerDesc、P_RadioDesc…）
         var desc = Value(e, "SemanticProperties.Description");
         if (desc.Why is not null) { ctx.Blocked(check, e, desc.Why); return; }
@@ -138,11 +182,29 @@ internal static class MauiNameRule
             case MauiSource.List:
                 Missing(ctx, e, control, check);
                 return;
+            case MauiSource.Table:
+                TypeName(ctx, e, control, check, MauiNames.TableTypeName, TableHint);
+                return;
             default:
                 Missing(ctx, e, control, check, NoTextHint);
                 return;
         }
     }
+
+    private static void TextOnly(Context ctx, XElement e, string control, string check)
+    {
+        var text = Value(e, "Text");
+        if (text.Why is not null) { ctx.Blocked(check, e, text.Why); return; }
+        if (!string.IsNullOrEmpty(text.Text)) { Say(ctx, e, control, check, text.Text); return; }
+        var tried = e.Attribute("SemanticProperties.Description") is not null || Prop(e, "SemanticProperties.Description") is not null
+            || e.Attribute("AutomationProperties.Name") is not null || e.Attribute("ToolTipProperties.Text") is not null;
+        var icon = e.Attribute("IconImageSource") is not null || Prop(e, "IconImageSource") is not null;
+        Missing(ctx, e, control, check, tried ? TextOnlyHint : icon ? IconHint : null, own: true);
+    }
+
+    /// <summary>名稱不是空的、是一個型別名（TableView、EntryCell）：螢幕閱讀器念出來的是那串字，不是「沒有名稱」。</summary>
+    private static void TypeName(Context ctx, XElement e, string control, string check, string spoken, string hint) =>
+        ctx.Report(KindOf(check), e, $"<{control}> is read as its type name ({spoken}) on Windows; {hint}", check: check, control: control, spokenName: spoken);
 
     /// <summary>
     /// RadioButton：字串的 Content 是名稱（P_RadioText），內容是一個 Label 時是那個 Label 的字（P_RadioView）；
@@ -201,7 +263,16 @@ internal static class MauiNameRule
         if (template is null) { ctx.Blocked(check, e, ItemTemplateResourceHint); return; }
 
         var root = template.Elements().FirstOrDefault(c => !Markup.IsPropertyElement(c));
-        if (root is null || root.Name.Namespace != Maui) { ctx.Blocked(check, e, ItemRootHint); return; }
+        // 專案自己的 ContentView 子類別沒有 Description 時一樣念型別名（C_RootCustom），有的話念它（C_RootCustomDesc）——
+        // 但它可以在自己的類別裡設 Description，那一段這支不跟，所以擋著、理由講這一件
+        if (root is null) { ctx.Blocked(check, e, ItemRootHint); return; }
+        if (root.Name.Namespace != Maui)
+        {
+            // 寫在用的地方的 Description 是本地值，贏過類別自己設的（C_RootCustomDesc 念的就是它）
+            if (MauiNames.DescriptionCounts((string?)root.Attribute("SemanticProperties.Description"))) ctx.Pass(check, e);
+            else ctx.Blocked(check, e, CustomRootHint);
+            return;
+        }
         var desc = Value(root, "SemanticProperties.Description");
         if (desc.Why == PlatformHint) { ctx.Blocked(check, e, desc.Why); return; }
         // 綁定的 Description 也算：那一項念的就是綁的那段字（C_CollectionTemplateDesc、C_RootStackDesc…）
@@ -249,10 +320,11 @@ internal static class MauiNameRule
 
     // ── 報告 ──
 
-    private static void Missing(Context ctx, XElement e, string control, string check, string? hint = null)
+    private static void Missing(Context ctx, XElement e, string control, string check, string? hint = null, bool own = false)
     {
-        var why =
-            e.Attribute("AutomationProperties.Name") is not null || e.Attribute("AutomationProperties.LabeledBy") is not null ? AutomationHint
+        // own：那一句已經是這一種自己的（工具列、選單只認 Text，下面那串「去用 Description」對它們是錯的指路）
+        var why = own ? hint
+            : e.Attribute("AutomationProperties.Name") is not null || e.Attribute("AutomationProperties.LabeledBy") is not null ? AutomationHint
             : e.Attribute("ToolTipProperties.Text") is not null ? TipHint
             : e.Attribute("SemanticProperties.Hint") is not null ? HintHint
             : hint;

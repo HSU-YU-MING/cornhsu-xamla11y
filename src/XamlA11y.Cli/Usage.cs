@@ -26,7 +26,7 @@ internal static class Usage
     /// `prototype/MauiOracle/facts/maui-names.txt` 的 `peer|[count]|N declared`（宣告的探針數）。
     /// 同一條規矩：`CliTests.The_maui_probe_count_is_not_typed_by_hand` 逐次對。
     /// </summary>
-    private const int MauiProbes = 96;
+    private const int MauiProbes = 129;
 
     public static void Print(TextWriter o) => o.WriteLine("""
         xamla11y — static accessibility audit for WPF XAML
@@ -167,7 +167,8 @@ internal static class Usage
             o.WriteLine($"  {MauiProbes} 支探針。SemanticProperties.Description 蓋過一切；舊的 AutomationProperties.Name、LabeledBy 在");
             o.WriteLine("  Windows 上什麼都不做；ToolTipProperties.Text 不是名稱；Entry 看 Placeholder、Picker 看 Title；");
             o.WriteLine("  CheckBox、Switch、Slider、ImageButton 只能靠 Description；用 ItemTemplate 的 CollectionView 每一項念型別名，");
-            o.WriteLine("  除非範本最外層有 Description。");
+            o.WriteLine("  除非範本最外層有 Description；ToolbarItem 與選單的項目只認 Text（Description 沒有作用）；");
+            o.WriteLine("  TableView 的每一格都念自己的型別名，不管寫了什麼；SwipeItem 上不了 UI Automation 樹。");
             o.WriteLine($"  在 .NET MAUI 上會跑的 {mauiRan.Length} 組：{string.Join("、", mauiRan.Select(c => c.Zh))}；其餘 {mauiSkipped.Length} 組一條都不跑，");
             o.WriteLine("  所以整包都是 MAUI 的專案照樣回 exit 3。Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）走的是別的");
             o.WriteLine("  handler，沒量過 —— finding 講的都是「在 Windows 上」。");
@@ -243,7 +244,9 @@ internal static class Usage
             o.WriteLine("  AutomationProperties.Name and LabeledBy do nothing on Windows; ToolTipProperties.Text is not a name;");
             o.WriteLine("  an Entry takes its Placeholder and a Picker its Title; a CheckBox, Switch, Slider or ImageButton has only");
             o.WriteLine("  its Description; and every item of a CollectionView with an ItemTemplate reads as a type name unless");
-            o.WriteLine("  the template's root has a Description.");
+            o.WriteLine("  the template's root has a Description; a ToolbarItem or a menu item is named only by its Text");
+            o.WriteLine("  (Description does nothing on it); every cell of a TableView reads its own type name whatever it sets;");
+            o.WriteLine("  and a SwipeItem never reaches the UI Automation tree.");
             o.WriteLine($"  The {mauiRan.Length} group(s) that run on .NET MAUI: {string.Join(", ", mauiRan.Select(c => c.En))}; the other {mauiSkipped.Length} do not run at all,");
             o.WriteLine("  so a project that is entirely MAUI still gives exit 3. Android (TalkBack), iOS and Mac Catalyst");
             o.WriteLine("  (VoiceOver) use other handlers and were not measured: findings say \"on Windows\".");
