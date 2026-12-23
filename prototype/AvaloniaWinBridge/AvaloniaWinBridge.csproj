@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- XamlA11y：從 Windows 的 UI Automation 讀 Avalonia 真視窗（prototype/AvaloniaMacBridge 的 macprobe，在 Windows 上一樣跑）。
+       Narrator／NVDA 讀的是這一層。Windows only，不進 slnx。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>winuia</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>
