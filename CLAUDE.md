@@ -2028,6 +2028,28 @@ Orca 讀的那一層是 AT-SPI：Avalonia.X11 透過 `Avalonia.FreeDesktop.AtSpi
 
 ⚠ 第一次跑 exit 2：找 at-spi-bus-launcher 用 `ls 兩個路徑 | head`，配 `pipefail` 時其中一個不存在就整支停 —— 改成逐一 `[ -x ]`。
 
+### Orca 實際念的字：量不到（2026-12-24，試了五次，收手）
+
+想照 NVDA、Narrator 那兩節的做法，在 GitHub 的 `ubuntu-24.04` 上讓 **Orca 46.1** 走一圈。腳本留著：
+`prototype/AvaloniaLinuxBridge/orca.sh`（run.sh 的環境再加 openbox 與 `orca --replace -d braille -d braille-monitor --debug-file=…`）、
+`orca-walk.py`（xdotool 按 Tab、從 AT-SPI 問焦點在哪一支探針、從 Orca 的除錯紀錄讀 `SPEECH OUTPUT`）、
+`atspi-events.py`（另開一個 AT-SPI 監聽，記每一個焦點事件，當對照）。apt 要多裝 `orca speech-dispatcher xdotool openbox`。
+跑法跟 Linux 那一節一樣：只在自己分支 push 時跑的臨時 workflow，讀完刪分支（`tmp/orca` 已刪）。
+
+量到的：
+
+- **Avalonia 有送焦點事件**：`atspi-events.py` 每按一下 Tab 都收到 `object:state-changed:focused`（push button，macprobe 的 pid）。
+- 視窗是 active 的：探針視窗的 frame 帶 `active`，`xdotool getactivewindow` 也指著它。
+- **Orca 只念了兩句**：「Screen reader on.」與「MacProbe frame.」。第一次按 Tab 它收到按鍵（`KEYBOARD_EVENT … Tab`、`CONSUME: False No handler`、
+  `DEFAULT: Interrupting presentation`），**之後一個事件都沒處理**，紀錄只剩每分鐘一次的快取清理；整份紀錄只有 11 個 `EVENT MANAGER: object` 事件。
+- 前幾次紀錄寫「Unable to find active window」「Locus of focus is None」；關掉點字（第五次）之後找得到 active window，結果一樣。
+
+**查到這裡為止**：分不出是 Orca 46 跟 Avalonia 的 AT-SPI 實作搭不起來（事件丟在 Orca 的過濾條件裡），還是虛擬機器的環境（沒有音效、speech-dispatcher 的假輸出）讓 Orca 停在中斷語音那一步。
+再追要換 Orca 版本或讀它 `event_manager` 的原始碼，每次約 10 分鐘、不保證有結果，所以收手。
+
+⚠ **規則不因此改**：Orca 讀的是上面量過的 AT-SPI 那一層（有名稱的照交、沒有名稱的交類別名），NVDA 與 Narrator 兩個都量到「沒有名稱就只念角色、不往下念」。
+Orca 念出不同的字也改不了「沒有名稱就報」這條。哪天要再試，先在一台有桌面的 Ubuntu 上手動開 Orca 確認它念得出 Avalonia 的按鈕，再回來自動化。
+
 ## Avalonia：NVDA 實際念的字（2026-12-23，`prototype/AvaloniaWinBridge/nvda-avalonia.mjs`）
 
 上一節量的是 UIA 交出什麼，這一節量**螢幕閱讀器念出什麼**。同一支 `macprobe` 開真視窗，guidepup 開 NVDA（2026.1.1、英文），
