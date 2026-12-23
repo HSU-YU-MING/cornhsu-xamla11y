@@ -41,7 +41,7 @@
 | Avalonia 的鍵盤三組 | `Rules/AvaloniaKeyboardRule.cs`＋`AvaloniaNames` 的鍵盤表，真值 `prototype/AvaloniaOracle/facts/avalonia-keys.txt`（`--keys` 重量，`AvaloniaKeyboardTests` 逐列對），見「Avalonia：鍵盤三組接上」 |
 | Avalonia 的名稱含畫面的字、名稱一樣 | `Rules/AvaloniaVisibleTextRule.cs`、`Rules/AvaloniaSameNameRule.cs`＋`AvaloniaNames.Drawn`，真值 `prototype/AvaloniaOracle/facts/avalonia-texts.txt`（`--texts` 重量，`AvaloniaTextRulesTests` 逐支對），見「Avalonia：名稱含畫面的字、名稱一樣接上」 |
 | Avalonia 的焦點看得見 | `Rules/AvaloniaFocusRule.cs`＋`AvaloniaNames.FocusOwnLook`／`FocusOffHides`，真值 `prototype/AvaloniaOracle/facts/avalonia-focus.txt`（`--focus` 重量，`AvaloniaFocusTests` 逐支對），見「Avalonia：焦點看得見接上」 |
-| .NET MAUI 的名稱（名稱那四組，只量了 Windows） | `Rules/MauiNameRule.cs`＋`Analysis/MauiNames.cs`，真值 `prototype/MauiOracle/facts/maui-names.txt`（`MauiNameTests` 逐支對），見「.NET MAUI：名稱那四組接上」 |
+| .NET MAUI 的名稱（名稱那四組，只量了 Windows） | `Rules/MauiNameRule.cs`＋`Analysis/MauiNames.cs`，真值 `prototype/MauiOracle/facts/maui-names.txt`（`MauiNameTests` 逐支對）；Shell 側邊選單另外在 `facts/maui-shell.txt`（`shell-menu.ps1`，`MauiShellTests`），見「.NET MAUI：名稱那四組接上」 |
 | .NET MAUI 的其餘七組（大小、鍵盤三組、焦點、名稱含畫面的字、名稱一樣） | `SizeRule`（`Fw.Maui`）、`Rules/MauiKeyboardRule.cs`、`MauiVisibleTextRule.cs`、`MauiSameNameRule.cs`＋`MauiNames` 的表，真值 `prototype/MauiOracle/facts/maui-measure.txt`（`measure.ps1`，`MauiMeasureTests` 逐列對），見「.NET MAUI：其餘七組接上」 |
 | 匯出端怎麼記資源查找 | `prototype/UiaOracle/LookupCapture.cs`（**NotFound 會擋版**：只有資源環境證明得了完整才敢寫，其餘一律 Unknown） |
 
@@ -1981,15 +1981,44 @@ TableView 外的 EntryCell 照判、工具列給「去用 Description」的建�
 所以腳本把別的都讀完才寫 `%TEMP%\mauioracle-cell-go.txt`，頁面打開之後寫 `mauioracle-cell-ready.txt`（內容是從哪個元素打開的）。
 
 量到的：每一項只綁 `Text`（跟 `MenuFlyoutItem` 一樣，`MauiSource.TextOnly`）；`Description`、舊的 `AutomationProperties.Name` 沒作用；
-只有圖示的是空的；`IsDestructive` 不影響。**只有寫在 `*.ContextActions` 底下的照這一格判**，Shell 的照樣擋著（`OtherMenuItemHint`）。
+只有圖示的是空的；`IsDestructive` 不影響。**只有寫在 `*.ContextActions` 底下的照這一格判**（Shell 的第四輪另外量了，答案不一樣，見下一節）。
 `MauiNames.Unmeasured` 因此是空的 —— 留著當安全網，不要刪。
 
 語料（另外 7 個 MAUI 專案）：26 處裡 14 處通過、6 處的字是綁定、6 處是 Shell（擋著）；0 筆新 finding、退出碼都沒變。主表的 MAUI 檔沒有 `MenuItem`。
 變異驗過四個（Shell 的也照判、`MenuItem` 照 Button 那一格認 Description、不算互動元件、照舊當沒量過），每一個都至少紅 2 條。
 
+### 第四輪：Shell 的側邊選單（2026-12-23）
+
+語料上那 6 處 Shell 的 `MenuItem`。`ShellProbes.xaml`（`MAUIORACLE_SHELLMENU=<variant>` 開那一頁，`ShellProbes.xaml.cs` 依 variant 換畫法），
+`powershell -File prototype/MauiOracle/shell-menu.ps1` 五種各開一次、照順序讀選單的 `ListItem`（AutomationId 是 `navItem`），比對 `facts/maui-shell.txt`（`-Update` 重貼）。
+第 0 項是 `ShellContent` 的正向對照，讀到的第一項不是它就 exit 2；`[count]` 那一列讓「選單沒打開」不會讀成「沒有項目」。
+`MauiShellTests.Every_shell_menu_probe_agrees_with_the_oracle` 把 `ShellProbes.xaml` 原樣（加上那兩種範本）交給規則逐支對。
+
+| variant | 量到的 |
+|---|---|
+| `locked`（XAML 寫的，一直開著）／`flyout`（桌面預設，頁面自己 `FlyoutIsPresented = true`） | 逐列相同：只認 `Text`；`Description`、`AutomationProperties.Name`、`ToolTipProperties.Text` 沒作用；**沒有字的念 `Microsoft.Maui.Controls.Platform.ShellFlyoutItemView`**；`Text=" "` 是那個空白；停用的照樣在 |
+| `disabled`（`FlyoutBehavior="Disabled"`） | 0 項 |
+| `template`（`Shell.MenuItemTemplate` = Grid ＋ Image ＋ 綁 Text 的 Label） | 每一項念型別名 |
+| `template-desc`（同上，Grid 綁 `Description="{Binding Text}"`） | 名稱是那一項的 Text；**沒有 Text 的念回型別名** |
+
+判定（`MauiNameRule.ShellItem`）：`MenuItem` 是 MAUI 的 `Shell` 的直接子元素（或在 `Shell.Items` 裡）才走這條，其餘照舊 `OtherMenuItemHint`；
+Shell 自己寫了字面的 `FlyoutBehavior="Disabled"` → 不是候選（綁定的照判：出現的時候就要有名稱）。
+沒換範本 → `Text` 有字照判、沒字報「念型別名」（`spokenName` 是那個型別名，提示句分「寫了 Description 之類」「只有圖示」「什麼都沒有」三種）。
+換了範本 → 最外層 `Description` 字面值 Pass、`{Binding Text}`／`{Binding Path=Text}` 照那一項的 Text 判、綁別的擋著；沒 Description 的最外層只有 `Grid` 量過（報型別名），
+其餘、`MenuItemTemplate` 是屬性值（綁定、資源）都擋著。
+
+⚠ **展開鈕不從 UIA 按**：它的 AutomationId 是 `OK`、名稱是在地化字串（「開啟導覽」），第一版找 `TogglePaneButton` 找不到。改成頁面自己設 `FlyoutIsPresented`，
+跟使用者按開是同一個狀態。⚠ 綁定的 Description 一律算 Pass（清單項目範本那一條的寫法）在這裡是錯的：Shell 範本的資料就是那個 `MenuItem`，
+`template-desc[3]`（只有 Description、沒有 Text）量到型別名 —— 真值測試第一次跑就抓到。
+⚠ 語料上那幾段 `MenuItemTemplate`、`FlyoutBehavior="Disabled"` 幾乎都在 XML 註解裡（egmaui 範本的說明文字），grep 會數到；真的範本只有一處，而且是綁定的。
+
+語料：主表一個數字都沒變；另外 7 個 MAUI 專案的 6 處：TestApp、Issue19831、Issue24203 ×2、Xaminals 通過，ShellFlyoutControlPage ×2 擋著（範本綁定）。0 筆新 finding。
+變異驗過十一個（Disabled 不認、`Shell.Items` 不認、不認 Shell、沒字報空名稱、Description 當名稱、範本不看、Grid 那道門、`BindsText` 永遠真、綁定一律通過、提示句不分、
+Disabled 的門拿掉），每一個都至少紅 1 條。
+
 ### 還沒量的
 
-Android、iOS、Mac Catalyst；Shell 的 `MenuItem`；`SwitchCell` 裡那顆開關自己的名稱（傾印看到是空的，沒凍、沒報 —— 格子那一筆已經在 TableView 上）；
+Android、iOS、Mac Catalyst；Shell 範本最外層 `Grid` 以外的種類、專案自己的 Shell 子類別、樣式設的 `MenuItemTemplate`；`SwitchCell` 裡那顆開關自己的名稱（傾印看到是空的，沒凍、沒報 —— 格子那一筆已經在 TableView 上）；
 `DataTemplateSelector`；`EntryCell` 上的 `Description`。
 
 ## .NET MAUI：其餘七組接上（只量了 Windows，2026-12-23）

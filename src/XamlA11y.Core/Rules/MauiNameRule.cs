@@ -30,7 +30,9 @@ internal static class MauiNameRule
     private const string ForeignHint = "a control from another namespace that shares a .NET MAUI control's name; not measured";
     private const string TemplatePartHint = "a part of a control template or a style; not measured on .NET MAUI";
     private const string UnmeasuredHint = "a .NET MAUI control no oracle probe has measured yet";
-    private const string OtherMenuItemHint = "a .NET MAUI MenuItem outside a cell's ContextActions (a Shell flyout item, for one) has not been measured";
+    private const string OtherMenuItemHint = "a .NET MAUI MenuItem outside a cell's ContextActions or a Shell's flyout has not been measured";
+    private const string ShellTemplateResourceHint = "its Shell.MenuItemTemplate is a binding, a resource or a selector this tool does not follow";
+    private const string ShellTemplateRootHint = "the root of its Shell.MenuItemTemplate is a kind whose item names have not been measured";
     private const string MarkupHint = "the text comes from a binding or a resource this tool does not resolve";
     private const string PlatformHint = "the value is set per platform or in an element this tool does not read";
     private const string StyleHint = "a style in this project may set its text, content, template or SemanticProperties.Description";
@@ -59,6 +61,8 @@ internal static class MauiNameRule
     private const string SelectedNotNameHint = "the selected item is not its name; set Title or SemanticProperties.Description";
     private const string TextOnlyHint = "only Text names it in .NET MAUI on Windows; SemanticProperties.Description, AutomationProperties.Name and ToolTipProperties.Text do nothing on it";
     private const string IconHint = "an icon is not a name; set Text";
+    private const string ShellTextHint = "only Text names a Shell flyout item in .NET MAUI on Windows; set Text";
+    private const string ShellTemplateHint = "set SemanticProperties.Description on the root of Shell.MenuItemTemplate";
     private const string TableHint = "set SemanticProperties.Description";
     private const string EntryCellHint = "its Label and Placeholder are not the name";
 
@@ -93,9 +97,13 @@ internal static class MauiNameRule
         if (Markup.IsMarkup(inTree)) { ctx.NotJudged(check, e, TreeBoundHint); return; }
 
         if (MauiNames.Unmeasured.Contains(control)) { ctx.Blocked(check, e, UnmeasuredHint); return; }
-        // 量的是格子的 ContextActions（menu|cell）；Shell 的選單項目走另一條路，沒量過
+        // 量的是格子的 ContextActions（menu|cell）與 Shell 的側邊選單（facts/maui-shell.txt）；其餘的地方沒量過
         if (control == "MenuItem" && e.Parent?.Name.LocalName.EndsWith(".ContextActions", StringComparison.Ordinal) != true)
-        { ctx.Blocked(check, e, OtherMenuItemHint); return; }
+        {
+            if (ShellOf(e) is not { } shell) { ctx.Blocked(check, e, OtherMenuItemHint); return; }
+            // FlyoutBehavior="Disabled"：沒有側邊選單，一個項目都不在樹上（shell|disabled[count]|0 items）。綁定的照判：出現的時候就要有名稱
+            if (MauiNames.FlyoutDisabled(shell)) return;
+        }
         if (MauiNames.Unrealizable.Contains(control)) { ctx.Blocked(check, e, UnrealizableHint); return; }
         var source = MauiNames.Sources[control];
         // 次要的工具列項目收在「其他選項」那個選單裡，選單沒打開就不實體化（peer|P_TbSecondary|absent）
@@ -199,6 +207,7 @@ internal static class MauiNameRule
 
     private static void TextOnly(Context ctx, XElement e, string control, string check)
     {
+        if (control == "MenuItem" && ShellOf(e) is { } shell) { ShellItem(ctx, e, check, shell); return; }
         var text = Value(e, "Text");
         if (text.Why is not null) { ctx.Blocked(check, e, text.Why); return; }
         if (!string.IsNullOrEmpty(text.Text)) { Say(ctx, e, control, check, text.Text); return; }
@@ -207,6 +216,65 @@ internal static class MauiNameRule
         var icon = e.Attribute("IconImageSource") is not null || Prop(e, "IconImageSource") is not null;
         Missing(ctx, e, control, check, tried ? TextOnlyHint : icon ? IconHint : null, own: true);
     }
+
+    /// <summary>
+    /// <c>MenuItem</c> 是 Shell 的直接子元素（或在 <c>Shell.Items</c> 裡）→ 那個 Shell；其餘 null。
+    /// ⚠ 只認 MAUI 自己的 <c>Shell</c>：專案的 Shell 子類別當根元素的（<c>local:AppShell</c>）可能自己換範本，沒量過。
+    /// </summary>
+    private static XElement? ShellOf(XElement e)
+    {
+        var parent = e.Parent;
+        if (parent?.Name == Maui + "Shell.Items") parent = parent.Parent;
+        return parent?.Name == Maui + "Shell" ? parent : null;
+    }
+
+    /// <summary>
+    /// Shell 側邊選單的項目（facts/maui-shell.txt）。預設的樣子只認 Text，**沒有字的念型別名、不是空的**
+    /// （shell|locked[3]／[6]／[9]），Description、AutomationProperties.Name、ToolTipProperties.Text 都沒作用。
+    /// 換了 <c>Shell.MenuItemTemplate</c>：每一項念型別名（shell|template），除非範本最外層有 Description（shell|template-desc）。
+    /// </summary>
+    private static void ShellItem(Context ctx, XElement e, string check, XElement shell)
+    {
+        const string control = "MenuItem";
+        var attr = (string?)shell.Attribute("MenuItemTemplate") ?? (string?)shell.Attribute("Shell.MenuItemTemplate");
+        var slot = Prop(shell, "Shell.MenuItemTemplate");
+        if (attr is not null || slot is not null)
+        {
+            var template = slot?.Elements().SingleOrDefault() is { } only && only.Name == Maui + "DataTemplate" ? only : null;
+            if (template is null) { ctx.Blocked(check, e, ShellTemplateResourceHint); return; }
+            var root = template.Elements().FirstOrDefault(c => !Markup.IsPropertyElement(c));
+            if (root is null) { ctx.Blocked(check, e, ShellTemplateRootHint); return; }
+            // 範本的資料就是這個 MenuItem 自己，所以綁 Text 的 Description 讀得到值：那一項沒有字就念回型別名（shell|template-desc[3]）。
+            // 字面值照算（寫在用的地方的是本地值，專案自己的控制項也一樣）；綁別的擋著
+            var desc = (string?)root.Attribute("SemanticProperties.Description");
+            if (MauiNames.DescriptionCounts(desc))
+            {
+                if (!Markup.IsMarkup(desc)) { ctx.Pass(check, e); return; }
+                if (!BindsText(desc!)) { ctx.Blocked(check, e, MarkupHint); return; }
+                var bound = Value(e, "Text");
+                if (bound.Why is not null) { ctx.Blocked(check, e, bound.Why); return; }
+                if (!string.IsNullOrEmpty(bound.Text)) { Say(ctx, e, control, check, bound.Text); return; }
+                TypeName(ctx, e, control, check, MauiNames.ShellItemTypeName, ShellTextHint);
+                return;
+            }
+            if (root.Name != Maui + "Grid") { ctx.Blocked(check, e, ShellTemplateRootHint); return; }
+            if (Styles.Of(ctx.Project).Why(root) is { } styled) { ctx.Blocked(check, e, styled); return; }
+            TypeName(ctx, e, control, check, MauiNames.ShellItemTypeName, ShellTemplateHint);
+            return;
+        }
+        var text = Value(e, "Text");
+        if (text.Why is not null) { ctx.Blocked(check, e, text.Why); return; }
+        if (!string.IsNullOrEmpty(text.Text)) { Say(ctx, e, control, check, text.Text); return; }
+        var tried = e.Attribute("SemanticProperties.Description") is not null || Prop(e, "SemanticProperties.Description") is not null
+            || e.Attribute("AutomationProperties.Name") is not null || e.Attribute("ToolTipProperties.Text") is not null;
+        var icon = e.Attribute("IconImageSource") is not null || Prop(e, "IconImageSource") is not null;
+        TypeName(ctx, e, control, check, MauiNames.ShellItemTypeName, tried ? TextOnlyHint : icon ? IconHint : ShellTextHint);
+    }
+
+    /// <summary><c>{Binding Text}</c>／<c>{Binding Path=Text}</c>：只認這兩種寫法，其餘（轉換器、別的路徑、別的來源）都不算。</summary>
+    private static bool BindsText(string markup) =>
+        Markup.ExtensionName(markup) == "Binding"
+        && Markup.ExtensionBody(markup).Trim() is "Text" or "Path=Text";
 
     /// <summary>名稱不是空的、是一個型別名（TableView、EntryCell）：螢幕閱讀器念出來的是那串字，不是「沒有名稱」。</summary>
     private static void TypeName(Context ctx, XElement e, string control, string check, string spoken, string hint) =>

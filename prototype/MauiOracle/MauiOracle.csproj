@@ -48,5 +48,6 @@
     <Page Remove="Probes.xaml" />
     <Page Remove="BarProbes.xaml" />
     <Page Remove="Measure.xaml" />
+    <Page Remove="ShellProbes.xaml" />
   </ItemGroup>
 </Project>

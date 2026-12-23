@@ -249,15 +249,15 @@ public class MauiNameTests
     }
 
     /// <summary>
-    /// 量的只是格子的 ContextActions（menu|cell）。Shell 的 MenuItem（語料上 6 處）走另一條路、沒量過 → 擋著，而且理由講是哪一種。
+    /// 格子的 ContextActions（menu|cell）與 Shell 的側邊選單（maui-shell.txt）量的是兩條路，答案不一樣：
+    /// 格子裡沒有字的是空的，Shell 裡沒有字的念型別名。細節在 MauiShellTests。
     /// </summary>
     [Fact]
     public void A_shell_menu_item_is_not_judged_with_the_cell_measurement()
     {
         var r = new Folder().Add("A/AppShell.xaml", $"<Shell {Ns}><MenuItem Text=\"Help\"/><MenuItem IconImageSource=\"a.png\"/></Shell>").Audit();
-        Assert.Empty(r.Findings);
-        Assert.Equal(2, r.Judgements.Count(j => j.Check == Checks.ControlNames && j.Verdict == Verdict.Blocked
-            && j.Reason.Contains("outside a cell's ContextActions", StringComparison.Ordinal)));
+        Assert.Equal(MauiNames.ShellItemTypeName, Assert.Single(r.Findings).SpokenName);
+        Assert.Single(r.Judgements, j => j.Check == Checks.ControlNames && j.Verdict == Verdict.Pass);
     }
 
     /// <summary>名稱四組（maui-names.txt）加其餘七組（maui-measure.txt）：十一組都跑。少一組，Trust 那句會自己退回「N 組跑了、M 組沒跑」。</summary>

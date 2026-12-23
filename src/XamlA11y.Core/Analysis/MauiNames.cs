@@ -56,6 +56,13 @@ public static class MauiNames
 
     /// <summary>項目範本最外層沒有 Description 時，項目念的那個型別名（量到的原字串）。</summary>
     public const string ItemTypeName = "Microsoft.Maui.Controls.Platform.ItemTemplateContext";
+    /// <summary>Shell 側邊選單裡沒有字的項目念的型別名（facts/maui-shell.txt 的 shell|locked[3]）。</summary>
+    public const string ShellItemTypeName = "Microsoft.Maui.Controls.Platform.ShellFlyoutItemView";
+
+    /// <summary>Shell 自己寫了 <c>FlyoutBehavior="Disabled"</c>（字面值）：沒有側邊選單，項目一個都不在樹上（shell|disabled[count]|0 items）。</summary>
+    public static bool FlyoutDisabled(XElement shell) =>
+        ((string?)shell.Attribute("FlyoutBehavior") ?? (string?)shell.Attribute("Shell.FlyoutBehavior"))?.Trim()
+            .Equals("Disabled", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>TableView 沒有 Description 時，清單念的那個型別名（C_Table、C_TableTitle）。</summary>
     public const string TableTypeName = "Microsoft.Maui.Controls.TableRoot";
@@ -91,7 +98,7 @@ public static class MauiNames
         ["MenuFlyoutSubItem"] = MauiSource.TextOnly,
         ["MenuBarItem"] = MauiSource.TextOnly,
         // ListView 格子的 ContextActions（2026-12-23 量的，menu|cell）：右鍵時現做一個 MenuFlyout，每一項只綁 Text。
-        // ⚠ 只有寫在 *.ContextActions 底下的算這一格；Shell 的 MenuItem 沒量過，規則另外擋著。
+        // ⚠ 只有寫在 *.ContextActions 底下的與 Shell 側邊選單裡的照這一格判（Shell 那一種沒字的念型別名，規則另外走一條）；其餘擋著。
         ["MenuItem"] = MauiSource.TextOnly,
         ["EntryCell"] = MauiSource.CellTypeName,
     };
