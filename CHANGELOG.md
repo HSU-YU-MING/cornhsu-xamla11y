@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-23
 
 ### Upgrading
 - **Avalonia 套 `FluentAvaloniaTheme` 或 `SukiTheme` 的檔也照判了**：AvaloniaOracle 加了 `AVALONIA_ORACLE_THEME=fluentavalonia`／`suki`，
