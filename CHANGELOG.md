@@ -3,7 +3,13 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-24
+
+### Upgrading
+- **target-size 的判定在 WinUI 與 .NET MAUI 的固定 Grid 格子裡變了**：以前主題的最小尺寸可以越過格子（`<CheckBox Width="20"/>` 在 10 寬的格子裡
+  被算成 120 寬然後通過），現在先套最小尺寸、再用格子卡（WinUI）；MAUI 的最小尺寸不超過格子。那些位置從「通過」變成「判不了」，
+  不進可解析率的分母、也不會多出 finding。公開語料 55 個專案、三個 App、另外 7 個 MAUI 專案前後一個數字都沒變。
+  WPF 與 Avalonia 不受影響。改的是判定，所以升 minor。
 
 ### Changed
 - Avalonia：名稱只寫在 `Expander` 上的那一種照舊擋著，**理由句換成量到的事實**：以前說「螢幕閱讀器會不會念 Expander 那一層沒量」，
