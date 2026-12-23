@@ -186,8 +186,12 @@ public class AvaloniaKeyboardTests
         Assert.StartsWith("Blocked: this kind has not been measured", Why(Checks.Mouse, "<Rectangle Focusable=\"True\" Tapped=\"Go\"/>"), StringComparison.Ordinal);
         Assert.Equal("mouse-only", Why(Checks.Mouse, "<DockPanel PointerPressed=\"Go\"/>"));
         const string semi = "<Application " + Ns + "><Application.Styles><StyleInclude Source=\"avares://Semi.Avalonia/Index.axaml\"/></Application.Styles></Application>";
-        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the keyboard",
+        // 樣式從範圍外引進來的講那一句（以前講成「別的主題」，坑 144 那一句的另一半）
+        Assert.StartsWith("NotJudged: the App.axaml above it includes styles from outside the scanned files",
             Why(Checks.Mouse, "<Border PointerPressed=\"Go\"/>", semi), StringComparison.Ordinal);
+        const string other = "<Application " + Ns + "><Application.Styles><ct:ContosoTheme xmlns:ct=\"clr-namespace:Contoso.Themes;assembly=Contoso\"/></Application.Styles></Application>";
+        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, and the keyboard",
+            Why(Checks.Mouse, "<Border PointerPressed=\"Go\"/>", other), StringComparison.Ordinal);
         Assert.StartsWith("NotJudged: a style or control theme",
             Why(Checks.Mouse, "<Border Classes=\"card\" PointerPressed=\"Go\"/>", App,
                 ("A/S.axaml", $"<Styles {Ns}><Style Selector=\"Border.card\"><Setter Property=\"Focusable\" Value=\"True\"/></Style></Styles>")), StringComparison.Ordinal);

@@ -11,20 +11,49 @@ internal sealed class OracleApp : Application
     /// 凍結表第一行（註解）寫的就是這個名字。⚠ 比對時註解行不比，所以 Main 另外查那一行：拿 Simple 去比 Fluent 的表 exit 2，
     /// 不然兩份幾乎一樣的表會「乾淨地通過」。
     /// </summary>
-    public static string ThemeName { get; } = (Environment.GetEnvironmentVariable("AVALONIA_ORACLE_THEME") ?? "fluent").Trim().ToLowerInvariant() switch
+    /// 第九輪：「主題+附屬+附屬」（semi+ursa、semi+aedit+dialoghost、fluent+suki）。凍結表的第一行只寫第一個（主題），
+    /// 所以疊了附屬主題的拿那個主題的表 recheck：exit 0 就是「疊上去，量過的探針一列都沒變」。
+    private static readonly string[] Spec = (Environment.GetEnvironmentVariable("AVALONIA_ORACLE_THEME") ?? "fluent").Trim().ToLowerInvariant().Split('+');
+
+    public static string ThemeName { get; } = Spec[0] switch
     {
         "simple" => "SimpleTheme",
         "semi" => "SemiTheme",
+        "fluentavalonia" => "FluentAvaloniaTheme",
+        "suki" => "SukiTheme",
         "fluent" or "" => "FluentTheme",
         var other => throw new ArgumentException("AVALONIA_ORACLE_THEME: " + other),
     };
 
-    public override void Initialize() => Styles.Add(ThemeName switch
+    public static IReadOnlyList<string> Companions { get; } = Spec.Skip(1).Select(c => c switch
+    {
+        "ursa" => "UrsaSemiTheme",
+        "aedit" => "AvaloniaEditSemiTheme",
+        "dialoghost" => "DialogHostStyles",
+        "suki" => "SukiTheme",
+        var other => throw new ArgumentException("AVALONIA_ORACLE_THEME companion: " + other),
+    }).ToArray();
+
+    internal static Avalonia.Styling.IStyle Create(string name) => name switch
     {
         "SimpleTheme" => new Avalonia.Themes.Simple.SimpleTheme(),
         "SemiTheme" => new Semi.Avalonia.SemiTheme(),
+        "FluentAvaloniaTheme" => new FluentAvalonia.Styling.FluentAvaloniaTheme(),
+        "SukiTheme" => new SukiUI.SukiTheme(),
+        "UrsaSemiTheme" => new Ursa.Themes.Semi.UrsaSemiTheme(),
+        "AvaloniaEditSemiTheme" => new Semi.Avalonia.AvaloniaEdit.AvaloniaEditSemiTheme(),
+        "DialogHostStyles" => new DialogHostAvalonia.DialogHostStyles(),
         _ => new FluentTheme(),
-    });
+    };
+
+    public override void Initialize()
+    {
+        Styles.Add(Create(ThemeName));
+        foreach (var c in Companions)
+        {
+            Styles.Add(Create(c));
+        }
+    }
 }
 
 internal static class Entry
@@ -82,6 +111,10 @@ internal static class Program
             var update = args.Contains("--update");
             var facts = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
             return session.Dispatch(() => Sizes.Run(!update, facts), CancellationToken.None).GetAwaiter().GetResult();
+        }
+        if (args.Length > 0 && args[0] == "--styles")
+        {
+            return session.Dispatch(StyleDump.Run, CancellationToken.None).GetAwaiter().GetResult();
         }
         return session.Dispatch(A11y.Run, CancellationToken.None).GetAwaiter().GetResult();
     }

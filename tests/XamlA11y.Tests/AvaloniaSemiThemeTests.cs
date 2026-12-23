@@ -189,13 +189,13 @@ public class AvaloniaSemiThemeTests
         Assert.Equal("Pass", Why(Checks.ItemNames, "<TabControl><TabItem Header=\"General\"/></TabControl>", Fluent)[..4]);
         Assert.Equal("item-type-name", Why(Checks.ItemNames, "<TabControl><TabItem Header=\"General\"/></TabControl>"));
         Assert.Equal("item-type-name", Why(Checks.ItemNames, "<TabControl><TabItem><TabItem.Header><TextBlock Text=\"General\"/></TabItem.Header></TabItem></TabControl>"));
-        Assert.Contains("under SemiTheme a TabItem's Header does not become its name",
+        Assert.Contains("under SemiTheme and SukiTheme a TabItem's Header does not become its name",
             Ava("<TabControl><TabItem Header=\"General\"/></TabControl>").Findings.Single().Message, StringComparison.Ordinal);
         // 字串的 Content、明寫的名稱照樣是名稱 —— 有 Header 也一樣（P_TabItemHeaderContent 量到 Body；FluentTheme 上是 Header）
         Assert.Equal("Pass", Why(Checks.ItemNames, "<TabControl><TabItem Content=\"Body\"/></TabControl>")[..4]);
         Assert.Equal("Pass", Why(Checks.ItemNames, "<TabControl><TabItem Header=\"General\" Content=\"Body\"/></TabControl>")[..4]);
         Assert.Equal("item-type-name", Why(Checks.ItemNames, "<TabControl><TabItem/></TabControl>"));
-        Assert.StartsWith("Blocked: under SemiTheme a TabItem's name comes from its Content, and an element as Content has not been measured",
+        Assert.StartsWith("Blocked: under SemiTheme and SukiTheme a TabItem's name comes from its Content, and an element as Content has not been measured",
             Why(Checks.ItemNames, "<TabControl><TabItem Header=\"General\"><Grid/></TabItem></TabControl>"), StringComparison.Ordinal);
         Assert.Equal("Pass", Why(Checks.ItemNames, "<TabControl><TabItem Header=\"General\" AutomationProperties.Name=\"General\"/></TabControl>")[..4]);
     }
@@ -278,20 +278,54 @@ public class AvaloniaSemiThemeTests
     }
 
     /// <summary>
-    /// Semi 自己那一家、不碰量過那幾種的附屬主題可以一起擺；UrsaSemiTheme（它的樣式碰得到 ButtonGroup 裡的一般 Button）、
-    /// 跟 FluentTheme 疊在一起的、只寫附屬主題沒寫 SemiTheme 的照舊不判。
+    /// Semi 自己那一家、不碰量過那幾種的附屬主題可以一起擺（第九輪加 UrsaSemiTheme、AvaloniaEditSemiTheme 與 StyleInclude 的寫法：
+    /// 疊上去重量，五份表逐列相同）；DialogHostStyles 三套主題都可以；跟 FluentTheme 疊在一起的、只寫附屬主題沒寫 SemiTheme 的照舊不判。
     /// </summary>
     [Theory]
     [InlineData("<semi:SemiTheme/><semi:SemiPopupAnimations/><semi:ColorPickerSemiTheme/><semi:DataGridSemiTheme/>", true)]
-    [InlineData("<semi:SemiTheme/><semi:UrsaSemiTheme/>", false)]
+    [InlineData("<semi:SemiTheme/><semi:UrsaSemiTheme/>", true)]
+    [InlineData("<semi:SemiTheme/><semi:AvaloniaEditSemiTheme/><StyleInclude Source=\"avares://Semi.Avalonia.DataGrid/Index.axaml\"/><dh:DialogHostStyles/>", true)]
+    [InlineData("<FluentTheme/><dh:DialogHostStyles/>", true)]
+    [InlineData("<SimpleTheme/><dh:DialogHostStyles/>", true)]
     [InlineData("<FluentTheme/><semi:SemiTheme/>", false)]
+    [InlineData("<FluentTheme/><semi:UrsaSemiTheme/>", false)]
+    [InlineData("<FluentTheme/><semi:SemiPopupAnimations/>", false)]
+    [InlineData("<FluentTheme/><StyleInclude Source=\"avares://Semi.Avalonia.DataGrid/Index.axaml\"/>", false)]
     [InlineData("<semi:SemiPopupAnimations/>", false)]
+    [InlineData("<semi:UrsaSemiTheme/>", false)]
     public void Which_semi_apps_are_judged(string styles, bool judged)
     {
-        var app = $"<Application {Ns} {SemiNs}><Application.Styles>{styles}</Application.Styles></Application>";
+        var app = $"<Application {Ns} {SemiNs} xmlns:dh=\"clr-namespace:DialogHostAvalonia;assembly=DialogHost.Avalonia\"><Application.Styles>{styles}</Application.Styles></Application>";
         var why = Why(Checks.ControlNames, "<Button/>", app);
         if (judged) Assert.Equal("missing-name", why);
-        else Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme", why, StringComparison.Ordinal);
+        else Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme", why, StringComparison.Ordinal);
+    }
+
+    private const string Ursa = "<Application " + Ns + " " + SemiNs + "><Application.Styles><semi:SemiTheme/><semi:UrsaSemiTheme/></Application.Styles></Application>";
+    private const string UNs = "xmlns:u=\"https://irihi.tech/ursa\"";
+
+    /// <summary>
+    /// UrsaSemiTheme 只有幾份樣式碰得到一般控制項，而且都只在它的 ToolBar、ButtonGroup 裡（AvaloniaOracle <c>--styles</c>）：
+    /// ToolBar 裡的 Button 換成 BorderlessButton（名稱、畫面的字、大小都擋著），ButtonGroup 裡的 Button 設 MinHeight（大小擋著、名稱照判）。
+    /// 外面的、沒套 Ursa 的、專案自己同名的 ToolBar 照判。
+    /// </summary>
+    [Fact]
+    public void Ursa_restyles_only_inside_its_toolbar_and_button_group()
+    {
+        const string blocked = "Blocked: UrsaSemiTheme restyles this kind inside its ToolBar or ButtonGroup, and that look was not measured";
+        Assert.Equal(blocked, Why(Checks.ControlNames, $"<u:ToolBar {UNs}><Button/></u:ToolBar>", Ursa));
+        Assert.Equal("missing-name", Why(Checks.ControlNames, "<Button/>", Ursa));
+        Assert.Equal("missing-name", Why(Checks.ControlNames, $"<u:ButtonGroup {UNs}><Button/></u:ButtonGroup>", Ursa));
+        Assert.Equal("missing-name", Why(Checks.ControlNames, $"<u:ToolBar {UNs}><Button/></u:ToolBar>"));
+        Assert.Equal("missing-name", Why(Checks.ControlNames, "<l:ToolBar><Button/></l:ToolBar>", Ursa));
+        // 名稱含畫面的字：ToolBar 裡的不比
+        Assert.Equal("", Kit.Verdicts(Ava($"<u:ToolBar {UNs}><Button Content=\"Save\" AutomationProperties.Name=\"Store the file\"/></u:ToolBar>", Ursa), Checks.VisibleText));
+        Assert.Equal("name-differs", Kit.Verdicts(Ava("<Button Content=\"Save\" AutomationProperties.Name=\"Store the file\"/>", Ursa), Checks.VisibleText));
+        // 大小：ButtonGroup 設 MinHeight → 擋著；外面照 Semi 的下限
+        const string pair = "<StackPanel><CheckBox Width=\"20\" Height=\"20\"/><CheckBox Width=\"20\" Height=\"20\"/></StackPanel>";
+        Assert.Equal("small-target,small-target", Why(Checks.TargetSize, pair, Ursa));
+        Assert.Equal($"{blocked},{blocked}", Why(Checks.TargetSize, $"<u:ToolBar {UNs}>{pair}</u:ToolBar>", Ursa));
+        Assert.Equal($"{blocked},{blocked}", Why(Checks.TargetSize, $"<u:ButtonGroup {UNs}><StackPanel><Button Width=\"20\" Height=\"20\"/><Button Width=\"20\" Height=\"20\"/></StackPanel></u:ButtonGroup>", Ursa));
     }
 
     /// <summary>套 SemiTheme 的檔算進「這支工具分析得到的那一份」：十一組都照量過的表跑（跟 FluentTheme 同一條）。</summary>

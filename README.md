@@ -216,7 +216,7 @@ The keyboard groups come from real Tab, Enter and Space presses too, and two ans
 (`AutomationProperties.AccessibilityView="Control"` puts it back). `IsTabStop="False"` does not take a
 `NumericUpDown` or `ListBox` out of the Tab order — its text box or items still stop — so those are not reported. What was measured is the `AutomationPeer` layer; how Avalonia hands it to
 UIA, AT-SPI or NSAccessibility was not. Names, sizes and mouse-only controls are only judged under an `App.axaml` that applies
-`FluentTheme`, `SimpleTheme` or `SemiTheme` — another theme, or no `App.axaml` above the file (a control library), is reported as
+`FluentTheme`, `SimpleTheme`, `SemiTheme`, `FluentAvaloniaTheme` or `SukiTheme` — another theme, or no `App.axaml` above the file (a control library), is reported as
 *not judged*, not guessed. Every probe was measured again under `SimpleTheme`: names, the keyboard and drawn text came out
 the same, but sizes and focus did not — `SimpleTheme` gives a `CheckBox`, `ComboBox` or `TextBox` no minimum size (only a
 `Slider` grows to 40 wide and a `SplitButton` to 24 high), draws focus as a thin dashed line, and a `ComboBox` with
@@ -224,12 +224,16 @@ the same, but sizes and focus did not — `SimpleTheme` gives a `CheckBox`, `Com
 12.0.1, 12.1.0.1 and 12.2.0 measured the same) differs in more places, each with its own table: a `TabItem`'s `Header` is
 not its name (its text `Content` is, even next to a `Header`), a `SplitButton` never takes focus itself (Tab stops on its inner buttons, so `IsTabStop="False"` does not
 take it out of the Tab order and a name written on it is not judged), a `RepeatButton`'s access key works, and buttons
-and input boxes grow to 32 high while a `CheckBox` and a `TextBox`'s width do not grow at all. Visible focus compares the pixels before and after focus arrives:
+and input boxes grow to 32 high while a `CheckBox` and a `TextBox`'s width do not grow at all. `FluentAvaloniaTheme` (FluentAvaloniaUI 3.1.0) and `SukiTheme`
+(SukiUI 7.0.1, the same on top of `FluentTheme`) were measured too, each with its own tables for sizes, the keyboard,
+focus and drawn text; under `SukiTheme` a `TabItem` is named by its `Content`, as under `SemiTheme`. Semi's companion
+themes (`UrsaSemiTheme`, `AvaloniaEditSemiTheme`, the DataGrid and ColorPicker includes) and `DialogHostStyles`
+measured the same when stacked; `UrsaSemiTheme` restyles controls inside its `ToolBar` and `ButtonGroup`, and those are not judged. Visible focus compares the pixels before and after focus arrives:
 `FocusAdorner="{x:Null}"` leaves a `Button`, `CheckBox` or `Slider` with no visible focus, while a `TextBox`,
 `ComboBox`, `NumericUpDown` or `ListBox` still recolours its own border, and `FocusAdorner` is not
-inherited from a container. Avalonia files under `FluentTheme`, `SimpleTheme` or `SemiTheme` count toward the share of the project this
+inherited from a container. Avalonia files under one of those five themes count toward the share of the project this
 tool analyses, the same as WPF and WinUI files; files under another theme, or with no `App.axaml` above them,
-do not, so a project that is entirely SukiUI or FluentAvalonia still gives exit 3. A project whose judged share is
+do not, so a project whose `App.axaml` applies another theme or pulls in styles from outside the scanned files still gives exit 3. A project whose judged share is
 below `--min-coverage` (default 60%) still gives exit 3, with that as the reason.
 
 .NET MAUI naming was measured **on Windows only**: MAUI controls hosted in a WinUI 3 window, the UI Automation

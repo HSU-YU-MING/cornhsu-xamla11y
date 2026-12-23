@@ -22,5 +22,15 @@
     <!-- 第七輪（2026-12-23）：同一批探針換主題重量（AVALONIA_ORACLE_THEME=simple|semi）。兩個都是 MIT。 -->
     <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2" />
     <PackageReference Include="Semi.Avalonia" Version="$(SemiVersion)" />
+    <!-- 第九輪（2026-12-23）：語料上跟 SemiTheme 擺在一起的附屬主題（ursa、v2rayN），與另外兩套整份重做外觀的主題
+         （FluentAvalonia、SukiUI）。都是 MIT。AVALONIA_ORACLE_THEME=semi+ursa 這種寫法疊上去量、加 styles 參數印出它們帶了哪些樣式。
+         ColorPicker 與 DataGrid 直接引用，是為了讓 NuGet 選本機有的那一版（不然照最低版本解析會去抓 12.0.x）。 -->
+    <PackageReference Include="Irihi.Ursa.Themes.Semi" Version="2.3.2" />
+    <PackageReference Include="Semi.Avalonia.AvaloniaEdit" Version="12.0.0" />
+    <PackageReference Include="DialogHost.Avalonia" Version="0.12.3" />
+    <PackageReference Include="FluentAvaloniaUI" Version="3.1.0" />
+    <PackageReference Include="SukiUI" Version="7.0.1" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
   </ItemGroup>
 </Project>

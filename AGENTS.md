@@ -1488,7 +1488,7 @@ ComboBox、Slider、NumericUpDown、ListBox、TreeView，圖示按鈕（`PathIco
 
 ### 還沒量的
 
-`DataGrid`（擋著）；主題量了 FluentTheme、SimpleTheme（第七輪）與 SemiTheme（第八輪；SukiUI、FluentAvalonia… 不判）；AutomationPeer 交給 UIA／AT-SPI／NSAccessibility 那一段。
+`DataGrid`（擋著）；主題量了 FluentTheme、SimpleTheme（第七輪）、SemiTheme（第八輪）、FluentAvaloniaTheme 與 SukiTheme（第九輪；其餘不判）；AutomationPeer 交給 UIA／AT-SPI／NSAccessibility 那一段。
 
 ## Avalonia：target-size 接上（2026-12-22，AvaloniaOracle 第三輪）
 
@@ -1781,7 +1781,7 @@ csproj 的 `SemiVersion` 屬性（預設 12.2.0）各還原、各建一份（`-p
 
 `<semi:SemiTheme>`（`https://irihi.tech/semi`），可以另外擺 Semi 自己那一家、**不碰量過那幾種**的附屬主題：`SemiPopupAnimations`（只動 Popup 的轉場）、
 `ColorPickerSemiTheme`、`DataGridSemiTheme`（只給 ColorView／ColorPicker／DataGrid* 的 ControlTheme，巢狀選擇器都在那幾種的範本裡 —— 讀過原始碼）。
-⚠ **`UrsaSemiTheme` 不算**：它的樣式（`u|ButtonGroup Button`、`u|ToolBar Button`…）碰得到一般的 Button。v2rayN 的 `AvaloniaEditSemiTheme` 也沒讀過，照舊不判。
+⚠ 這一段寫於第八輪。**第九輪 `UrsaSemiTheme`、`AvaloniaEditSemiTheme` 也算了**（疊上去重量逐列相同；Ursa 的 ToolBar／ButtonGroup 裡那幾種另外擋著），見下一節。
 跟 FluentTheme／SimpleTheme 疊在一起的、只寫附屬主題的 → 照舊「別的主題」。
 
 ### ⚠⚠ 外層清單換了外觀的項目不判（三套主題都一樣，語料抓到的）
@@ -1810,6 +1810,77 @@ ursa（`UrsaSemiTheme`）、v2rayN（`AvaloniaEditSemiTheme` ＋ 範圍外的樣
 Tab 序的表不看 Semi、存取鍵的表不看 Semi、畫面的字不看 Semi、分頁 Header 那道門、SplitButton 名稱那道門（名稱與名稱含畫面的字各一）、
 `SemiPopupAnimations` 拿掉、外層換外觀那道門（整個拿掉、不看 ItemContainerTheme、不跳過屬性元素）、
 分頁 Header 照樣贏、Content 是元素照判、整個 Semi 分頁分支拿掉 —— 每一個都至少紅 1 條。
+
+## Avalonia：Semi 的附屬主題、DialogHostStyles、FluentAvaloniaTheme、SukiTheme 接上（2026-12-23，AvaloniaOracle 第九輪）
+
+`AVALONIA_ORACLE_THEME` 改成 `base+companion+…`：base 是 `simple`／`semi`／`fluentavalonia`／`suki`／`fluent`，
+companion 是 `ursa`／`aedit`／`dialoghost`／`suki`（加在 base 後面）。另外多了 `--styles`（`StyleDump.cs`）：傾印套上去的每一份樣式的選擇器與它設的屬性，
+用來讀附屬主題碰了哪些控制項。凍結表多兩份：`facts/fluentavalonia/`（FluentAvaloniaUI 3.1.0，語料上 fluentavalonia 釘的就是這一版）、
+`facts/suki/`（SukiUI 7.0.1），測試在 `AvaloniaFluentAvaloniaAndSukiTests`（前幾條把「跟 FluentTheme 只差這幾列」釘死）。
+⚠ 重量要先 `dotnet restore`，來源是 scratchpad 的 `pkg-*` 那十一個資料夾（每個 `-s` 一個）；oracle 寫的檔是 CRLF，轉 LF 再放進 repo。
+
+### 附屬主題：疊上去重量，五份表逐列相同
+
+| 疊法 | 結果 |
+|---|---|
+| `semi+ursa`、`semi+aedit+dialoghost` | 跟 `semi` 逐列相同（五份都 recheck 是 exit 0） |
+| `fluent+dialoghost`、`simple+dialoghost`、`fluentavalonia+dialoghost`、`suki+dialoghost` | 跟各自的 base 逐列相同 |
+| `fluent+suki` | 跟 `suki` 逐列相同 → **FluentTheme ＋ SukiTheme 算 SukiTheme**（SukiUI 的範例就這樣寫） |
+
+所以 `AvaloniaNames.SemiCompanions` 多了 `UrsaSemiTheme`、`AvaloniaEditSemiTheme`，`StyleInclude` 引 `avares://Semi.Avalonia.DataGrid/Index.axaml`／
+`…ColorPicker/Index.axaml`（大小寫不分、只認這兩個完整路徑）也算附屬主題；`DialogHostStyles`（`DialogHostAvalonia` 命名空間）五套都可以擺（`AnyThemeCompanion`）。
+附屬主題照舊**要配 SemiTheme**，只寫附屬主題、或配別的主題的 → 別的主題。
+
+⚠⚠ **`UrsaSemiTheme` 量起來一樣，不代表它不碰一般控制項。** 探針裡沒有 Ursa 的 `ToolBar`、`ButtonGroup`，所以表一樣是當然的；
+`--styles` 傾印出來它的樣式會改裡面的 Button／CheckBox／ComboBox／ToggleButton（`AvaloniaNames.UrsaRestyles`，那五格是傾印讀到的屬性）。
+所以 App 套了 UrsaSemiTheme 的，**Ursa 命名空間的 ToolBar／ButtonGroup 祖先底下**那幾種：改了 `Theme` 的名稱擋著（`UrsaHint`）、
+改了 `Theme`／`MinHeight`／`MinWidth`／`Margin` 的大小擋著，其餘照判。專案自己的 `l:ToolBar` 不算（只認 `https://irihi.tech/ursa`）。
+
+### FluentAvaloniaTheme：跟 FluentTheme 只差這幾列
+
+| | 量到的 | 規則 |
+|---|---|---|
+| 名稱 | 逐列相同 | 照 FluentTheme |
+| 大小 | `ComboBox`、`CalendarDatePicker` 明寫的 20 **不撐**，其餘同 FluentTheme | `FluentAvaloniaThemeMinimum` |
+| 存取鍵 | `CheckBox`、`HyperlinkButton` 按不下去、**底線照畫**；`RepeatButton` 按得下去、拿掉底線 | `FluentAvaloniaAccessKeyWorks`、`DrawTables` |
+| Tab | `Slider` 寫了 `IsTabStop`／`KeyboardNavigation.IsTabStop`／`Focusable` 是 False，照樣停在兩顆 RepeatButton 上 | `FluentAvaloniaTabStopFalseMeasured`（少 Slider） |
+| 焦點 | 關掉之後 `ComboBox` 看不見 | `FluentAvaloniaFocusOwnLook`／`OffHides` |
+
+### SukiTheme：差得多，各有一張表
+
+| | 量到的 | 規則 |
+|---|---|---|
+| `TabItem` | 那六列跟 **SemiTheme 逐列相同**（Header 不是名稱、字串 Content 才是） | `TabItemNamedByContent`，Semi 那條路共用 |
+| `ListBox` 的 `stop|` | 空的 —— Suki 的 ListBox 範本自己帶了一個空的 ListBoxItem（傾印過），量法挑到它；專案寫的項目照樣有名稱、Tab 序跟 FluentTheme 一樣 | 規則用不到 |
+| `ComboBox` 的 `inner|` | 沒有那個文字框 | 規則用不到 |
+| 大小 | `ComboBox` 高 45、`TextBox`／`NumericUpDown` 高 36（寬不撐）、`AutoCompleteBox` 寬 100、`Slider` 寬 40、`SplitButton` 高 24；`CheckBox`、`CalendarDatePicker`、`DropDownButton` 不撐 | `SukiThemeMinimum` |
+| 存取鍵、畫面的字 | `RepeatButton` 拿掉底線、按得下去（跟 Semi 一樣） | 共用 Semi 那兩張 |
+| 焦點 | 關掉之後只有 `ListBox` 看得見；`TextBox` 只剩幾個像素（trace）、`ComboBox` 看不見；`HyperlinkButton`、`NumericUpDown` 沒人關也是 trace | `SukiFocusOwnLook`／`OffHides`、`FocusFaint`（`SukiFaintHint`） |
+
+⚠ 焦點的 `trace` 在 Suki 上**算看不見**（`TextBox` 關掉之後只剩邊緣幾個像素）—— 除非那一種沒人關也是 trace，那種不判。
+`Every_focus_probe_agrees_with_the_oracle` 照這一條對答案。
+
+### 順手修掉的假話：鍵盤與焦點兩組的主題理由
+
+`ThemeReason` 回「App.axaml 引了掃描範圍外的樣式」時，鍵盤與焦點兩組照舊只分「沒有 App.axaml」與「別的主題」兩種，
+所以 SukiUI 的範例（FluentTheme ＋ SukiTheme 再引一串範圍外的樣式）被講成「套了別的主題」。現在那一句原樣傳下去（`OutsideStylesHint` 改成 internal）。
+判定沒變。
+
+### 語料
+
+- **附屬主題**：v2rayN `input-no-name` +273、`list-no-name` +2，可解析率 89.5% → 72.9%，退出碼不變 —— 抽樣開 `AddServer2Window.axaml`：
+  TextBox 旁邊擺一個 TextBlock 當標籤、沒有 LabeledBy，跟同一個 repo 的 WPF 那半邊已經在報的同一種。ursa 的理由換成「引了範圍外的樣式」（Ursa.Demo 真的有），其餘 App 照判、0 筆。
+- **FluentAvaloniaTheme、SukiTheme**：只有 fluentavalonia（主題函式庫自己）的判定動了 —— 名稱四組從「主題沒量過」（NotJudged）變成擋著
+  （幾乎全是它自己的樣式與 ControlTheme，「專案的樣式可能改了它」），gate 判得出來 2 → 2、卡住 142 → 381，
+  退出碼 3 → 0（語料 `--min-coverage 0`；預設 60% 下照樣 3，理由換成可解析率）。跟 semi-avalonia 第八輪同一個形狀。
+  sukiui 的範例照舊不判（引了範圍外的樣式），只有理由句變了。**0 筆新 finding。**
+
+### 變異驗過
+
+附屬主題九個（Ursa 祖先命名空間、附屬主題要配 Semi、DialogHost、Semi 的 include、名稱的門、比對的門、大小的門、App 要套 Ursa、ButtonGroup 那一列）；
+FluentAvalonia／Suki 十八個（畫字表、Tab 表、存取鍵表、TabItem、Suki 的 faint、兩套的焦點表、ComboBox 45、FA 的 ComboBox 不撐、FA 的下限、
+Suki 的 clr-namespace 與 `using:SukiUI.` 排除、FluentTheme＋SukiTheme 只算一套、主題名、faint 的理由句、鍵盤與焦點的範圍外理由各一）—— 每一個都至少紅 1 條。
+⚠ `ThemeReason(file) is not null ||` 那一段（Ursa 的 scope）變異之後一條都不紅，查了是多餘的（`_ursa` 只記主題成立的 App），拿掉了。
 
 ## .NET MAUI：名稱那四組接上（只量了 Windows，2026-12-22）
 
