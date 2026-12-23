@@ -12,6 +12,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   （Narrator 念、NVDA 不念，兩個意見相反，不拿一家去判全部）。
 
 ### Fixed
+- **target-size：WinUI 與 .NET MAUI 擺在固定大小 Grid 格子裡的控制項不再被主題的最小尺寸放過。**
+  以前 `<CheckBox Width="20"/>` 放在 10 寬的格子裡，WinUI 照主題算成 120 寬然後**通過** —— 實際上格子把超出去的那一段裁掉，
+  只點得到 10（四個框架各開真的視窗、每 1 DIP 打 hit test 量過：WPF 與 WinUI 裁到格子；Avalonia 不裁；
+  MAUI 不裁明寫的大小，但小格子裡主題的下限撐不開）。現在先套主題下限、再套格子；MAUI 的下限不超過格子。
+  這是**判定變了**：那些位置以前是通過，現在是判不了（Grid 裡排不出鄰居的位置）。WPF 與 Avalonia 的判定沒變。
 - **`fix` 在超大或整份寫在同一行的檔上不再變成二次方**：插屬性時找行首改成查表（以前從屬性的位置一個字一個字往回走，
   壓縮過、產生出來的單行 XAML 每插一個就走一次整行）；同一個字根的新名字（`LLabel`、`LLabel2`…）記住試到哪裡，不再每次從頭試；
   `LabeledBy`／`ElementName` 找被指的元素改成每份文件建一次表；字型往上找的結果記住。**判定與修出來的內容一個字都沒變**，只是快：

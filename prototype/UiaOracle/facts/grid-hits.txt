@@ -1,0 +1,9 @@
+# WPF（UiaOracle grid-slot，2026-12-24）：固定 10 寬的格子裡，明寫的大小比格子大的時候實際點得到多少。
+# 重量：dotnet build prototype/UiaOracle -c Release，然後 uiaoracle grid-slot（會開小視窗）。
+# 欄位：標題 | 格子 | ActualWidth×Height | LayoutInformation.GetLayoutClip | UIA 的框 | 沿那個方向每 1 DIP hit test 落在它身上的點數
+Button W20 in 10 col | cell 10 | actual 20x30 | layoutClip 10x30 | uia 20x30.4 | hit 10 of 20 DIP along the axis
+Button W30 in 10 col | cell 10 | actual 30x30 | layoutClip 10x30 | uia 30.4x30.4 | hit 10 of 30 DIP along the axis
+Button W30 in 10 col, centred | cell 10 | actual 30x30 | layoutClip 10x30 | uia 30.4x30.4 | hit 10 of 30 DIP along the axis
+CheckBox W30 in 10 col | cell 10 | actual 30x30 | layoutClip 10x30 | uia 30.4x30.4 | hit 10 of 30 DIP along the axis
+Button H30 in 10 row | cell 10 | actual 30x30 | layoutClip 405.6x10 | uia 29.6x30.4 | hit 10 of 30 DIP along the axis
+Button no size in 10 col | cell 10 | actual 10x30 | layoutClip none | uia 10.4x30.4 | hit 10 of 10 DIP along the axis

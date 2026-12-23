@@ -877,15 +877,14 @@ public sealed class WinUiTableTests
                     $"{control} 的 {axis} 量到 {value.ToString(System.Globalization.CultureInfo.InvariantCulture)}：既不是明寫的 20、也沒有到 24，那是第三種情形，要回去看量測");
     }
     /// <summary>
-    /// **10 寬的格子卡不住主題的最小尺寸。**
+    /// **10 寬的格子裡，排出來的大小（`ActualWidth`）不受格子影響。**
     ///
-    /// 消費端的 `SizeRule` 裡，Grid 格子是上界（`Math.Min`）、主題最小值是下界，
-    /// 兩者矛盾的時候誰贏決定了「審核得出來嗎」—— 而那件事**在這一組探針之前是推的**。
+    /// ⚠⚠ 這一條釘的是**排版**，不是點得到的範圍。第八輪據此寫「格子卡不住下限」，那是錯的：
+    /// 2026-12-24 量 hit test（`facts/winui-grid-hits.txt`），120 寬的 CheckBox 在 10 寬的格子裡只點得到 10，
+    /// 20 寬的 Button 也只點得到 10 —— 格子把超出去的那一段裁掉。規則照後者判（`SizeRule` 先套下限、再套格子）。
+    /// 這一條留著，是因為「排出來 120、點得到 10」兩個數字並排才看得出 ActualWidth 會騙人。
     ///
-    /// ⚠ `GridButton` 是對照組（那一種沒有下限）。沒有它，就分不出
-    /// 「格子本來就卡不住明寫的大小」跟「是下限贏了」——
-    /// 而量到的是**前者也成立**（20 寬的 Button 在 10 寬的格子裡排出來還是 20）。
-    /// 那一格是這條規則**刻意沒有**拿去改 `Slot` 的理由寫在 `SizeRule.AtLeast` 旁邊。
+    /// `GridButton` 是對照組（那一種沒有下限）。
     /// </summary>
     [Fact]
     public void A_narrow_grid_cell_does_not_cap_the_theme_minimum()

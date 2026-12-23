@@ -1,0 +1,45 @@
+# .NET MAUI 10（MauiOracle，MAUIORACLE_MEASURE=1 MAUIORACLE_GRIDHITS=<檔案>，Windows，2026-12-24）：每個方向每 1 DIP hit test，另一個方向取點得到最多的那一條線。
+# Sz_ 在 StackLayout、SzMin_ 另寫 Minimum*Request、SzGrid_ 在 10×10 的格子、Hb_ 在 200×40 的格子（全部 WidthRequest／HeightRequest 20）。
+# ⚠ CheckBox 的 108／14／20 比外框小：勾選框範本有一段背景是 null、點不到；看的是「被裁到 20」還是「撐到下限」。
+Sz_Button|actual=20x20|hit=20x20
+SzMin_Button|actual=32x26|hit=32x26
+SzGrid_Button|actual=20x20|hit=20x20
+Sz_ImageButton|actual=20x20|hit=20x20
+SzMin_ImageButton|actual=32x26|hit=32x26
+SzGrid_ImageButton|actual=20x20|hit=20x20
+Sz_CheckBox|actual=120x32|hit=108x20
+SzMin_CheckBox|actual=32x26|hit=20x14
+SzGrid_CheckBox|actual=120x32|hit=14x20
+Sz_RadioButton|actual=120x20|hit=120x20
+SzMin_RadioButton|actual=32x26|hit=32x26
+SzGrid_RadioButton|actual=120x20|hit=20x20
+Sz_Switch|actual=20x20|hit=20x20
+SzMin_Switch|actual=32x26|hit=32x26
+SzGrid_Switch|actual=20x20|hit=20x20
+Sz_Entry|actual=64x32|hit=64x32
+SzMin_Entry|actual=32x26|hit=32x26
+SzGrid_Entry|actual=64x32|hit=20x20
+Sz_Editor|actual=64x32|hit=64x32
+SzMin_Editor|actual=32x26|hit=32x26
+SzGrid_Editor|actual=64x32|hit=20x20
+Sz_Picker|actual=20x20|hit=20x19
+SzMin_Picker|actual=32x26|hit=32x22
+SzGrid_Picker|actual=20x20|hit=20x19
+Sz_DatePicker|actual=20x20|hit=20x20
+SzMin_DatePicker|actual=32x26|hit=32x26
+SzGrid_DatePicker|actual=20x20|hit=20x20
+Sz_TimePicker|actual=20x20|hit=20x20
+SzMin_TimePicker|actual=32x26|hit=32x26
+SzGrid_TimePicker|actual=20x20|hit=20x20
+Sz_SearchBar|actual=20x20|hit=20x20
+SzMin_SearchBar|actual=32x26|hit=32x26
+SzGrid_SearchBar|actual=20x20|hit=20x20
+Sz_Slider|actual=20x20|hit=20x20
+SzMin_Slider|actual=32x26|hit=32x26
+SzGrid_Slider|actual=20x20|hit=20x20
+Sz_Stepper|actual=20x20|hit=16x20
+SzMin_Stepper|actual=32x26|hit=28x26
+SzGrid_Stepper|actual=20x20|hit=16x20
+Hb_CheckBox|actual=120x32|hit=108x20
+Hb_RadioButton|actual=120x20|hit=120x20
+Hb_Entry|actual=64x32|hit=64x32

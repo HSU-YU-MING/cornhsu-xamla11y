@@ -114,17 +114,50 @@ public sealed class TargetSizeTests
         Assert.Equal("", WinUiVerdict("<StackPanel Orientation=\"Horizontal\"><CheckBox/><CheckBox/></StackPanel>"));
 
     /// <summary>
-    /// **格子卡不住下限，而這是量出來的不是推的**（`size|P_SzGridCheckBox` = 120x32，格子只有 10 寬）。
+    /// **10 寬的格子裁掉主題撐出來的那一段**（`prototype/WinUiOracle/facts/winui-grid-hits.txt`：
+    /// `H_CheckBox20` 排成 120×32，沿寬度只有 10 個點點得到）。
     ///
-    /// ⚠ 第一版這條寫 `Pass,Pass` 然後紅了，實際回的是 `NotJudged`：`AtLeast` 把下限撐上去了，
-    /// 卻還是被 `Slot`（格子 10 寬）那一項擋著，於是說「它的尺寸只有一半寫在 XAML 裡」——
-    /// **而兩個方向我們都知道**。那個 `NotJudged` 不是保守，是一句假話。
+    /// ⚠⚠ 第八輪這一條叫 `A_grid_cell_cannot_cap_the_measured_minimum`、寫 `Pass,Pass`，依據是
+    /// `size|P_SzGridCheckBox` = 120x32 —— 那是 `ActualWidth`，不是畫面上剩下的大小。**那是假綠燈**。
+    /// Grid 裡排不出鄰居位置，所以答案是 `NotJudged`（說不準），不是 small-target。
     /// </summary>
     [Fact]
-    public void A_grid_cell_cannot_cap_the_measured_minimum() =>
+    public void A_narrow_grid_cell_clips_the_theme_minimum()
+    {
+        var r = new Folder().Add("U/Page.xaml", $"<Page {WinUiNs}><Grid><Grid.ColumnDefinitions><ColumnDefinition Width=\"10\"/><ColumnDefinition Width=\"10\"/></Grid.ColumnDefinitions>"
+            + "<CheckBox Grid.Column=\"0\" Width=\"20\" Height=\"20\"/><CheckBox Grid.Column=\"1\" Width=\"20\" Height=\"20\"/></Grid></Page>").Audit();
+        var judged = r.Judgements.Where(j => j.Check == Checks.TargetSize).ToList();
+        Assert.Equal(2, judged.Count);
+        // ⚠ 理由也要對：下限擺在格子之後的話，判定一樣是 NotJudged，但理由變成「它的尺寸只有一半寫在 XAML 裡」——
+        //   兩個方向我們都知道，那是假話。對的理由是排不出鄰居位置（它真的只剩 10 寬）。
+        Assert.All(judged, j => { Assert.Equal(Verdict.NotJudged, j.Verdict); Assert.Contains("neighbours' positions are not known", j.Reason, StringComparison.Ordinal); });
+    }
+
+    /// <summary>對照：格子比下限寬的時候下限照撐（120 寬的 CheckBox 放得進 200 寬的格子），所以照舊通過。</summary>
+    [Fact]
+    public void A_wide_grid_cell_keeps_the_theme_minimum() =>
         Assert.Equal("Pass,Pass", WinUiVerdict(
-            "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width=\"10\"/><ColumnDefinition Width=\"10\"/></Grid.ColumnDefinitions>"
+            "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width=\"200\"/><ColumnDefinition Width=\"200\"/></Grid.ColumnDefinitions>"
             + "<CheckBox Grid.Column=\"0\" Width=\"20\" Height=\"20\"/><CheckBox Grid.Column=\"1\" Width=\"20\" Height=\"20\"/></Grid>"));
+
+    /// <summary>
+    /// 格子當不當上界，四個框架是量出來的四種答案（2026-12-24，各自的 `facts/*grid-hits*`），`SizeRule` 照它們分：
+    /// WPF、WinUI 裁到格子；Avalonia 不裁；MAUI 不裁明寫的大小、但小格子裡主題的下限撐不開。
+    /// 這一條釘住那四份檔裡撐著規則的那幾列 —— 重量之後答案變了，這裡先紅，規則與這段話要一起回頭看。
+    /// </summary>
+    [Fact]
+    public void The_grid_answers_the_rule_relies_on_are_the_measured_ones()
+    {
+        static string[] Facts(string oracle, string file) =>
+            File.ReadAllLines(Path.Combine(ActionContractTests.RepoRoot(), "prototype", oracle, "facts", file));
+        Assert.Contains(Facts("UiaOracle", "grid-hits.txt"), l => l.StartsWith("Button W20 in 10 col |", StringComparison.Ordinal) && l.EndsWith("hit 10 of 20 DIP along the axis", StringComparison.Ordinal));
+        Assert.Contains("H_CheckBox20|cell=10|actual=120x32|hit=10of120", Facts("WinUiOracle", "winui-grid-hits.txt"));
+        Assert.Contains(Facts("AvaloniaOracle", "avalonia-grid-hits.txt"), l => l.StartsWith("H_Button30|cell=10|actual=30x30|hit=30of30", StringComparison.Ordinal));
+        var maui = Facts("MauiOracle", "maui-grid-hits.txt");
+        Assert.Contains("SzGrid_Button|actual=20x20|hit=20x20", maui);   // 格子不裁明寫的 20
+        Assert.Contains("SzGrid_Entry|actual=64x32|hit=20x20", maui);    // 小格子裡下限撐不開
+        Assert.Contains("Hb_Entry|actual=64x32|hit=64x32", maui);        // 200 寬的格子裡撐得開
+    }
 
     /// <summary>
     /// `SizeRule` 會判的每一種，WinUI 這邊都要有量過的最小尺寸。
