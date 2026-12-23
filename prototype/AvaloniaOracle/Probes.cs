@@ -263,20 +263,20 @@ internal static class Probes
     }
 
     /// <summary>在第一個標籤的名字後面插入預設 xmlns。</summary>
-    private static string Wrap(string body)
+    internal static string Wrap(string body)
     {
         var start = body.IndexOf('<') + 1;
         var end = body.IndexOfAny([' ', '/', '>'], start);
         return body.Insert(end, " xmlns=\"https://github.com/avaloniaui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"");
     }
 
-    private static Control? Find(Control root, string id) =>
+    internal static Control? Find(Control root, string id) =>
         root.Name == id ? root
         : root.GetLogicalDescendants().OfType<Control>().FirstOrDefault(c => c.Name == id)
           ?? root.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == id);
 
     /// <summary>空的寫 -；看不見的字元一律寫成 U+XXXX，免得被主控台編碼吃掉、或在凍結表裡看不出差別。</summary>
-    private static string Show(string? s)
+    internal static string Show(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "-";
         var sb = new System.Text.StringBuilder();

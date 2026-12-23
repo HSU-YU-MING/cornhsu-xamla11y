@@ -1882,6 +1882,57 @@ FluentAvalonia／Suki 十八個（畫字表、Tab 表、存取鍵表、TabItem�
 Suki 的 clr-namespace 與 `using:SukiUI.` 排除、FluentTheme＋SukiTheme 只算一套、主題名、faint 的理由句、鍵盤與焦點的範圍外理由各一）—— 每一個都至少紅 1 條。
 ⚠ `ThemeReason(file) is not null ||` 那一段（Ursa 的 scope）變異之後一條都不紅，查了是多餘的（`_ursa` 只記主題成立的 App），拿掉了。
 
+## Avalonia：macOS 的橋接量過了（2026-12-23，`prototype/AvaloniaMacBridge`）
+
+AvaloniaOracle 量的是 AutomationPeer（跨平台共用的那一層）。macOS 的 VoiceOver 讀的是再往下一層：
+Avalonia.Native 把 peer 轉成 NSAccessibility。這一輪在真的 Mac（macOS 27.2.1、Apple 晶片）上開**真的桌面視窗**，
+放同一批 149 支探針（`Probes.cs` 直接編譯 AvaloniaOracle 那一份，不另抄），兩層各讀一次：
+
+- `macprobe`（`Program.cs`）：視窗排好之後印 peer 那一層，格式同 `facts/avalonia-names.txt` ——
+  **478 列跟 headless 的凍結表逐列相同**。「headless 量的表在真視窗上不成立」這個疑慮，在 macOS 上可以拿掉。
+- `MacAX`（`MacAX/main.swift`）：從系統的 AX 介面讀 `AXIdentifier` 以 `P_` 開頭的元素
+  （Avalonia 把 `Name` 當 AutomationId，再當 AXIdentifier），每支印 AXRole／AXTitle／AXDescription／AXValue／
+  AXHelp／AXPlaceholderValue／AXTitleUIElement／焦點可不可設，再加底下 4 層。凍在 `facts/avalonia-mac-ax.txt`。
+- `node compare.cjs ../AvaloniaOracle/facts/avalonia-names.txt facts/avalonia-mac-ax.txt` 逐支對。
+
+### 量到的
+
+| | macOS |
+|---|---|
+| 名稱 | **一對一，橋接不改名稱**：控制項的 peer 名稱就是 `AXTitle`，有名稱的全部對上；`AXDescription` 一支都沒用到 |
+| 文字（TextBlock、Label、SelectableTextBlock） | 字在 `AXValue`（macOS 靜態文字的慣例），不在 AXTitle。compare 會把這 4 支列成 DIFF，**不是**橋接改了名稱 |
+| 能不能用鍵盤到 | 148 支全部跟 peer 的 `IsKeyboardFocusable` 一致（看 `AXFocused` 可不可設） |
+| 沒有名稱的 | AXTitle 也是空的。橋接**不會**從內容補一個名稱出來 |
+| `PlaceholderText`／`Watermark` | 變成 `AXPlaceholderValue`，**同時**也是 `AXHelp` |
+| `ToolTip.Tip` | 變成 `AXHelp` |
+| 角色 | Button → AXButton；Expander → AXDisclosureTriangle（標題那顆是子元素 AXButton，名稱同 `stop|` 那列）；TabItem → AXRadioButton／AXTabButton；ListBoxItem → AXRow；TreeViewItem → AXCell；ComboBox、SplitButton → AXPopUpButton；DatePicker、TimePicker、UserControl → AXUnknown |
+| 沒看到 | `P_ComboItem`（`IsDropDownOpen="True"` 的下拉項目）：彈出層是另一個視窗，而從 SSH 開起來的視窗不在前景，下拉沒有開出來 → **沒量到，不是量到沒有** |
+
+### 對規則的意思
+
+- 名稱那四組的判定（誰有名稱、誰沒有）**在 macOS 上照樣成立**，不用分平台。
+- ⚠ **`PlaceholderText` 與 `ToolTip.Tip` 在 macOS 上不是名稱，但不是沒人念**：VoiceOver 對空的文字欄位會念佔位字，
+  停留時會念 help。規則照舊擋（名稱是空的；佔位字打了字就消失、help 要等）。**不要因為「Mac 上聽得到」就放寬** ——
+  WCAG 4.1.2 要的是名稱，不是「有聲音」。
+- 還沒量：VoiceOver **實際念出來的字**。要使用者自己開 VoiceOver 與「允許用 AppleScript 控制 VoiceOver」（都是系統設定）。
+  最想知道的是「沒有名稱、底下有文字子元素」的那幾支：無名的 ToggleSwitch 底下有 On／Off，包 TextBlock 的 MenuItem
+  底下有 Open —— AX 上 AXTitle 是空的，VoiceOver 會不會往下念子元素，這一輪說不出來。
+  Windows（UIA）與 Linux（AT-SPI）的橋接也還沒量。
+
+### 怎麼重跑（Mac 上）
+
+1. 要 .NET 10 SDK。`AVALONIA_TELEMETRY_OPTOUT=1 dotnet build -c Release`，
+   然後 `MACPROBE_OUT=<dir>/peers.txt bin/Release/net10.0/macprobe &`，等 `<dir>/peers.txt.ready` 出現（內容是 PID）。
+2. 把 `MacAX/main.swift` 編成 `MacAX.app`：`Info.plist` 放 `Contents/`，執行檔放 `Contents/MacOS/MacAX`，`codesign -s - MacAX.app`。
+   ⚠ Swift 要用 Xcode 的 toolchain（`DEVELOPER_DIR=…/Xcode.app/Contents/Developer xcrun swiftc`）：2026 年那版
+   Command Line Tools 的 `usr/include/swift` 有兩份 modulemap 都定義 `SwiftBridging`，`import ApplicationServices` 編不過。
+3. 系統設定 → 隱私權與安全性 → 輔助使用 → 加入 `MacAX.app`。⚠ **加了之後不要重編**：ad-hoc 簽章一換，權限就失效。
+4. `open -W -n MacAX.app --args <PID> <dir>/ax.txt`。⚠ 一定要用 `open` 開 .app，不要從終端機或 SSH 直接跑那個執行檔：
+   權限算在「負責的程式」頭上，直接跑會算到終端機或 sshd，`AXIsProcessTrusted` 回 false（輸出檔只有一行 `untrusted`）。
+5. `touch <dir>/peers.txt.quit` 關窗（沒碰的話 15 分鐘後自己關）。
+
+⚠ 不在 `XamlA11y.slnx` 裡（同其他 prototype），`format` 那一關檢查不到它。
+
 ## .NET MAUI：名稱那四組接上（只量了 Windows，2026-12-22）
 
 `Rules/MauiNameRule.cs`，名稱從哪裡來在 `Analysis/MauiNames.cs`。真值是 `prototype/MauiOracle`：一個 WinUI 3 視窗裡放 MAUI 的控制項
@@ -2273,6 +2324,8 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 
 ## 沒做的、知道的
 
+- **VoiceOver 實際念什麼沒量**（2026-12-23）：macOS 的 AX 那一層量了（見「Avalonia：macOS 的橋接量過了」），
+  名稱一對一；VoiceOver 會不會往下念「沒有名稱的控制項底下的文字子元素」要開 VoiceOver 才知道，那是使用者的系統設定。
 - **屬性元素形式的資源查找：記下來，但不解析。** `<X.Prop><StaticResource …/></X.Prop>` 的鍵會以
   `Unknown` 寫進紀錄（坑 95），**刻意不去解析成 Found／NotFound**。語料實查的理由：49 個公開專案、
   6088 個 XAML 檔裡，資源標記當成子元素有五種意思，而「真的是這個控制項的一次屬性查找」只佔少數 ——

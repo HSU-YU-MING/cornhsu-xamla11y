@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- XamlA11y：Avalonia 在 macOS 真視窗上的無障礙橋接。同一批 149 支探針（Probes.cs 直接編譯 ../AvaloniaOracle 那一份，不另抄），
+       開真的桌面視窗，印 AutomationPeer 那一層，並等 MacAX 從系統的無障礙介面讀同一批元素。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>macprobe</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../AvaloniaOracle/Probes.cs" Link="Probes.cs" />
+  </ItemGroup>
+</Project>
