@@ -123,15 +123,26 @@ public sealed partial class XamlSource
         var line = LineStart(lastAttribute);
         if (line <= start) return (at, null, "");                               // 最後一個屬性跟元素名稱同一行
         var indent = Text[line..lastAttribute];
-        if (indent.Trim().Length > 0) indent = Text[line..(line + Text[line..].TakeWhile(x => x is ' ' or '\t').Count())];
+        if (indent.Trim().Length > 0)
+        {
+            var blank = line;
+            while (blank < lastAttribute && Text[blank] is ' ' or '\t') blank++;
+            indent = Text[line..blank];
+        }
         var newLine = Text[line - 1] == '\n' && line >= 2 && Text[line - 2] == '\r' ? "\r\n" : Text[line - 1].ToString();
         return (at, newLine, indent);
     }
 
+    /// <summary>
+    /// <paramref name="i"/> 所在那一行的開頭。查 <see cref="_lines"/>，不往回一個字一個字走：
+    /// 整份寫在同一行的檔（壓縮過的、產生出來的）往回走是每個元素 O(檔長)，修 n 個元素就是二次方 ——
+    /// `Many_fields_are_not_quadratic` 暖機夠的時候量到 1.9，就是這一段。
+    /// ⚠ 只對「不是換行字元」的位置成立（呼叫端傳的是屬性名稱的第一個字）：`\r\n` 中間那一格沒有自己的行。
+    /// </summary>
     private int LineStart(int i)
     {
-        while (i > 0 && Text[i - 1] is not ('\n' or '\r')) i--;
-        return i;
+        var k = _lines.BinarySearch(i);
+        return _lines[k >= 0 ? k : ~k - 1];
     }
 
     [GeneratedRegex(@"<\?xml[^>]{0,100}\bencoding\s{0,5}=\s{0,5}[""'](?<e>[A-Za-z0-9_.\-]{1,40})[""']", RegexOptions.CultureInvariant)]

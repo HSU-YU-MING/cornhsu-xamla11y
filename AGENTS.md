@@ -264,23 +264,39 @@ dotnet format XamlA11y.slnx --verify-no-changes 2>&1 | grep -oE "(error|warning)
 
 | 這一條在守什麼 | 改成 | 哪幾條 |
 |---|---|---|
-| 複雜度（「不是二次方」） | **比成長的次方**（`Kit.Growth`） | `Many_siblings_are_not_quadratic`、`Many_fields_are_not_quadratic` |
+| 複雜度（「不是二次方」） | **比成長的次方**（`Kit.Growth`） | `Many_siblings_are_not_quadratic`、`Many_fields_are_not_quadratic`、`Many_labelled_fields_are_not_quadratic`、`Inserting_into_a_one_line_file_is_not_quadratic` |
 | 會不會結束，而上限已經把工作量釘死 | **直接拿掉時鐘** | `Doubling_without_stops_ends`、`Many_copies_of_itself_end` |
 | 餘裕 16～5000 倍的 | **照舊，但把餘裕寫下來** | 其餘八處 |
 
 ### `Kit.Growth`：同一件事做 n 與 4n，回成長的次方
 
 線性是 1、n log n 約 1.1、**二次方是 2**。機器一忙兩邊一起變慢，商不變 —— 這就是它取代
-牆鐘預算的理由。四個細節寫在 `Kit.cs` 的註解裡（暖機、取最小值、兩邊都要大到量得出來、
+牆鐘預算的理由。細節寫在 `Kit.cs` 的註解裡（**暖機三次**、取最小值而且小大輪流量、兩邊都要大到量得出來、
 **準備的那一段不計時**），每一個都是量出來才知道要加的。
+
+⚠⚠ **暖機一次不夠，而且這件事讓 CI 亂紅了好幾個月（2026-12-23 查清楚）**：`Many_fields` 原本寫「乾淨 1.32」，
+那是 .NET 分層編譯還沒換上最佳化程式碼、小的那一輪被拖慢的假象。暖機三次以上，**原本的程式碼量到 1.9** ——
+`fix` 那條路上真的有四段二次方（`XamlSource.LineStart` 一個字一個字往回走、`Planner.FreshName` 同字根從 1 試起、
+`NameResolver.FindNamed` 每次掃整份、`NameResolver.FontOf` 每段字往上問樣式），CI 偶爾紅就是它們冒頭，不是雜訊。
+四段都修了（答案不變；`Many_fields` 那一條從約 14 秒變約 1.6 秒，還多跑了兩次暖機）。**閘門偶爾紅的時候，先懷疑它說的是真話。**
+
+⚠ **短的工作量 CPU，不量牆鐘**（`Growth(threadCpu: true)`，`Kit.ThreadCpu`）：小的那一輪短到塞得進一個排程時間片
+（約 0.02 秒）、大的那一輪塞不進的時候，機器一忙，大的那一輪每一次都排隊 —— 取最小值、輪流量都救不回來，
+乾淨的程式碼加壓量到過 **2.91**。量這條執行緒的 CPU（Windows `QueryThreadCycleTime`、Linux `CLOCK_THREAD_CPUTIME_ID`），
+計時那段前後清記憶體、盡量不准整理。⚠ 只算這條執行緒，所以 **`fix` 那一條不能用**（會開別的執行緒）。
 
 ⚠ **門檻一律每一處自己訂，而且三個數字都要寫在呼叫的地方**：乾淨安靜、乾淨加壓、**變異在場**。
 常數項會把次方往下壓，所以「線性的程式碼量起來剛好是 1」並不成立：
 
 | 測試 | 乾淨安靜 | 乾淨加壓 120 | 變異在場 | 門檻 |
 |---|---|---|---|---|
-| `Many_siblings_are_not_quadratic` | 0.82～0.98 | 0.42～1.02 | **1.79**（坑 40 原貌） | 1.5 |
-| `Many_fields_are_not_quadratic` | 1.32 | 1.51 | **2.21**（拿掉 `_labels` 的記憶） | 1.85 |
+| `Many_siblings_are_not_quadratic` | 0.70～1.09 | 0.79～1.16 | **1.55～1.94**（坑 40 原貌） | 1.4 |
+| `Many_fields_are_not_quadratic` | 0.84～0.98 | 0.48～1.03 | **2.35～2.36**（拿掉 `_labels` 的記憶） | 1.5 |
+| `Many_labelled_fields_are_not_quadratic`（CPU） | 0.50～1.00 | 0.99～1.02 | **2.02～2.06**（字型）、**1.97～2.00**（名字的表） | 1.5 |
+| `Inserting_into_a_one_line_file_is_not_quadratic`（CPU） | 1.04～1.07 | 0.99～1.04 | **2.00**（行首往回走） | 1.5 |
+
+⚠ 數字是 2026-12-23 暖機三次、小大輪流量之後重量的。`Planner.FreshName` 那一段**沒有測試會紅**：拿掉只讓
+`Many_fields` 從 0.8 到 1.1（同字根的名字要上千個才看得出來），刻意沒為它另開一條。
 
 ⚠⚠ **「量起來很穩」跟「守得住」是兩件事，而這一輪真的分岔過。** `Many_fields` 一開始設
 500 → 2,000，量到 1.03～1.11、連抽三次幾乎不動，看起來比 1,000 → 4,000（1.32）漂亮得多，
@@ -288,7 +304,8 @@ dotnet format XamlA11y.slnx --verify-no-changes 2>&1 | grep -oE "(error|warning)
 換來的會是一個又穩又快、而且什麼都沒守的閘門（坑 38）。**所以大小是從變異量出來的，不是挑好看的。**
 
 ⚠ **代價寫在這裡**：套件從 11 秒變 17 秒。`Many_fields` 一條就佔 14 秒（暖機 1,000 ＋ 兩次 1,000
-＋ 兩次 4,000）。那是「閘門真的會開火」的價錢，不是浪費。
+＋ 兩次 4,000）。那是「閘門真的會開火」的價錢，不是浪費。⚠ 2026-12-23 四段修完之後 `Many_fields` 一條約 1.6 秒，整個套件 13 秒（4,042 條，最慢的是 `Many_labelled_fields` 約 6 秒）。
+⚠ 變異跑起來很慢（插屬性那一條的變異約 5 分鐘），乾淨的都不到幾秒 —— 驗變異的時候放背景跑。
 
 ### 拿掉時鐘的那兩條
 

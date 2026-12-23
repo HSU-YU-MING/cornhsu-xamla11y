@@ -52,44 +52,113 @@ internal static class Kit
     /// ⚠ **準備的那一段不算進去**：<paramref name="prepare"/> 收大小、回「要被計時的那一下」。
     /// 把產字串、建資料夾、寫檔算進去的話，量到的有一大半是 I/O 與配置，而那一半**對機器忙不忙
     /// 特別敏感** —— 實測 `Many_fields_are_not_quadratic` 把準備算進去時，乾淨的程式碼在加壓之後
-    /// 次方從 1.39 漂到 1.68，離門檻只剩 0.1；拿掉之後才穩得下來。
+    /// 次方從 1.39 漂到 1.68，離門檻只剩 0.1；拿掉之後才穩得下來。（那幾個數字是暖機一次時量的，見下一條。）
     /// </para>
     /// <para>
     /// ⚠ 四個細節都是必要的，不要精簡掉：
     /// <list type="number">
-    /// <item>**先暖機一次**：JIT 與各種只建一次的表，不先跑掉的話會整碗算在小的那一邊，
-    /// 把次方壓小 —— 那正是會放過二次方的方向。</item>
-    /// <item>**各跑 <paramref name="times"/> 次取最小值**：卡頓只會讓某一次變慢、不會讓它變快，
-    /// 所以最小值對雜訊是穩的（平均值不是）。</item>
+    /// <item>**先暖機三次**：JIT 與各種只建一次的表，不先跑掉的話會整碗算在小的那一邊，
+    /// 把次方壓小 —— 那正是會放過二次方的方向。⚠⚠ **一次不夠，而且這件事真的出過事**：.NET 的分層編譯
+    /// 要跑過幾輪才換成最佳化過的程式碼，暖機一次的時候 `Many_fields_are_not_quadratic` 量到 1.32，
+    /// 暖機三次以上變成 **1.9** —— 那條路上真的有四段二次方，被暖機不夠遮掉了，CI 偶爾紅就是它們冒頭。</item>
+    /// <item>**各跑 <paramref name="times"/> 次取最小值，而且小的、大的輪流跑**：卡頓只會讓某一次變慢、不會讓它變快，
+    /// 所以最小值對雜訊是穩的（平均值不是）。分兩段量的話一陣忙只落在其中一邊，加壓時量出過負的次方。</item>
     /// <item>**兩邊都要大到量得出來**：小的那邊若落在毫秒級的雜訊裡，算出來的就是雜訊的次方。</item>
     /// </list>
     /// </para>
     /// <para>
     /// ⚠ 門檻**每一處自己訂，而且要寫下量到的值**：常數項會把次方往下壓，所以「線性的程式碼
-    /// 量起來剛好是 1」並不成立（實測 `Many_fields_are_not_quadratic` 是 1.40）。門檻擺在
+    /// 量起來剛好是 1」並不成立。門檻擺在
     /// 量到的值與 2 之間，兩個數字都寫在呼叫的地方，漂了才看得見。
     /// </para>
     /// </summary>
-    public static double Growth(Func<int, Action> prepare, int small, int factor = 4, int times = 2)
+    public static double Growth(Func<int, Action> prepare, int small, int factor = 4, int times = 2, int warmups = 3, bool threadCpu = false)
     {
-        prepare(small)();
-        var a = Best(small);
-        var b = Best(small * factor);
-        return Math.Log(b / a) / Math.Log(factor);
-
-        double Best(int n)
+        for (var w = 0; w < warmups; w++) prepare(small)();
+        // 小的、大的輪流跑，不是先跑完小的再跑大的：機器忙起來是一陣一陣的，
+        // 分兩段量的話那一陣只落在其中一邊，加壓時真的量出過負的次方（小的 0.6 秒、大的 0.2 秒）。
+        double a = double.MaxValue, b = double.MaxValue;
+        for (var i = 0; i < times; i++)
         {
-            var best = double.MaxValue;
-            for (var i = 0; i < times; i++)
+            a = Math.Min(a, Once(small));
+            b = Math.Min(b, Once(small * factor));
+        }
+
+        var g = Math.Log(b / a) / Math.Log(factor);
+        if (Environment.GetEnvironmentVariable("GROWTH_LOG") is { Length: > 0 } log) System.IO.File.AppendAllText(log, $"{small}\t{a:0.000}\t{b:0.000}\t{g:0.00}\n");
+        return g;
+
+        double Once(int n)
+        {
+            var run = prepare(n);
+            if (threadCpu)
             {
-                var run = prepare(n);
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                run();
-                best = Math.Min(best, clock.Elapsed.TotalSeconds);
+                // 整理記憶體也算在觸發它的那條執行緒上，而大的那一輪堆得比較大、每次整理也比較貴：
+                // 乾淨的程式碼因此量到 1.38。先清乾淨，計時那一段盡量不准整理（量的是演算法，不是 GC）。
+                // ⚠ 「不准整理」是整個行程一份，xUnit 又會平行跑測試類別：兩條同時進來，第二條會丟
+                //   「The NoGCRegion mode was already in progress」（CI 的 windows job 真的踩到）。所以一次只准一條量。
+                lock (NoGcGate)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    var noGc = GC.TryStartNoGCRegion(240_000_000);
+                    try
+                    {
+                        if (ThreadCpu() is { } before)
+                        {
+                            run();
+                            return ThreadCpu()!.Value - before;
+                        }
+                    }
+                    finally
+                    {
+                        // 別的測試在這段時間裡呼叫 GC.Collect 或配置超過額度，區段會自己結束；那時再 End 會丟例外。
+                        if (noGc && System.Runtime.GCSettings.LatencyMode == System.Runtime.GCLatencyMode.NoGCRegion)
+                        {
+                            try { GC.EndNoGCRegion(); }
+                            catch (InvalidOperationException) { }
+                        }
+                    }
+                }
             }
 
-            return best;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            run();
+            return clock.Elapsed.TotalSeconds;
         }
+    }
+
+    private static readonly object NoGcGate = new();
+
+    /// <summary>
+    /// 這條執行緒自己用掉的 CPU（Windows 是週期數、Linux 是秒，只拿來相除，單位不重要）；別的系統回 null，退回牆鐘。
+    /// ⚠ 給 `Growth(threadCpu: true)` 用：小的那一輪短到塞得進一個排程時間片（約 0.02 秒）、大的那一輪塞不進的時候，
+    /// 機器一忙，大的那一輪每一次都要排隊、小的那一輪每一次都不用 —— 取最小值也救不回來，乾淨的程式碼加壓量到過 2.91。
+    /// 只算這條執行緒，所以只能給**單執行緒**的工作用（`fix` 那一條會開別的執行緒，不能用）。
+    /// ⚠ 不用 `GetThreadTimes`：它跟著時鐘中斷走，一格 15.6 毫秒，比要量的東西還粗。
+    /// </summary>
+    private static double? ThreadCpu()
+    {
+        if (OperatingSystem.IsWindows()) return QueryThreadCycleTime(GetCurrentThread(), out var cycles) ? cycles : null;
+        if (!OperatingSystem.IsLinux()) return null;
+        try { return clock_gettime(3 /* CLOCK_THREAD_CPUTIME_ID */, out var t) == 0 ? t.Sec + t.Nsec / 1e9 : null; }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+
+    [System.Runtime.InteropServices.DllImport("libc")]
+    private static extern int clock_gettime(int clock, out TimeSpec time);
+
+    private struct TimeSpec
+    {
+        public long Sec;
+        public long Nsec;
     }
 
     /// <summary>`Growth` 回的次方到了這裡就是二次方。斷言一律寫 `&lt; Kit.Quadratic - 餘裕`，不要寫裸數字。</summary>
