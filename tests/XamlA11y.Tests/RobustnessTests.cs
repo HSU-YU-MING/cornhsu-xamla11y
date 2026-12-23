@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using XamlA11y.Core.Analysis;
 using XamlA11y.Core.Report;
 
 namespace XamlA11y.Tests;
@@ -73,10 +74,36 @@ public sealed class RobustnessTests
             },
             small: 5_000);
         // ⚠ 門檻是量出來的，三個數字都寫在這裡（放大 5,000 → 20,000，準備不計時）：
-        //   乾淨安靜 0.82～0.98、乾淨加壓 120 個負載行程 0.42～1.02、
-        //   **把坑 40 那段記憶拿掉（退回 LINQ to XML 從頭數）之後 1.66～2.08**。
-        //   1.5 擺在「加壓也只到 1.02」與「壞掉會到 2」之間。變異驗過會紅。
-        Assert.True(growth < Kit.Quadratic - 0.5, $"5,000 → 20,000 的成長次方是 {growth:0.00}（乾淨的基準 0.82～0.98、二次方是 {Kit.Quadratic}）");
+        //   乾淨安靜 0.70～1.09、乾淨加壓 120 個負載行程 0.79～1.16、
+        //   **把坑 40 那段記憶拿掉（退回 LINQ to XML 從頭數）之後 1.55～1.94**（2026-12-23 暖機改三次、小大輪流量之後重量）。
+        //   1.4 擺在「加壓也只到 1.16」與「變異最低 1.55」之間（以前是 1.5，變異只剩 0.05 的餘裕）。變異驗過會紅。
+        Assert.True(growth < Kit.Quadratic - 0.6, $"5,000 → 20,000 的成長次方是 {growth:0.00}（乾淨的基準 0.70～1.16、二次方是 {Kit.Quadratic}）");
+    }
+
+    /// <summary>一個面板裡 n 個用 LabeledBy 指標籤的輸入框：找被指的標籤、找標籤的字型，都不是每一個都掃整份。</summary>
+    [Fact]
+    public void Many_labelled_fields_are_not_quadratic()
+    {
+        // ⚠ 守的是 `NameResolver.FontOf` 的記憶：以前每一段字都從自己走到根、每一層都問一次樣式，
+        //   而在有 n 個子元素的面板上問，要把子元素掃一遍找 `<StackPanel.FontFamily>` 那種屬性元素。
+        //   `Many_fields_are_not_quadratic` 也踩得到它，但在那裡被稀釋了（還原回去只到 1.0），所以單獨量。
+        //   ⚠ 同一條也守 `NameResolver.FindNamed` 那張「名字 → 元素」的表：每個輸入框都用 LabeledBy 指一個具名標籤，
+        //   沒有那張表就是每一個都掃整份文件。
+        // ⚠ 三個數字（4,000 → 16,000，量這條執行緒的 CPU）：乾淨安靜 0.50～1.00、乾淨加壓 120 個負載行程 0.99～1.02、
+        //   **字型的記憶拿掉 2.02～2.06、名字的表拿掉 1.97～2.00**。量 CPU 的理由見 `Kit.ThreadCpu`。
+        var growth = Kit.Growth(
+            n =>
+            {
+                var project = Project.FromText(Kit.Window(string.Concat(Enumerable.Range(0, n).Select(i => $"<Label x:Name=\"l{i}\" Content=\"L{i}\"/><TextBox AutomationProperties.LabeledBy=\"{{Binding ElementName=l{i}}}\"/>"))));
+                var fields = project.Docs[0].Doc.Root!.Descendants().Where(e => e.Name.LocalName == "TextBox").ToList();
+                return () =>
+                {
+                    var names = new NameResolver(project);
+                    foreach (var field in fields) names.Resolve(field, "TextBox");
+                };
+            },
+            small: 4_000, times: 5, threadCpu: true);
+        Assert.True(growth < Kit.Quadratic - 0.5, $"4,000 → 16,000 的成長次方是 {growth:0.00}（乾淨的基準 0.50～1.02、二次方是 {Kit.Quadratic}）");
     }
 
     [Fact]

@@ -3,6 +3,16 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **`fix` 在超大或整份寫在同一行的檔上不再變成二次方**：插屬性時找行首改成查表（以前從屬性的位置一個字一個字往回走，
+  壓縮過、產生出來的單行 XAML 每插一個就走一次整行）；同一個字根的新名字（`LLabel`、`LLabel2`…）記住試到哪裡，不再每次從頭試；
+  `LabeledBy`／`ElementName` 找被指的元素改成每份文件建一次表；字型往上找的結果記住。**判定與修出來的內容一個字都沒變**，只是快：
+  守這件事的測試（1,000 與 4,000 個欄位各跑幾次 `fix`）從約 14 秒變約 1.6 秒，而且現在還多跑了兩次暖機。
+- 測試 `Many_fields_are_not_quadratic` 在 CI 上偶爾亂紅的原因找到了：暖機不夠，小的那一輪被 JIT 拖慢、把次方壓低，
+  原本的程式碼其實接近二次方（暖機夠時量到 1.9）。暖機改成三次、小與大的輪流量；上面那四段裡三段各有一條測試守著（取名那一段拿掉也只慢一點，沒有測試會紅）。
+
 ## [0.5.0] - 2026-12-23
 
 ### Upgrading

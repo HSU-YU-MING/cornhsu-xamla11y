@@ -226,19 +226,55 @@ public sealed partial class NameResolver(Project project)
         }
     }
 
+    /// <summary>
+    /// 每份文件一張「名字 → 有這個名字的元素（文件順序）」。
+    /// ⚠ 以前每查一次就把整份文件掃一遍：一個檔裡有 n 個 `LabeledBy="{Binding ElementName=…}"` 就是 n 次全掃，
+    /// 二次方（`Many_fields_are_not_quadratic` 改完重新稽核那一段量到 1,000 → 4,000 慢 14 倍）。
+    /// 樹在載入之後就不再改（`XamlFiles` 刪 Blend 屬性是載入時的事），所以建一次就好。
+    /// </summary>
+    private readonly Dictionary<XDocument, Dictionary<string, List<XElement>>> _named = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>同一份文件裡 x:Name 是這個名字的元素。範本各有自己的名稱範圍：先找同一個範本裡的。</summary>
-    internal static XElement? FindNamed(XElement from, string name)
+    internal XElement? FindNamed(XElement from, string name)
     {
         static bool IsTemplate(XElement e) => e.Name.LocalName is "ControlTemplate" or "DataTemplate" or "HierarchicalDataTemplate" or "ItemsPanelTemplate";
+        List<XElement>? candidates = null;
+        if (from.Document is { Root: { } root } doc)
+        {
+            if (!_named.TryGetValue(doc, out var byName))
+            {
+                _named[doc] = byName = new Dictionary<string, List<XElement>>(StringComparer.Ordinal);
+                foreach (var d in root.DescendantsAndSelf())
+                    if (Markup.NameOf(d) is { } n)
+                    {
+                        if (!byName.TryGetValue(n, out var list)) byName[n] = list = [];
+                        list.Add(d);
+                    }
+            }
+            if (!byName.TryGetValue(name, out candidates)) return null;
+        }
         // 由內往外一層一層找；裡面的範本是別的名稱範圍，看不進去
         for (var scope = from.Ancestors().FirstOrDefault(IsTemplate) ?? from.Document?.Root; scope is not null;
              scope = scope.Parent is null ? null : scope.Ancestors().FirstOrDefault(IsTemplate) ?? scope.Document?.Root)
         {
             var here = scope;
-            var found = here.DescendantsAndSelf().FirstOrDefault(d => Markup.NameOf(d) == name && !d.Ancestors().TakeWhile(a => a != here).Any(IsTemplate));
+            var found = candidates is null
+                ? here.DescendantsAndSelf().FirstOrDefault(d => Markup.NameOf(d) == name && !d.Ancestors().TakeWhile(a => a != here).Any(IsTemplate))
+                : candidates.FirstOrDefault(d => d == here ? !here.Ancestors().Any(IsTemplate) : Inside(d, here));
             if (found is not null) return found;
         }
         return null;
+
+        // 在 here 底下，而且中間沒有隔一層範本（同一個 DescendantsAndSelf 的條件，只是從索引這一頭走）
+        static bool Inside(XElement d, XElement here)
+        {
+            for (var a = d.Parent; a is not null; a = a.Parent)
+            {
+                if (a == here) return true;
+                if (IsTemplate(a)) return false;
+            }
+            return false;
+        }
     }
 
     // ───────────────────────── 名稱與畫面的字（WCAG 2.5.3） ─────────────────────────
@@ -721,23 +757,41 @@ public sealed partial class NameResolver(Project project)
     // ───────────────────────── 文字有沒有意義 ─────────────────────────
 
     /// <summary>元素的字型家族（本地、樣式；沿祖先找繼承值）。</summary>
+    /// <summary>
+    /// 「從這個元素往上走，字型是什麼」，每個走過的元素記一次。
+    /// ⚠ 以前每一段字都從自己走到根、每一層都問一次樣式：在一個有 n 個子元素的面板上問，要把子元素掃一遍找
+    /// `&lt;StackPanel.FontFamily&gt;` 那種屬性元素，n 段字各問一次就是二次方（`Many_fields_are_not_quadratic`
+    /// 改完重新稽核那一段，名稱的解析 1,000 → 4,000 慢 17 倍，幾乎全在這裡）。樹在載入之後不再改，答案不會變。
+    /// </summary>
+    private readonly Dictionary<XElement, string?> _fonts = new(ReferenceEqualityComparer.Instance);
+
     private string? FontOf(XElement e)
     {
-        for (XElement? cur = e; cur is not null; cur = cur.Parent)
+        var walked = new List<XElement>();
+        var font = Walk();
+        foreach (var w in walked) _fonts[w] = font;
+        return font;
+
+        string? Walk()
         {
-            if (Markup.IsPropertyElement(cur)) continue;
-            foreach (var property in (ReadOnlySpan<string>)["FontFamily"])
+            for (XElement? cur = e; cur is not null; cur = cur.Parent)
             {
-                var r = _styles.Resolve(cur, property);
-                if (r is { IsValue: true, Value: { } v }) return v;
-                if (r is { IsValue: true, Element: { } el }) return (string?)el.Attribute("Source") ?? el.Value;
-                if (r.IsUnreadable) return Markup.ResourceKey(r.Value) ?? r.Value;
+                if (_fonts.TryGetValue(cur, out var known)) return known;
+                walked.Add(cur);
+                if (Markup.IsPropertyElement(cur)) continue;
+                foreach (var property in (ReadOnlySpan<string>)["FontFamily"])
+                {
+                    var r = _styles.Resolve(cur, property);
+                    if (r is { IsValue: true, Value: { } v }) return v;
+                    if (r is { IsValue: true, Element: { } el }) return (string?)el.Attribute("Source") ?? el.Value;
+                    if (r.IsUnreadable) return Markup.ResourceKey(r.Value) ?? r.Value;
+                }
+                foreach (var a in cur.Attributes())
+                    if (a.Name.LocalName is "TextElement.FontFamily" or "TextBlock.FontFamily") return a.Value;
+                if (cur.Name.LocalName is "ControlTemplate" or "DataTemplate") return null;
             }
-            foreach (var a in cur.Attributes())
-                if (a.Name.LocalName is "TextElement.FontFamily" or "TextBlock.FontFamily") return a.Value;
-            if (cur.Name.LocalName is "ControlTemplate" or "DataTemplate") return null;
+            return null;
         }
-        return null;
     }
 
     /// <summary>看得到的文字 → 名稱有沒有意義。</summary>

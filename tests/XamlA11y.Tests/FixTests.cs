@@ -208,6 +208,32 @@ public sealed class FixTests
         Assert.Equal(text.Replace(tag, expected, StringComparison.Ordinal), source.Result());
     }
 
+    /// <summary>整份寫在同一行的檔（壓縮過的、產生出來的），插 n 個屬性不是二次方。</summary>
+    [Fact]
+    public void Inserting_into_a_one_line_file_is_not_quadratic()
+    {
+        // ⚠ 守的是 `XamlSource.LineStart`：以前從屬性的位置一個字一個字往回走到行首，同一行的檔每插一個就走一次整行。
+        //   `Many_fields_are_not_quadratic` 也踩得到它，但在那裡被別的工作稀釋了（還原回去只到 1.4，門檻 1.5 抓不到），所以單獨量。
+        //   ⚠ 變異要跑約 5 分鐘（大的那一輪是 160,000 個元素的二次方），乾淨的不到 1 秒。
+        var growth = Kit.Growth(
+            n =>
+            {
+                var text = "<r>" + string.Concat(Enumerable.Repeat("<B X=\"1\"/>", n)) + "</r>";
+                var source = XamlSource.Read(Encoding.UTF8.GetBytes(text))!;
+                var elements = SafeXml.Parse(text).Root!.Elements().ToList();
+                return () =>
+                {
+                    foreach (var e in elements) Assert.True(source.Insert(e, "N", "v"));
+                };
+            },
+            small: 40_000, times: 5, threadCpu: true);
+        // ⚠ 三個數字（40,000 → 160,000，量這條執行緒的 CPU）：乾淨安靜 1.04～1.07、乾淨加壓 120 個負載行程 0.99～1.04、
+        //   **行首改回一個字一個字往回走之後 2.00**。
+        // ⚠ 為什麼量 CPU 不量牆鐘：用牆鐘的時候，乾淨的程式碼加壓量到過 2.91 —— 小的那一輪（0.02 秒）塞得進一個排程時間片、
+        //   大的那一輪塞不進，每一次都排隊（見 `Kit.ThreadCpu`）。這一段只有一條執行緒，所以 CPU 量得準。
+        Assert.True(growth < Kit.Quadratic - 0.5, $"40,000 → 160,000 的成長次方是 {growth:0.00}（乾淨的基準 0.99～1.07、二次方是 {Kit.Quadratic}）");
+    }
+
     [Fact]
     public void Encodings_and_the_BOM_stay()
     {
@@ -419,12 +445,15 @@ public sealed class FixTests
                 };
             },
             small: 1_000);
-        // ⚠ 門檻是量出來的，三個數字都寫在這裡（放大 1,000 → 4,000，準備不計時）：
-        //   乾淨安靜 1.32、乾淨加壓 120 個負載行程 1.51、**把 _labels 那份記憶拿掉之後 2.26**。
-        //   餘裕兩邊各 0.3 上下，這已經是這條路能給的 —— fix 本來就比線性陡（改完要在記憶體裡
-        //   重新稽核一次，坑 67），所以乾淨的基準就有 1.3。
-        //   ⚠ **不要把大小改小**：500 → 2,000 量起來漂亮得多（1.03～1.11），但**同一個變異抓不到**
-        //   （只到 1.29，門檻以下）—— 那會是一個測得很穩、卻什麼都沒守的閘門（坑 38）。
-        Assert.True(growth < Kit.Quadratic - 0.15, $"1,000 → 4,000 的成長次方是 {growth:0.00}（乾淨的基準 1.32～1.51、二次方是 {Kit.Quadratic}）");
+        // ⚠ 門檻是量出來的，三個數字都寫在這裡（放大 1,000 → 4,000，準備不計時，暖機三次，小大輪流量）：
+        //   乾淨安靜 0.84～0.98、乾淨加壓 120 個負載行程 0.48～1.03、**把 _labels 那份記憶拿掉之後 2.21～2.35**。
+        //   ⚠⚠ 以前這裡寫「乾淨 1.32、加壓 1.51、門檻 1.85」，而那個 1.32 是**暖機只有一次**的假象：小的那一輪被 JIT 拖慢、
+        //   把次方壓低。暖機夠的時候原本的程式碼量到 **1.9** —— fix 那條路上真的有四段二次方（行首往回走、同字根取名從頭試、
+        //   ElementName 每次掃整份、字型每段往上問），CI 偶爾紅就是它們，不是雜訊。四段修完才有現在這組數字。
+        //   ⚠ **不要把大小改小**：500 → 2,000 時同一個變異只到 1.29，抓不到（坑 38）。
+        //   ⚠ 那四段裡行首與字型、ElementName 各有專門的一條（`Inserting_into_a_one_line_file_is_not_quadratic`、
+        //   `RobustnessTests.Many_labelled_fields_are_not_quadratic`）：在這裡它們被別的工作稀釋了，拿掉只到 0.9～1.4。
+        //   取名那一段沒有測試會紅（拿掉只從 0.8 到 1.1）。
+        Assert.True(growth < Kit.Quadratic - 0.5, $"1,000 → 4,000 的成長次方是 {growth:0.00}（乾淨的基準 0.48～1.03、二次方是 {Kit.Quadratic}）");
     }
 }

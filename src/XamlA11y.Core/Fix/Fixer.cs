@@ -116,6 +116,7 @@ public static partial class Fixer
         private readonly Dictionary<XElement, string> _given = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<XDocument, Dictionary<string, XElement>> _labels = [];
         private readonly Dictionary<XDocument, HashSet<string>> _taken = [];
+        private readonly Dictionary<(XDocument, string), int> _next = [];
 
         public Suggestion? Suggest(Judgement j)
         {
@@ -184,11 +185,16 @@ public static partial class Fixer
             if (!_taken.TryGetValue(e.Document!, out var taken))
                 _taken[e.Document!] = taken = e.Document!.Root!.DescendantsAndSelf().Select(Markup.NameOf).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
             var code = project.CodeBehind(StyleIndex.FileOf(e));
-            for (var i = 1; ; i++)
+            // 同一個字根從上次停的地方接著試：試過不行的（撞到檔案或程式碼裡的名字）以後也一直不行，
+            // 所以答案跟從 1 開始一樣。每次都從 1 試，同字的標籤（「名稱：」×n）就是二次方。
+            var key = (e.Document!, stem);
+            for (var i = _next.GetValueOrDefault(key, 1); ; i++)
             {
                 var name = stem + "Label" + (i == 1 ? "" : i.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 if (project.CodeNamesLabel(name) || code.Contains(name, StringComparison.OrdinalIgnoreCase)) continue;
-                if (taken.Add(name)) return name;
+                if (!taken.Add(name)) continue;
+                _next[key] = i + 1;
+                return name;
             }
         }
 
