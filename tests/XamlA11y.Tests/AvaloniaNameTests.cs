@@ -157,7 +157,7 @@ public class AvaloniaNameTests
     [InlineData("<Expander Header=\"More\"/>", "Pass")]
     [InlineData("<Expander><Expander.Header><StackPanel><PathIcon Data=\"M0,0\"/><TextBlock Text=\"More\"/></StackPanel></Expander.Header></Expander>", "Pass")]
     [InlineData("<Expander/>", "missing-name")]
-    [InlineData("<Expander AutomationProperties.Name=\"Details\"/>", "Blocked: the name is on the Expander, but keyboard focus stops on its header button, which stays unnamed; whether a screen reader reads the Expander's name there has not been measured")]
+    [InlineData("<Expander AutomationProperties.Name=\"Details\"/>", "Blocked: the name is on the Expander, but keyboard focus stops on its header button, which stays unnamed; NVDA and Narrator speak the Expander's name when focus moves into it, but the button itself has no name")]
     public void An_expander_is_judged_by_its_header_button(string body, string expected) =>
         Assert.Equal(expected, Kit.Why(Ava(body), Checks.ControlNames));
 
