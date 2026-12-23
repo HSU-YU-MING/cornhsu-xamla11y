@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace UiaOracle;
 
@@ -43,5 +44,48 @@ internal static class Diag
         var prop = typeof(KeyboardNavigation).GetProperty("AlwaysShowFocusVisual", BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Public)
                    ?? throw new InvalidOperationException("KeyboardNavigation.AlwaysShowFocusVisual not found");
         prop.SetValue(null, true);
+    }
+
+    /// <summary>
+    /// 固定大小的 Grid 格子比元素明寫的大小還小時，WPF 實際給多大：ActualWidth、版面裁切、UIA 的框、
+    /// 以及格子外面那一段點不點得到（hit test）。給 SizeRule 的 Slot 那一段用（WinUI、Avalonia、MAUI 量過格子卡不住明寫的大小）。
+    /// </summary>
+    public static void GridSlot()
+    {
+        (string Title, string Body, bool Horizontal, double Cell)[] cases =
+        [
+            ("Button W20 in 10 col", "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='10'/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name='p' Width='20' Height='30' HorizontalAlignment='Left'/></Grid>", true, 10),
+            ("Button W30 in 10 col", "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='10'/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name='p' Width='30' Height='30' HorizontalAlignment='Left'/></Grid>", true, 10),
+            ("Button W30 in 10 col, centred", "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='10'/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name='p' Width='30' Height='30'/></Grid>", true, 10),
+            ("CheckBox W30 in 10 col", "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='10'/><ColumnDefinition/></Grid.ColumnDefinitions><CheckBox x:Name='p' Width='30' Height='30' HorizontalAlignment='Left'/></Grid>", true, 10),
+            ("Button H30 in 10 row", "<Grid><Grid.RowDefinitions><RowDefinition Height='10'/><RowDefinition/></Grid.RowDefinitions><Button x:Name='p' Width='30' Height='30' VerticalAlignment='Top'/></Grid>", false, 10),
+            ("Button no size in 10 col", "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='10'/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name='p' Content='wide text' Height='30' HorizontalAlignment='Left'/></Grid>", true, 10),
+        ];
+        foreach (var (title, body, horizontal, cell) in cases)
+        {
+            using var shown = Host.Show(body.Replace('\'', '"'));
+            var p = shown.Find("p")!;
+            var root = (UIElement)shown.Window.Content;
+            var clip = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(p);
+            var dpi = VisualTreeHelper.GetDpi(shown.Window).DpiScaleX;
+            var n = Host.Tree(shown.Handle).First(x => x.Id == "p");
+            var origin = p.TranslatePoint(new Point(0, 0), root);
+            var size = horizontal ? p.ActualWidth : p.ActualHeight;
+            // 沿著那個方向每 1 DIP 打一次 hit test，數幾個點落在 p（或它的子孫）上
+            var hits = 0;
+            for (var d = 0.5; d < size; d += 1)
+            {
+                var pt = horizontal ? new Point(origin.X + d, origin.Y + p.ActualHeight / 2) : new Point(origin.X + p.ActualWidth / 2, origin.Y + d);
+                if (root.InputHitTest(pt) is DependencyObject hit && (hit == p || IsUnder(hit, p))) hits++;
+            }
+            var clipText = clip is null ? "none" : $"{clip.Bounds.Width:0.#}x{clip.Bounds.Height:0.#}";
+            Console.WriteLine($"{title} | cell {cell} | actual {p.ActualWidth:0.#}x{p.ActualHeight:0.#} | layoutClip {clipText} | uia {n.Width / dpi:0.#}x{n.Height / dpi:0.#} | hit {hits} of {Math.Ceiling(size)} DIP along the axis");
+        }
+
+        static bool IsUnder(DependencyObject d, DependencyObject ancestor)
+        {
+            for (var x = d; x is not null; x = VisualTreeHelper.GetParent(x)) if (x == ancestor) return true;
+            return false;
+        }
     }
 }

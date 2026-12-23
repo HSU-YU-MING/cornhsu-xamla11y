@@ -110,8 +110,53 @@ public sealed partial class MainWindow : Window
                     lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                         $"{id}|{child.ActualWidth:0.#}x{child.ActualHeight:0.#}"));
             File.WriteAllLines(SizesPath, lines);
+            if (Environment.GetEnvironmentVariable("WINUIORACLE_GRIDHITS") is { Length: > 0 } hitsPath)
+                try { File.WriteAllLines(hitsPath, GridHits()); } catch (Exception ex) { File.WriteAllText(hitsPath, "error|" + ex.GetType().Name + ": " + ex.Message.ReplaceLineEndings(" ")); }
         };
     }
+    /// <summary>
+    /// 診斷用（`WINUIORACLE_GRIDHITS=<檔案>` 才跑，不進凍結表）：明寫的大小比 10 寬的 Grid 格子大的時候，
+    /// 沿著寬度每 1 DIP 打一次 hit test，數最上面那個元素是不是它（或它的子孫）。
+    /// 回答的是「格子外面那一段點不點得到」—— `ActualWidth` 只說它排成多大，不說畫面裁掉了多少。
+    /// </summary>
+    private List<string> GridHits()
+    {
+        var root = (UIElement)Content;
+        (string Id, FrameworkElement Element)[] cases =
+        [
+            ("H_Button30", new Button { Width = 30, Height = 30, HorizontalAlignment = HorizontalAlignment.Left }),
+            ("H_Button20", new Button { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left }),
+            ("H_CheckBox20", new CheckBox { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left }),
+            ("H_ButtonNoSize", new Button { Content = "wide text here", Height = 30, HorizontalAlignment = HorizontalAlignment.Left }),
+        ];
+        foreach (var (_, element) in cases)
+        {
+            var grid = new Grid { VerticalAlignment = VerticalAlignment.Top };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
+            grid.Children.Add(element);
+            SzHost.Children.Add(grid);
+        }
+        SzHost.UpdateLayout();
+        var lines = new List<string>();
+        foreach (var (id, e) in cases)
+        {
+            var origin = e.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
+            var hits = 0;
+            var total = (int)Math.Ceiling(e.ActualWidth);
+            for (var d = 0.5; d < e.ActualWidth; d += 1)
+            {
+                var pt = new Windows.Foundation.Point(origin.X + d, origin.Y + e.ActualHeight / 2);
+                var top = VisualTreeHelper.FindElementsInHostCoordinates(pt, root).FirstOrDefault();
+                for (DependencyObject? x = top; x is not null; x = VisualTreeHelper.GetParent(x))
+                    if (x == e) { hits++; break; }
+            }
+            lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{id}|cell=10|actual={e.ActualWidth:0.#}x{e.ActualHeight:0.#}|hit={hits}of{total}"));
+        }
+        return lines;
+    }
+
     // ══ 第十三輪：系統樣式 ══════════════════════════════════════════════════════════
     /// <summary>跟 SizesPath 同一個規矩：腳本先刪掉它，「檔案不在」= SysHost.Loaded 沒跑到。</summary>
     public static string SysPath { get; } = Path.Combine(Path.GetTempPath(), "winuioracle-sys.txt");

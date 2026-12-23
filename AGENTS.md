@@ -932,20 +932,19 @@ P_SzGridButton    20x20     對照組：格子也卡不住明寫的 20
 |---|---|
 | 型別從 `e.Name.LocalName` 讀，不走 `Project.BaseOf` | 那條走的是 WPF 的類別階層 |
 | `Bound` 最後套下限 | — |
-| `AtLeast` 的下限到位就直接回 true | 格子卡不住它（量到的） |
+| ~~`AtLeast` 的下限到位就直接回 true~~ | ~~格子卡不住它~~ —— ⚠ **2026-12-24 推翻**，見「格子會不會裁掉點得到的範圍」 |
 
-⚠⚠ **下限要擺在 `Slot` 之後。** 格子是上界（`Math.Min`）、主題最小值是下界，
-而量到的是**下限贏**（`P_SzGridCheckBox` = 120×32，格子只有 10 寬）。
-先套下限再套上界的話這種位置會算回 10，就是假紅燈。
+⚠⚠ ~~**下限要擺在 `Slot` 之後。**~~ **這一段是錯的（2026-12-24 量過，見「格子會不會裁掉點得到的範圍」）。**
+當時量的是 `ActualWidth`：`P_SzGridCheckBox` 排出來確實是 120×32，但 10 寬的格子**把超出去的那一段裁掉**，
+沿寬度只有 10 個點點得到。所以順序是**先套下限、再套格子**，這種位置算回 10 才是對的；原本的寫法是假綠燈。
 
 ⚠⚠ **沒設大小的仍然不是候選。** 下限是「有寫大小的時候把它撐上去」，不是「沒寫就當 120」——
 填進去的話每一個光禿的 CheckBox 都會變成候選，而「沒設 = 平台預設」正是 WCAG 2.5.8 的例外，
 也是這條規則的全部前提。`An_unset_size_is_still_not_a_candidate` 守著。
 
-⚠ **順手量到、刻意沒拿來改 `Slot` 的一件事**：同一個格子裡 `Width="20"` 的 Button 排出來**也是 20**，
-所以「格子會把明寫的大小卡成上界」這句話在 WinUI 上本身就站不住。那是 `Slot` 全域的行為、
-WPF 那條路也在用，動它會搬整份語料基準，而 WPF 那邊沒有量過 ——
-**一支探針不夠改兩個框架共用的那一段。** 寫進「沒做的、知道的」。
+⚠ ~~**順手量到、刻意沒拿來改 `Slot` 的一件事**~~：同一個格子裡 `Width="20"` 的 Button 排出來**也是 20**（`ActualWidth`），
+當時據此說「格子卡不住明寫的大小」。**那句話也是錯的**：排出來 20、點得到的只有 10。`Slot` 對 WinUI 本來就對，
+錯的是讓下限越過它。
 
 ### ⚠⚠ 專案自己寫了 `MinWidth` 就沒有下限，而漏掉這一道是**假綠燈**
 
@@ -2353,6 +2352,41 @@ Android、iOS、Mac Catalyst；Shell 範本最外層 `Grid` 以外的種類、�
 CheckBox 沒有下限、SizeTargets 少 Stepper、NotTabStops 少 Label、同一個動作不看、code-behind 不看、Pointer 不算、IsTabStop 不擋、
 名稱一樣不看視覺狀態、畫面的字不看觸發器、Spacing 不算、Scale 不看、`x:Name` 不認 2009、IsInAccessibleTree 不看 —— 每一個都至少紅 1 條。
 
+## 格子會不會裁掉點得到的範圍（2026-12-24，四個框架各量一次）
+
+第八輪留了一條「`Slot`（固定大小的 Grid 格子當上界）在 WinUI 上站不住、WPF 沒量過」。這一輪四個框架都量，
+而且量的換成**點不點得到**（每 1 DIP 打一次 hit test，看最上面那個是不是它），不再只量 `ActualWidth`。
+凍在四份檔，`TargetSizeTests.The_grid_answers_the_rule_relies_on_are_the_measured_ones` 釘住撐著規則的那幾列：
+
+| 框架 | 怎麼量 | 凍在 | 量到的 |
+|---|---|---|---|
+| WPF | `uiaoracle grid-slot`（`Diag.GridSlot`） | `prototype/UiaOracle/facts/grid-hits.txt` | **裁**：10 寬格子裡 Width=20／30 的 Button、CheckBox 只點得到 10；`LayoutInformation.GetLayoutClip` 是 10 寬；UIA 的框照樣報 20／30 |
+| WinUI 3 | `WINUIORACLE_GRIDHITS=<檔>` 開 winuioracle.exe | `prototype/WinUiOracle/facts/winui-grid-hits.txt` | **裁**，連主題撐出來的也裁：`CheckBox Width=20` 排成 120×32，只點得到 10 |
+| Avalonia（FluentTheme） | `avaloniaoracle --grid-hits` | `prototype/AvaloniaOracle/facts/avalonia-grid-hits.txt` | **不裁**：30 寬的 Button 整段點得到 |
+| MAUI（Windows） | `MAUIORACLE_MEASURE=1 MAUIORACLE_GRIDHITS=<檔>` | `prototype/MauiOracle/facts/maui-grid-hits.txt` | **不裁明寫的大小**（10 寬格子裡 WidthRequest=20 的全點得到 20），**但小格子裡主題的下限撐不開**：Entry 排成 64×32、只點得到 20×20；200 寬的格子裡撐得開（64×32 全點得到） |
+
+所以規則（`SizeRule`）：
+- **先套下限、再套格子**：`min(max(明寫, 下限), 格子)`。`AtLeast` 不再「下限到位就回 true」。
+- `Slot`（格子當上界）只給 WPF 與 WinUI；Avalonia、MAUI 不套（跟以前一樣）。
+- MAUI 的下限先被格子卡住（`EffectiveFloor`：`min(下限, 格子)`），格子的屬性寫法（`ColumnDefinitions="10,*"`）也認（`Cell`）。
+  介於 20 與下限之間的格子沒量過，照這個式子算。
+
+⚠⚠ **`ActualWidth` 不是點得到的範圍，UIA 的 `BoundingRectangle` 也不是。** 三個框架三種答案：WPF／WinUI 排出來大、畫出來被裁；
+MAUI 排出來大、hit test 只認明寫的那一塊；Avalonia 排多大就點多大。第八輪「格子卡不住下限」那個結論就是只看了第一個數字（坑 155）。
+⚠ MAUI 的 CheckBox 量到的數字比外框小（108／14）：勾選框範本有一段背景是 null、點不到。判的是「被裁到 20」還是「撐到下限」，不是那幾個像素。
+
+### 語料
+
+主表 55 個專案、三個 App、另外 7 個 MAUI 專案：`corpus-diff.mjs` 兩段都 `no change`，兩張凍結表 0 列漂移。
+語料上沒有「明寫的大小比格子大」的寫法，所以這次修的是**量得出來、語料剛好沒有**的那一種（跟第八輪下限那一節同一句話）。
+**不要讀成白做**：方向是假綠燈，`<CheckBox Width="20"/>` 擺在窄格子裡以前會拿到通過證明。
+
+### 變異驗過（四個）
+
+MAUI 的下限不被格子卡（2 條紅）、MAUI 屬性寫法的格子不認（1 條紅）、`Bound` 裡先套格子再套下限（WinUI 那條紅：判定一樣是 NotJudged，
+**理由**會變成「只有一半寫在 XAML 裡」—— 所以那條測試連理由一起釘）。`AtLeast` 改回「下限到位就回 true」單獨拿掉不紅：
+`Bound` 已經把它算到格子以下，走不到 `AtLeast` 那一段；留著是讓兩處說同一件事。
+
 ## 不要「修正」的設計
 
 - **`Label.Target` 不算名稱。** 很多人（包括我們第一版）以為會。實測五個執行期都不會，原始碼也確認：`GetLabeledByCore` 只讀 `AutomationProperties.LabeledBy`。
@@ -2490,6 +2524,7 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 104 | **把顯示語言記成一列，結果那一列自己會跳** | `P_ProgressRing` 的名稱是框架自己的在地化字串（zh-TW 上是「忙碌 」，含尾隨空格），所以凍結表只在同一種顯示語言下可比。為了讓這件事自己說明，我把 `CurrentUICulture` 也記成一列、對不上就 exit 2 —— **那個讀數在連續幾次執行之間在 `zh-TW` 與 `en-US` 之間跳**，而量到的名稱每次都是中文那個（41 列對 41 列，只有 culture 那列不同）。那一列量的是**讀取端自己的執行緒**，不是產生名稱的 App。拿掉了：**隨機變紅的閘門就是會被關掉的那種**（憲法第 4 條）。為什麼跳不知道，腳本外面連抽六次都是 `zh-TW`（`InstalledUICulture` 是 `zh-HK`，所以 `en-US` 兩個都不是） | 2026-12-16 量 WinUI 第二輪 |
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
 | 154 | **MAUI 的 `x:` 是 2009 那個命名空間，`Markup.NameOf` 只認 2006 的** | MAUI 元素的 `x:Name` 一律讀成沒有，於是 `Project.CodeSets` 那幾道「code-behind 改了它／處理了按鍵」的門在 MAUI 上**從來沒開過** —— 名稱那一輪就在，沒有一條測試會紅，因為測試頁沒寫 `x:Name`。是寫鍵盤那一支的 code-behind 測試才發現（坑 133 的同一個形狀，換一個框架又踩一次）。`NameOf` 現在兩個都認；變異驗過 | MAUI 其餘七組 |
+| 155 | **拿 `ActualWidth` 當點得到的範圍，結論整個反過來** | 第八輪量到「10 寬格子裡 CheckBox 排出來 120」，於是寫「格子卡不住下限」、讓下限擺在 `Slot` 之後、`AtLeast` 下限到位就回 true —— **而 10 寬的格子把超出去的那一段裁掉，只點得到 10**。`<CheckBox Width="20"/>` 在 10 寬格子裡一直被發通過證明，是假綠燈。同一輪的「Button 20 寬也沒被卡成 10」也是同一個錯。坑 125／126 的同一家族：**量的那個數字要是使用者碰得到的那個**。改量 hit test 之後四個框架四種答案，見「格子會不會裁掉點得到的範圍」 | 2026-12-24 四個框架的 hit test |
 | 153 | **MAUI 的選單項目與格子不交 AutomationId，照 id 找探針會把「念得出來」量成「不在」** | 右鍵選單的六個項目都寫了 `AutomationId`，凍結檔一開始全是 `peer|…|absent` —— 而傾印裡它們明明在、名稱都對。改成照順序記（`menu|`），探針上的 id 拿掉，不然「不在」那一列是假話 | MAUI 第二輪 |
 | 152 | **用嵌入 API 量 MAUI，工具列與選單列根本畫不出來** | 第一輪的視窗是 `ToPlatformEmbedded` 轉出來的元素，第二輪放 `ToolbarItem` 進去，一個節點都沒有，看起來像「工具列項目不在樹上」。換成 `MauiWinUIApplication` ＋ NavigationPage 才有 —— **量不到要先懷疑儀器**（坑 125 同一類） | MAUI 第二輪 |
 | 151 | **MAUI 的 BasedOn 只限深度、不限分支** | 同一個鍵可以有好幾份樣式（不同檔），一路 BasedOn 下去是 k^10 —— 坑 25 又一次，提交後的自動安全審查抓到的。一次 `Why` 共用一份走過的樣式。⚠ 測試第一版 5 份 × 10 層，舊寫法 2 秒跑完、**照樣綠**；10 份才會卡住（變異驗過）。**守複雜度的測試要先讓它在壞掉的版本上真的紅** | MAUI 那一輪 |
@@ -2570,12 +2605,6 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
   （4061）而不是開標籤（4325）；命中用「區塊內**任何地方**出現資源元素」數（4）而不是**直接子元素**（0）——
   那 4 筆其實是 `ControlTemplate` 裡的 `<Border.Resources>` 別名，是定義不是查找。
   **「在這個區塊裡」跟「是這個屬性的值」是兩件事**，而寬鬆的那種數法會讓需求看起來比實際大。
-- **`Slot` 的「格子會把明寫的大小卡成上界」在 WinUI 上站不住，刻意沒改。**
-  第八輪的對照組量到：10 寬的 Grid 格子裡 `Width="20"` 的 Button 排出來**還是 20**
-  （`size|P_SzGridButton`），不是被卡成 10。但 `Slot` 是 WPF 那條路也在用的那一段，
-  **WPF 那邊沒有量過**，而動它會搬整份語料基準。一支探針不夠改兩個框架共用的那一段。
-  ⚠ 現在只在「下限到位（≥24）」的時候跳過它（那一格量過了），其餘照舊。
-  要真的修，先在 `prototype/UiaOracle` 加 WPF 的同形狀案例。
 - **`prototype/UiaOracle` 不在 `XamlA11y.slnx` 裡，所以 `format` 那一關檢查不到它**（2026-12-10 實查：
   `UiaOracle.cs` 51 筆、`WindowCheck.cs` 38 筆、`Check.cs` 7 筆、`LookupCapture.cs` 4 筆既有抱怨）。
   改這個資料夾的時候自己跑 `dotnet format prototype/UiaOracle/UiaOracle.csproj`，並且**只看自己動過的檔**。

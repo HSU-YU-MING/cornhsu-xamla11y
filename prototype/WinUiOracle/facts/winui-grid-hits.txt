@@ -1,0 +1,6 @@
+# WinUI 3（WinUiOracle，WINUIORACLE_GRIDHITS=<檔案>，2026-12-24，WindowsAppSDK 1.7）：10 寬的格子，沿寬度每 1 DIP 用 FindElementsInHostCoordinates 打一次，最上面那個是不是它。
+# 診斷用、不在 read-names.ps1 裡（那幾個元素會多佔 Tab 停留點）。重量：建置後設環境變數直接開 winuioracle.exe，等檔案寫出來再關。
+H_Button30|cell=10|actual=30x30|hit=10of30
+H_Button20|cell=10|actual=20x20|hit=10of20
+H_CheckBox20|cell=10|actual=120x32|hit=10of120
+H_ButtonNoSize|cell=10|actual=10x30|hit=10of10

@@ -112,6 +112,8 @@ internal static class Program
             var facts = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
             return session.Dispatch(() => Sizes.Run(!update, facts), CancellationToken.None).GetAwaiter().GetResult();
         }
+        if (args.Length > 0 && args[0] == "--grid-hits")
+            return session.Dispatch(GridHits.Run, CancellationToken.None).GetAwaiter().GetResult();
         if (args.Length > 0 && args[0] == "--styles")
         {
             return session.Dispatch(StyleDump.Run, CancellationToken.None).GetAwaiter().GetResult();

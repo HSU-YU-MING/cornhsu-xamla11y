@@ -1,0 +1,4 @@
+# Avalonia 12.2.2（AvaloniaOracle --grid-hits，FluentTheme，headless，2026-12-24）：10 寬的格子，沿寬度每 1 DIP InputHitTest。clip= 是元素自己的 ClipToBounds（只管它的內容）。
+H_Button30|cell=10|actual=30x30|hit=30of30|clip=True
+H_CheckBox20|cell=10|actual=20x32|hit=20of20|clip=True
+H_ButtonNoSize|cell=10|actual=10x30|hit=10of10|clip=True

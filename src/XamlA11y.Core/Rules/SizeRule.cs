@@ -122,21 +122,13 @@ internal static class SizeRule
         var (sizeName, minName, maxName) = horizontal ? ("Width", "MinWidth", "MaxWidth") : ("Height", "MinHeight", "MaxHeight");
         var low = Read(minName) ?? 0;
         if (Read(sizeName) is { } size && !Unreadable(maxName)) low = Math.Max(low, Math.Min(size, Read(maxName) ?? double.PositiveInfinity));
-        // ⚠⚠ **下限越過 24 的時候，格子卡不住它。** 量過：10 寬的格子裡寫
-        //   `Width="20"` 的 CheckBox，排出來是 **120x32**（`size|P_SzGridCheckBox`）—— 它溢出格子，
-        //   不是被格子壓回去。所以下限到位的時候要把 Slot 那一項跳掉，
-        //   不然會回「它的尺寸只有一半寫在 XAML 裡」—— 而我們兩個方向都知道。
-        // ⚠ 順手量到、**刻意沒有拿來改 `Slot`** 的一件事：同一個格子裡
-        //   `Width="20"` 的 Button 排出來也是 **20**（`size|P_SzGridButton`），
-        //   所以「格子會把明寫的大小卡成上界」這句話在 WinUI 上本身就站不住。
-        //   那是 `Slot` 全域的行為、WPF 那條路也在用，動它會搬整份語料基準，
-        //   而且 WPF 那邊沒有量過 —— 一支探針不夠改兩個框架共用的那一段。見「沒做的、知道的」。
-        if (Floor(ctx, e, horizontal, fw) is { } floor)
-        {
-            low = Math.Max(low, floor);
-            if (low >= Min) return true;
-        }
-
+        // ⚠⚠ **下限先抬、格子後裁**（2026-12-24 四個框架各量一次「點不點得到」，不只量 ActualWidth）：
+        //   WPF 與 WinUI：固定大小的格子**裁掉**超出去的那一段 —— 10 寬格子裡 Width=20 的 Button 只點得到 10，
+        //     WinUI 被主題撐到 120 的 CheckBox 也只點得到 10，而 ActualWidth 照樣報 20／120。
+        //     第八輪只量 ActualWidth，於是寫成「格子卡不住下限」、讓這裡下限到位就直接回 true —— 那是假綠燈。
+        //   MAUI：格子不裁明寫的大小，但小格子裡主題的下限撐不開（EffectiveFloor）。Avalonia：完全不裁（Slot 回 null）。
+        //   真值：UiaOracle grid-slot、WinUiOracle／MauiOracle 的 *_GRIDHITS、AvaloniaOracle --grid-hits，凍在各自的 facts/*grid-hits*。
+        if (EffectiveFloor(ctx, e, horizontal, fw) is { } floor) low = Math.Max(low, floor);
         return low >= Min && !(Slot(ctx, e, horizontal, fw) < Min);
     }
 
@@ -158,15 +150,13 @@ internal static class SizeRule
         if (Read(maxName) is { } max) bound = bound is { } b ? Math.Min(b, max) : max;
         if (bound is { } v2) bound = Math.Max(v2, min);
 
-        if (Slot(ctx, e, horizontal, fw) is { } slot) bound = bound is { } b2 ? Math.Min(b2, slot) : slot;
-
-        // ⚠⚠ **下限要擺在 Slot 之後。** 格子是上界（Math.Min），主題的最小尺寸是下界；
-        //   Grid 預設不裁切，所以被撞到 120 寬的 CheckBox 會溢出 10 寬的格子，
-        //   而不是被格子壓回去。先做下限再做上界的話，這種位置會回到 10，就是假紅燈。
-        // ⚠ **沒設大小的仍然不是候選**：bound 是 null 就留 null。把下限填進去的話，
+        // ⚠⚠ **下限先抬、格子後裁**（理由與量測見 AtLeast）。第八輪寫的是反過來（「下限要擺在 Slot 之後」），
+        //   依據是 ActualWidth 量到 120 —— 但 10 寬的格子把它裁到只點得到 10。先套下限再套上界才對。
+        // ⚠ **沒設大小的仍然不是候選**：bound 是 null 就不套下限。把下限填進去的話，
         //   每一個沒寫尺寸的 CheckBox 都會變成候選，而「沒設 = 平台預設」正是
-        //   WCAG 2.5.8 的例外（這条規則的全部前提）。
-        if (bound is { } b3 && Floor(ctx, e, horizontal, fw) is { } floor) bound = Math.Max(b3, floor);
+        //   WCAG 2.5.8 的例外（這條規則的全部前提）。沒寫大小、放進固定格子的照舊以格子為上界。
+        if (bound is { } b3 && EffectiveFloor(ctx, e, horizontal, fw) is { } floor) bound = Math.Max(b3, floor);
+        if (Slot(ctx, e, horizontal, fw) is { } slot) bound = bound is { } b2 ? Math.Min(b2, slot) : slot;
         return bound;
     }
 
@@ -217,22 +207,38 @@ internal static class SizeRule
         _ => e.Name.LocalName,
     };
 
-    /// <summary>放在固定大小的 Grid 格子裡（單格）：那一格的大小扣掉自己的 Margin。</summary>
-    private static double? Slot(Context ctx, XElement e, bool horizontal, Fw fw)
+    /// <summary>
+    /// 主題的下限，MAUI 再被固定格子卡住：max(明寫, min(下限, 格子))。量到（MauiOracle 的 MAUIORACLE_GRIDHITS）：
+    /// WidthRequest=20 的 CheckBox／RadioButton／Entry 擺在 10 寬的格子裡只點得到 20（ActualWidth 照樣 120／64），
+    /// 擺在 200 寬的格子裡下限照撐。介於中間的格子沒量過，照這個式子算。
+    /// </summary>
+    private static double? EffectiveFloor(Context ctx, XElement e, bool horizontal, Fw fw)
     {
-        // ⚠ Avalonia：量到 10×10 的格子卡不住明寫的 20（`SzGrid_*` 跟 `Sz_*` 逐列相同），所以不當上界
-        // ⚠ MAUI：同一件事（SzGrid_* 跟 Sz_* 逐列相同）
-        if (fw is Fw.Avalonia or Fw.Maui) return null;
+        if (Floor(ctx, e, horizontal, fw) is not { } floor) return null;
+        return fw == Fw.Maui && Cell(ctx, e, horizontal, fw) is { } cell ? Math.Min(floor, cell) : floor;
+    }
+
+    /// <summary>
+    /// 格子當上界（裁掉超出去的那一段）：WPF 與 WinUI。
+    /// ⚠ Avalonia 量到不裁（10 寬的格子裡 30 寬的 Button 整段點得到），MAUI 量到不裁明寫的大小 —— 兩個都不當上界。
+    /// </summary>
+    private static double? Slot(Context ctx, XElement e, bool horizontal, Fw fw) =>
+        fw is Fw.Avalonia or Fw.Maui ? null : Cell(ctx, e, horizontal, fw);
+
+    /// <summary>放在固定大小的 Grid 格子裡（單格）：那一格的大小扣掉自己的 Margin。MAUI 也收屬性寫法（<c>ColumnDefinitions="10,*"</c>）。</summary>
+    private static double? Cell(Context ctx, XElement e, bool horizontal, Fw fw)
+    {
         if (e.Parent is not { } grid || grid.Name.LocalName != "Grid") return null;
         var (defs, def, index, span, size) = horizontal
             ? ("ColumnDefinitions", "ColumnDefinition", "Grid.Column", "Grid.ColumnSpan", "Width")
             : ("RowDefinitions", "RowDefinition", "Grid.Row", "Grid.RowSpan", "Height");
-        var list = grid.Elements().FirstOrDefault(x => x.Name.LocalName == "Grid." + defs)?.Elements().Where(x => x.Name.LocalName == def).ToList();
+        var list = grid.Elements().FirstOrDefault(x => x.Name.LocalName == "Grid." + defs)?.Elements().Where(x => x.Name.LocalName == def).Select(x => (string?)x.Attribute(size)).ToList();
+        if (list is null && fw == Fw.Maui && (string?)grid.Attribute(defs) is { } text) list = text.Split(',').Select(x => (string?)x.Trim()).ToList();
         if (list is null || list.Count == 0) return null;
         if (e.Attribute(span) is not null) return null;
         if (!int.TryParse((string?)e.Attribute(index) ?? "0", NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) || i < 0) return null;
         i = Math.Min(i, list.Count - 1);
-        if (Number((string?)list[i].Attribute(size)) is not { } cell || Margin(ctx, e, fw) is not { } m) return null;
+        if (Number(list[i]) is not { } cell || Margin(ctx, e, fw) is not { } m) return null;
         return Math.Max(0, cell - (horizontal ? m.Left + m.Right : m.Top + m.Bottom));
     }
 

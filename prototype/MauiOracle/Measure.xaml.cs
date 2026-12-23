@@ -70,6 +70,54 @@ public partial class Measure : ContentPage
             if (Platform(v) is not { } fe) { _lines.Add($"size|{v.AutomationId}|no-platform-view"); continue; }
             _lines.Add($"size|{v.AutomationId}|{fe.ActualWidth:0.##}x{fe.ActualHeight:0.##}|{fe.GetType().Name}");
         }
+        // 診斷用（MAUIORACLE_GRIDHITS=<檔案>，不進凍結表）：SzGrid_* 排出來跟沒有格子一樣大，
+        // 這裡回答「10 寬的格子外面那一段點不點得到」—— WPF 與 WinUI 量到點不到（版面裁切）。
+        if (Environment.GetEnvironmentVariable("MAUIORACLE_GRIDHITS") is { Length: > 0 } hitsPath)
+        {
+            var hitLines = new List<string>();
+            // 格子比主題下限大的那一格（200×40）：下限撐得開嗎
+            foreach (var (id, view) in new (string, View)[]
+            {
+                ("Hb_CheckBox", new CheckBox { WidthRequest = 20, HeightRequest = 20 }),
+                ("Hb_RadioButton", new RadioButton { Content = "R", WidthRequest = 20, HeightRequest = 20 }),
+                ("Hb_Entry", new Entry { WidthRequest = 20, HeightRequest = 20 }),
+            })
+            {
+                view.AutomationId = id;
+                view.HorizontalOptions = LayoutOptions.Start;
+                view.VerticalOptions = LayoutOptions.Start;
+                var g = new Grid { ColumnDefinitions = new ColumnDefinitionCollection(new ColumnDefinition(200)), RowDefinitions = new RowDefinitionCollection(new RowDefinition(40)) };
+                g.Add(view);
+                Root.Add(g);
+            }
+            await Task.Delay(1500);
+            foreach (var v in Probes("Sz").Concat(Probes("Hb_")).Where(p => !p.AutomationId.StartsWith("SzBare_", StringComparison.Ordinal)))
+            {
+                if (Platform(v) is not { XamlRoot.Content: Microsoft.UI.Xaml.UIElement root } fe) { hitLines.Add($"{v.AutomationId}|no-platform-view"); continue; }
+                var origin = fe.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
+                int Span(bool horizontal)
+                {
+                    // 沿這個方向每 1 DIP 打一次，另一個方向取「點得到最多」的那一條線（控制項的字或框不一定在正中間）
+                    var best = 0;
+                    var (len, cross) = horizontal ? (fe.ActualWidth, fe.ActualHeight) : (fe.ActualHeight, fe.ActualWidth);
+                    for (var c = 0.5; c < cross; c += 2)
+                    {
+                        var n = 0;
+                        for (var d = 0.5; d < len; d += 1)
+                        {
+                            var pt = horizontal ? new Windows.Foundation.Point(origin.X + d, origin.Y + c) : new Windows.Foundation.Point(origin.X + c, origin.Y + d);
+                            var top = VisualTreeHelper.FindElementsInHostCoordinates(pt, root).FirstOrDefault();
+                            for (Microsoft.UI.Xaml.DependencyObject? x = top; x is not null; x = VisualTreeHelper.GetParent(x))
+                                if (x == fe) { n++; break; }
+                        }
+                        best = Math.Max(best, n);
+                    }
+                    return best;
+                }
+                hitLines.Add($"{v.AutomationId}|actual={fe.ActualWidth:0.##}x{fe.ActualHeight:0.##}|hit={Span(true)}x{Span(false)}");
+            }
+            File.WriteAllLines(hitsPath, hitLines);
+        }
         foreach (var v in Probes("Gap_"))
             _lines.Add($"pos|{v.AutomationId}|{v.Frame.X:0.##},{v.Frame.Y:0.##}|{v.Frame.Width:0.##}x{v.Frame.Height:0.##}");
         foreach (var v in Probes("Vt_"))

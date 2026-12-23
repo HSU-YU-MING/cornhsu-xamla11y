@@ -45,7 +45,7 @@ public class MauiMeasureTests
 
     // ── target-size ──
 
-    /// <summary>明寫 20 之後排出來多大（Sz_）就是 max(20, 下限)；寫了 Minimum*Request 就沒有下限（SzMin_）；格子卡不住（SzGrid_）。</summary>
+    /// <summary>明寫 20 之後排出來多大（Sz_）就是 max(20, 下限)；寫了 Minimum*Request 就沒有下限（SzMin_）；排版上格子卡不住（SzGrid_，ActualWidth）—— ⚠ 但點得到的範圍在小格子裡停在明寫的 20，見 maui-grid-hits.txt 與下面那條格子的測試。</summary>
     [Fact]
     public void Every_size_floor_matches_the_measurement()
     {
@@ -101,6 +101,24 @@ public class MauiMeasureTests
     {
         var r = Maui("<HorizontalStackLayout><CheckBox WidthRequest=\"20\" HeightRequest=\"20\" MinimumWidthRequest=\"16\"/><Button Text=\"大\" WidthRequest=\"40\" HeightRequest=\"40\"/></HorizontalStackLayout>");
         Assert.Equal(Verdict.Finding, Assert.Single(r.Judgements, j => j.Check == Checks.TargetSize && j.Element.Name.LocalName == "CheckBox").Verdict);
+    }
+
+    /// <summary>
+    /// 小格子裡主題的下限撐不開（`prototype/MauiOracle/facts/maui-grid-hits.txt`：`SzGrid_Entry` 排成 64×32、只點得到 20×20），
+    /// 200 寬的格子裡撐得開（`Hb_Entry` 64×32 全點得到）。⚠ ActualWidth 兩格都是 64 —— 只看它的話小格子那一格會被算成 64 然後通過（假綠燈）。
+    /// Grid 裡排不出鄰居位置，所以太小的那一格是 NotJudged。屬性寫法與元素寫法都認。
+    /// </summary>
+    [Theory]
+    [InlineData("<Grid ColumnDefinitions=\"10\">{0}</Grid>", "NotJudged")]
+    [InlineData("<Grid><Grid.ColumnDefinitions><ColumnDefinition Width=\"10\"/></Grid.ColumnDefinitions>{0}</Grid>", "NotJudged")]
+    [InlineData("<Grid ColumnDefinitions=\"200\">{0}</Grid>", "Pass")]
+    public void A_narrow_grid_cell_keeps_the_theme_minimum_from_opening(string grid, string verdict)
+    {
+        foreach (var control in new[] { "CheckBox", "Entry" })
+        {
+            var r = Maui(string.Format(CultureInfo.InvariantCulture, grid, $"<{control} WidthRequest=\"20\" HeightRequest=\"40\"/>"));
+            Assert.Equal(verdict, Assert.Single(r.Judgements, j => j.Check == Checks.TargetSize && j.Element.Name.LocalName == control).Verdict.ToString());
+        }
     }
 
     /// <summary>-1 是 MAUI 的「沒設」；樣式可能設大小的讀不準；綁定讀不準。</summary>
