@@ -1985,7 +1985,7 @@ Avalonia.Native 把 peer 轉成 NSAccessibility。這一輪在真的 Mac（macOS
 3. `prototype/AvaloniaWinBridge/bin/Release/net10.0-windows/winuia.exe <PID> <dir>/uia.txt`。不用任何權限（UIA 不像 macOS 的 AX 要使用者授權）。
 4. `touch <dir>/peers.txt.quit` 關窗。
 
-⚠ Windows only、不在 `XamlA11y.slnx` 裡，`format` 那一關檢查不到它。NVDA **實際念出來的字**見「NVDA 實際念的字」那一節（Narrator 沒量）。
+⚠ Windows only、不在 `XamlA11y.slnx` 裡，`format` 那一關檢查不到它。NVDA 與 Narrator **實際念出來的字**見「NVDA 實際念的字」「Narrator 實際念的字」兩節。
 `winuia` 另有兩個給那支腳本用的模式：`winuia focus`（印焦點在哪一支探針）、`winuia front <PID>`（把那個視窗叫到前景）。
 
 ## Avalonia：Linux 的橋接也量過了（2026-12-23，`prototype/AvaloniaLinuxBridge`）
@@ -2052,7 +2052,7 @@ Orca 讀的那一層是 AT-SPI：Avalonia.X11 透過 `Avalonia.FreeDesktop.AtSpi
 
 - 「沒有名稱」的那些報得對：NVDA 只念得出角色。ToolTip 不是名稱也對：它念得出來，但只當描述。
 - ⚠ **`Expander` 的名稱現在是擋著**（「螢幕閱讀器會不會念 Expander 那一層沒量」）。NVDA 這邊量到了：會念，但只在焦點從外面進來時，
-  而且那顆鈕自己還是沒有名稱（Axe 與 WCAG 4.1.2 看的是那顆鈕）。Narrator、Orca、VoiceOver 沒量。改不改見「沒做的、知道的」。
+  而且那顆鈕自己還是沒有名稱（Axe 與 WCAG 4.1.2 看的是那顆鈕）。Narrator 也念（見下一節）；Orca、VoiceOver 沒量。改不改見「沒做的、知道的」。
 - ⚠ **`DatePicker`／`TimePicker` 算「自己有名稱」**（框架給的欄位名）。NVDA 這邊量到：名稱寫在選擇器上不會被念出來，念的是「day」「hour」。
   規則說「寫了名稱 → 通過」在 NVDA 上不成立。改不改見「沒做的、知道的」。
 
@@ -2067,6 +2067,57 @@ Orca 讀的那一層是 AT-SPI：Avalonia.X11 透過 `Avalonia.FreeDesktop.AtSpi
 凍結之前要確認每一站的字裡沒有「notification」或通知的內容。要避免就請使用者先開「勿打擾」（那是系統設定）。
 ⚠ 第一版用「這一站看過了」判斷繞完一圈，結果停在月曆裡：日期鈕沒有 id，上個月的 29 跟這個月的 29 撞在一起。改成「回到第一站」才算繞完。
 ⚠ 只跑了英文：念法的問題（往不往下念、描述念不念）跟語言無關，WPF 那支跑兩種語言是因為要對中文念法（坑 48）。
+
+## Avalonia：Narrator 實際念的字（2026-12-24，`prototype/AvaloniaWinBridge/narrator-avalonia.ps1`）
+
+NVDA 那一節的兩件事（DatePicker 的名稱不念、Expander 的名稱會念）只量了一個螢幕閱讀器，所以換 Narrator 再走一次。
+同一支 `macprobe`、同一個走法（按 Tab、`winuia focus` 問焦點在哪一支探針、焦點離開就停手），走完一圈 **170 站，跟 NVDA 那份逐站對得上**，
+凍在 `facts/avalonia-narrator.json`（欄位同 `avalonia-nvda-en.json`）。Narrator 用的是系統語言（這台是 zh-TW），所以狀態詞是中文。
+
+### 怎麼拿到 Narrator 念的字
+
+Narrator 沒有自動化 API（guidepup 不支援）。試過、不行的：**語音回顧**（Narrator 鍵 + Alt + X）真的開得出視窗（`NarratorSpeechRecapDialog`），
+但裡面的 XAML island 對外一個元素都不給 —— .NET 的 UIA、原生 IUIAutomation（TlbImp 從 `UIAutomationCore.dll` 產 interop）、
+從視窗或兩個子視窗讀、raw 或 control view，都只到空的 Pane。
+行得通的：每按一下 Tab，按 **Narrator 鍵 + Ctrl + X**（把剛念的最後一句複製到剪貼簿）再讀剪貼簿。
+
+### 量到的
+
+| | Narrator | NVDA |
+|---|---|---|
+| 有名稱的 | 就是 UIA 的名稱：「Save, button」 | 一樣 |
+| 沒有名稱的 | 只念角色：「button」「edit」「menu item」 | 一樣 |
+| 沒有名稱、底下有字的（無名 ToggleSwitch、包 TextBlock 的 MenuItem、StackPanel 標題的 TabItem） | **不往下念**：「button, 關閉」「menu item」「tab item」 | 一樣 |
+| `ToolTip.Tip`、`HelpText`、佔位字 | 當描述念：「button, Close」「edit, Search」 | 一樣 |
+| ⚠⚠ 名稱寫在 `DatePicker` 上（`P_DatePickerNamed`） | **念出來**：「Birthday custom, day, button」 | 不念：「day, button」 |
+| 名稱只寫在 `Expander` 上（`P_ExpanderNameOnly`、`P_ExpanderLabeledBy`） | 念：「Details group, button, 關閉」 | 念：「Details, grouping, collapsed. toggle button…」 |
+| 只有一個空白的內容（`P_ContentSpace`） | 「空格, button」 | 「, button」 |
+| `_Save` | 複製出來是 `_Save`（語音念不念底線，這個方法分不出來） | 「Save」 |
+| 單一個大寫字母 `A` | 「大寫字 A」 | 「A」 |
+
+### 對規則的意思（這一輪規則一個字都沒改）
+
+- 「沒有名稱」、「不往下念」、「ToolTip 不是名稱」三件，兩個螢幕閱讀器一致，規則報得對。
+- ⚠ **`DatePicker`／`TimePicker`：兩個螢幕閱讀器意見相反。** 規則把寫在上面的名稱算成有效 —— Narrator 支持、NVDA 不支持。
+- ⚠ **`Expander`：兩個都會在焦點進來時念外層的名稱。** 規則現在擋著；可以考慮放寬，但標題那顆鈕自己還是沒有名稱（Axe 與 WCAG 4.1.2 看的是那顆鈕）。
+- 兩件改不改見「沒做的、知道的」。
+
+### 怎麼重跑（Windows，會出聲、搶焦點、**清掉剪貼簿**，約 10 分鐘，先講）
+
+1. build `prototype/AvaloniaMacBridge` 與 `prototype/AvaloniaWinBridge`（同上一節）。
+2. 請使用者先開「勿打擾」（Narrator 會把通知念出來，而通知會落進複製的那一句）。
+3. `powershell -NoProfile -STA -ExecutionPolicy Bypass -File prototype/AvaloniaWinBridge/narrator-avalonia.ps1 -ProbeExe <macprobe.exe> -Winuia <winuia.exe> -Out <輸出.json>`。
+   剪貼簿上的文字會先存起來、跑完放回去；圖片或檔案放不回去，所以預設拒絕（exit 2），加 `-DiscardClipboard` 才會清掉它。
+   Narrator 已經在跑 exit 2；視窗叫不到前景 exit 3；焦點跑掉 exit 4；Narrator 沒起來 exit 5；**念到通知 exit 6、什麼都不寫**。
+4. 跑完 `git diff` 看念法有沒有變（`pid` 每次不同）。
+
+⚠ **念到通知就停，不要手改紀錄**：第一次試跑，一站混進了 Windows 通知（那次是 Claude app 自己的通知標題）。那種內容不能進 repo，
+而手動刪掉一段等於改量測，所以腳本看到「通知」或 notification 就整份不寫，開勿打擾重跑。
+⚠ 複製出來的那一句會帶兩種跟探針無關的行，腳本照字面拿掉並印出筆數（這次 20 行）：Narrator 對上一次複製的確認「已複製最後一個片語到剪貼簿」，
+以及焦點進文字框時輸入法報的「中文／英文輸入模式」。這兩句是 zh-TW Narrator 的字樣，換語言要補。
+⚠ UIA 的 `SetFocus` 叫不動視窗（「目標項目無法接收焦點」），要 `ShowWindow` 縮小再還原。
+⚠ PowerShell 5.1 讀沒有 BOM 的檔會當 Big5（坑 16），所以腳本是純 ASCII，中文字樣用 `\u` 寫。
+⚠ PowerShell 叫不動原生 UIA 的 COM 方法（`FindAll` 找不到），要包在 `Add-Type` 的 C# 裡 —— 試語音回顧時踩到的，腳本裡已經用不到。
 
 ## .NET MAUI：名稱那四組接上（只量了 Windows，2026-12-22）
 
@@ -2459,10 +2510,11 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 
 ## 沒做的、知道的
 
-- **NVDA 量出兩件跟規則不一致的事，規則還沒改**（2026-12-23，見「NVDA 實際念的字」）：
-  寫在 `DatePicker`／`TimePicker` 上的名稱 NVDA 不念（念的是欄位鈕的「day」「hour」），而規則把它們算成有名稱；
-  名稱只寫在 `Expander` 上時規則擋著，NVDA 其實會在焦點進來時念出來。兩件都只量了 NVDA，要改先量 Narrator（與 Orca、VoiceOver），
-  不然是拿一個螢幕閱讀器的行為去判全部。
+- **NVDA 量出兩件跟規則不一致的事，規則還沒改**（2026-12-23，見「NVDA 實際念的字」；2026-12-24 Narrator 也量了，見「Narrator 實際念的字」）：
+  寫在 `DatePicker`／`TimePicker` 上的名稱 NVDA 不念（念的是欄位鈕的「day」「hour」），**Narrator 念**（「Birthday custom, day, button」），
+  而規則把它們算成有名稱 —— 兩個螢幕閱讀器意見相反，改哪一邊都是拿一個去判另一個；
+  名稱只寫在 `Expander` 上時規則擋著，**NVDA 與 Narrator 都會**在焦點進來時念出來，但標題那顆鈕自己還是沒有名稱。
+  Orca、VoiceOver 沒量。改不改要使用者定。
 - **VoiceOver 實際念什麼沒量**（2026-12-23）：macOS 的 AX 那一層量了（見「Avalonia：macOS 的橋接量過了」），
   名稱一對一；VoiceOver 會不會往下念「沒有名稱的控制項底下的文字子元素」要開 VoiceOver 才知道，那是使用者的系統設定。
 - **屬性元素形式的資源查找：記下來，但不解析。** `<X.Prop><StaticResource …/></X.Prop>` 的鍵會以
