@@ -52,7 +52,7 @@ internal static class AvaloniaNameRule
     private const string SemiSplitNamedHint =
         "under SemiTheme keyboard focus stops on the SplitButton's inner button, which takes its name from the content; whether a name written on the SplitButton reaches it has not been measured";
     private const string ExpanderNamedHint =
-        "the name is on the Expander, but keyboard focus stops on its header button, which stays unnamed; whether a screen reader reads the Expander's name there has not been measured";
+        "the name is on the Expander, but keyboard focus stops on its header button, which stays unnamed; NVDA and Narrator speak the Expander's name when focus moves into it, but the button itself has no name";
 
     // ── target-size 擋著的理由 ──
     private const string DensityHint = "the App.axaml above it sets FluentTheme's DensityStyle, and sizes were measured with the default density";

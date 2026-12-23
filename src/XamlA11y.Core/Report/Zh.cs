@@ -270,7 +270,7 @@ public static partial class Zh
         ["its Header is an element other than TextBlock or Label, which has not been measured"] = "它的 Header 是 TextBlock、Label 以外的元素，沒量過",
         ["it has no Header and its content is an element, which has not been measured"] = "它沒有 Header，內容又是元素，沒量過",
         ["its Header is an element other than text or a panel, which has not been measured"] = "它的 Header 是文字、面板以外的元素，沒量過",
-        ["the name is on the Expander, but keyboard focus stops on its header button, which stays unnamed; whether a screen reader reads the Expander's name there has not been measured"] = "名稱寫在 Expander 上，但鍵盤焦點停在它的標題按鈕上，而那顆按鈕沒有名稱（量過）；螢幕閱讀器在那裡會不會念 Expander 的名稱沒量過",
+        ["the name is on the Expander, but keyboard focus stops on its header button, which stays unnamed; NVDA and Narrator speak the Expander's name when focus moves into it, but the button itself has no name"] = "名稱寫在 Expander 上，但鍵盤焦點停在它的標題按鈕上，而那顆按鈕沒有名稱（量過）；NVDA 與 Narrator 在焦點移進來時會念 Expander 的名稱，但那顆按鈕自己還是沒有名稱",
         ["its ToolTip.Tip does not become the name in Avalonia"] = "它的 ToolTip.Tip 在 Avalonia 不會變成名稱（量過）",
         ["PlaceholderText and Watermark do not become the name in Avalonia"] = "PlaceholderText 與 Watermark 在 Avalonia 不會變成名稱（量過）",
         ["a Label's Target does not name it in Avalonia; use AutomationProperties.LabeledBy"] = "Label 的 Target 在 Avalonia 不會給它名稱（量過）；要用 AutomationProperties.LabeledBy",

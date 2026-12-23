@@ -1469,7 +1469,7 @@ powertoys 另外兩個 `GridView` 用 `LabeledBy` 指到專案自己的 `Heading
 | | Avalonia |
 |---|---|
 | 巢狀內容 | **攤平**（跟 WPF 一樣，跟 WinUI 相反）；TextBox 的字不算 |
-| `Expander` | 自己拿不到焦點，Tab 停在標題那顆切換鈕，念 Header 往下找到的字。**Name／LabeledBy 寫在 Expander 上，那顆鈕還是空的** → 擋著（螢幕閱讀器會不會念 Expander 那一層沒量） |
+| `Expander` | 自己拿不到焦點，Tab 停在標題那顆切換鈕，念 Header 往下找到的字。**Name／LabeledBy 寫在 Expander 上，那顆鈕還是空的** → 擋著（NVDA 與 Narrator 在焦點移進來時會念 Expander 的名稱，但那顆鈕自己沒有名稱；見「Narrator 實際念的字」最後） |
 | `TreeViewItem` | Header **不是**名稱 |
 | `MenuItem` | 只認字串的 Header（包成 TextBlock 就沒有） |
 | `TabItem` | 字串、TextBlock、Label 的 Header 算；StackPanel、Border 不算；沒有 Header 時字串的 Content 算 |
@@ -2051,10 +2051,10 @@ Orca 讀的那一層是 AT-SPI：Avalonia.X11 透過 `Avalonia.FreeDesktop.AtSpi
 ### 對規則的意思（這一輪規則一個字都沒改）
 
 - 「沒有名稱」的那些報得對：NVDA 只念得出角色。ToolTip 不是名稱也對：它念得出來，但只當描述。
-- ⚠ **`Expander` 的名稱現在是擋著**（「螢幕閱讀器會不會念 Expander 那一層沒量」）。NVDA 這邊量到了：會念，但只在焦點從外面進來時，
-  而且那顆鈕自己還是沒有名稱（Axe 與 WCAG 4.1.2 看的是那顆鈕）。Narrator 也念（見下一節）；Orca、VoiceOver 沒量。改不改見「沒做的、知道的」。
+- ⚠ **`Expander` 的名稱是擋著**（當時的理由是「螢幕閱讀器會不會念 Expander 那一層沒量」，2026-12-24 改成量到的事實）。NVDA 這邊量到了：會念，但只在焦點從外面進來時，
+  而且那顆鈕自己還是沒有名稱（Axe 與 WCAG 4.1.2 看的是那顆鈕）。Narrator 也念（見下一節）；Orca、VoiceOver 沒量。決定見下一節最後。
 - ⚠ **`DatePicker`／`TimePicker` 算「自己有名稱」**（框架給的欄位名）。NVDA 這邊量到：名稱寫在選擇器上不會被念出來，念的是「day」「hour」。
-  規則說「寫了名稱 → 通過」在 NVDA 上不成立。改不改見「沒做的、知道的」。
+  規則說「寫了名稱 → 通過」在 NVDA 上不成立。決定見下一節最後。
 
 ### 怎麼重跑（Windows，會出聲、搶焦點，約 5 分鐘，先講）
 
@@ -2100,7 +2100,16 @@ Narrator 沒有自動化 API（guidepup 不支援）。試過、不行的：**�
 - 「沒有名稱」、「不往下念」、「ToolTip 不是名稱」三件，兩個螢幕閱讀器一致，規則報得對。
 - ⚠ **`DatePicker`／`TimePicker`：兩個螢幕閱讀器意見相反。** 規則把寫在上面的名稱算成有效 —— Narrator 支持、NVDA 不支持。
 - ⚠ **`Expander`：兩個都會在焦點進來時念外層的名稱。** 規則現在擋著；可以考慮放寬，但標題那顆鈕自己還是沒有名稱（Axe 與 WCAG 4.1.2 看的是那顆鈕）。
-- 兩件改不改見「沒做的、知道的」。
+
+### 2026-12-24 定了：兩件都維持判定，只改說法（使用者照建議定的）
+
+| | 判定 | 為什麼 |
+|---|---|---|
+| `DatePicker`／`TimePicker` 寫了名稱 | **照舊算有名稱**（通過） | 兩個螢幕閱讀器意見相反，改成報錯等於拿 NVDA 一家的行為去判全部；Narrator 念得出來 |
+| 名稱只寫在 `Expander` 上 | **照舊擋著**，理由句換成量到的事實 | 兩個都念，所以「沒量過」是假話；但焦點停的那顆鈕自己沒有名稱，Axe 與 WCAG 4.1.2 看的是那顆鈕，所以不放成通過 |
+
+⚠ 這兩個決定靠的是 **Windows 上的兩個螢幕閱讀器**。Orca、VoiceOver 量出相反的答案時再回來看。
+⚠ Expander 那句的理由只改字，**判定、計數器、可解析率一個都不動**（只有 `blockedReasons` 裡那一條的字變）。
 
 ### 怎麼重跑（Windows，會出聲、搶焦點、**清掉剪貼簿**，約 10 分鐘，先講）
 
@@ -2510,11 +2519,8 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 
 ## 沒做的、知道的
 
-- **NVDA 量出兩件跟規則不一致的事，規則還沒改**（2026-12-23，見「NVDA 實際念的字」；2026-12-24 Narrator 也量了，見「Narrator 實際念的字」）：
-  寫在 `DatePicker`／`TimePicker` 上的名稱 NVDA 不念（念的是欄位鈕的「day」「hour」），**Narrator 念**（「Birthday custom, day, button」），
-  而規則把它們算成有名稱 —— 兩個螢幕閱讀器意見相反，改哪一邊都是拿一個去判另一個；
-  名稱只寫在 `Expander` 上時規則擋著，**NVDA 與 Narrator 都會**在焦點進來時念出來，但標題那顆鈕自己還是沒有名稱。
-  Orca、VoiceOver 沒量。改不改要使用者定。
+- **DatePicker／Expander 那兩件是照 Windows 的兩個螢幕閱讀器定的**（2026-12-24，見「Narrator 實際念的字」最後）：
+  NVDA 與 Narrator 對 DatePicker 意見相反、對 Expander 一致。Orca、VoiceOver 沒量；量出相反的答案時要回來重看。
 - **VoiceOver 實際念什麼沒量**（2026-12-23）：macOS 的 AX 那一層量了（見「Avalonia：macOS 的橋接量過了」），
   名稱一對一；VoiceOver 會不會往下念「沒有名稱的控制項底下的文字子元素」要開 VoiceOver 才知道，那是使用者的系統設定。
 - **屬性元素形式的資源查找：記下來，但不解析。** `<X.Prop><StaticResource …/></X.Prop>` 的鍵會以

@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Avalonia：名稱只寫在 `Expander` 上的那一種照舊擋著，**理由句換成量到的事實**：以前說「螢幕閱讀器會不會念 Expander 那一層沒量」，
+  現在說 NVDA 與 Narrator 在焦點移進來時會念 Expander 的名稱、但焦點停的那顆標題鈕自己沒有名稱（兩個都在 Windows 上實跑過）。
+  判定、計數器、可解析率都沒變，只有報告裡那一條理由的字變了。`DatePicker`／`TimePicker` 寫了名稱照舊算有名稱
+  （Narrator 念、NVDA 不念，兩個意見相反，不拿一家去判全部）。
+
 ### Fixed
 - **`fix` 在超大或整份寫在同一行的檔上不再變成二次方**：插屬性時找行首改成查表（以前從屬性的位置一個字一個字往回走，
   壓縮過、產生出來的單行 XAML 每插一個就走一次整行）；同一個字根的新名字（`LLabel`、`LLabel2`…）記住試到哪裡，不再每次從頭試；
