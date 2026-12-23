@@ -1,8 +1,31 @@
-// 用法：winuia <pid> <輸出檔>。從 Windows 的 UI Automation 讀那個程式的視窗樹（Raw view）：
+// 用法：winuia <pid> <輸出檔>（另有兩個給 nvda-avalonia.mjs 用的：winuia front <pid> 把那個視窗叫到前景；winuia focus 印目前焦點）。
+// winuia <pid> <輸出檔>：從 Windows 的 UI Automation 讀那個程式的視窗樹（Raw view）：
 // AutomationId 以 P_ 開頭的元素（= Avalonia 探針的 Name）各印一列，底下 4 層也印。欄位跟 MacAX 對得上：
 // 類型、Name、HelpText、Value（ValuePattern）、LabeledBy 的名稱、能不能用鍵盤到、算不算控制項元素。
 using System.Windows.Automation;
 
+if (args is ["focus"])
+{
+    // 印「程序 ID|最近的探針（AutomationId 以 P_ 開頭的祖先，含自己）|自己的 AutomationId|類型|名稱」
+    var f = Get2(() => AutomationElement.FocusedElement);
+    if (f is null) { Console.WriteLine("-|-|-|-|-"); return 0; }
+    var probe = "-";
+    for (var e = f; e is not null && e != AutomationElement.RootElement; e = TreeWalker.RawViewWalker.GetParent(e))
+    {
+        var aid = Get(() => e.Current.AutomationId);
+        if (aid is not null && aid.StartsWith("P_", StringComparison.Ordinal)) { probe = aid; break; }
+    }
+    Console.WriteLine(string.Join('|', Get(() => f.Current.ProcessId.ToString()) ?? "-", probe, Show(Get(() => f.Current.AutomationId)),
+        Get(() => f.Current.ControlType.ProgrammaticName.Replace("ControlType.", "")) ?? "-", Show(Get(() => f.Current.Name))));
+    return 0;
+}
+if (args is ["front", var fp] && int.TryParse(fp, out var frontPid))
+{
+    var w = AutomationElement.RootElement.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, frontPid));
+    if (w is null) { Console.Error.WriteLine("window not found"); return 3; }
+    try { w.SetFocus(); } catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 4; }
+    return 0;
+}
 if (args.Length != 2 || !int.TryParse(args[0], out var pid)) { Console.Error.WriteLine("usage: winuia <pid> <out>"); return 2; }
 var lines = new List<string>();
 var walker = TreeWalker.RawViewWalker;
@@ -51,6 +74,8 @@ string Row(AutomationElement e, string tag, string id, int depth)
 }
 
 static string? Get(Func<string?> f) { try { return f(); } catch { return null; } }
+
+static T? Get2<T>(Func<T> f) where T : class { try { return f(); } catch { return null; } }
 
 static string Show(string? s)
 {

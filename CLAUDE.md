@@ -1917,7 +1917,7 @@ Avalonia.Native 把 peer 轉成 NSAccessibility。這一輪在真的 Mac（macOS
 - 還沒量：VoiceOver **實際念出來的字**。要使用者自己開 VoiceOver 與「允許用 AppleScript 控制 VoiceOver」（都是系統設定）。
   最想知道的是「沒有名稱、底下有文字子元素」的那幾支：無名的 ToggleSwitch 底下有 On／Off，包 TextBlock 的 MenuItem
   底下有 Open —— AX 上 AXTitle 是空的，VoiceOver 會不會往下念子元素，這一輪說不出來。
-  Linux（AT-SPI）的橋接還沒量；Windows（UIA）見下一節。
+  Windows（UIA）、Linux（AT-SPI）見下兩節；NVDA 實際念的字見再下一節（不往下念）。
 
 ### 怎麼重跑（Mac 上）
 
@@ -1968,8 +1968,88 @@ Avalonia.Native 把 peer 轉成 NSAccessibility。這一輪在真的 Mac（macOS
 3. `prototype/AvaloniaWinBridge/bin/Release/net10.0-windows/winuia.exe <PID> <dir>/uia.txt`。不用任何權限（UIA 不像 macOS 的 AX 要使用者授權）。
 4. `touch <dir>/peers.txt.quit` 關窗。
 
-⚠ Windows only、不在 `XamlA11y.slnx` 裡，`format` 那一關檢查不到它。⚠ Narrator／NVDA **實際念出來的字**沒量
-（`prototype/UiaOracle/nvda.mjs` 接的是 WPF 的 `nvda-window`，要量 Avalonia 得另外接，而且會出聲、搶焦點）。
+⚠ Windows only、不在 `XamlA11y.slnx` 裡，`format` 那一關檢查不到它。NVDA **實際念出來的字**見「NVDA 實際念的字」那一節（Narrator 沒量）。
+`winuia` 另有兩個給那支腳本用的模式：`winuia focus`（印焦點在哪一支探針）、`winuia front <PID>`（把那個視窗叫到前景）。
+
+## Avalonia：Linux 的橋接也量過了（2026-12-23，`prototype/AvaloniaLinuxBridge`）
+
+Orca 讀的那一層是 AT-SPI：Avalonia.X11 透過 `Avalonia.FreeDesktop.AtSpi` 把 peer 交上 D-Bus 的無障礙匯流排。
+同一支 `macprobe` 在 GitHub 的 `ubuntu-24.04` 上開真的視窗（Xvfb），`atspi.py`（Python 的 `gi.repository.Atspi`）
+從匯流排讀 `AccessibleId` 以 `P_` 開頭的元素（Avalonia 把 `Name` 當 AutomationId，再交成 AccessibleId），
+欄位跟 MacAX、winuia 對得上：角色、名稱、描述、說明、文字內容、值、labelled-by、能不能用鍵盤到，再加底下 4 層。
+凍在 `facts/avalonia-linux-atspi.txt`（run 51337239127），`node compare.cjs ../AvaloniaOracle/facts/avalonia-names.txt facts/avalonia-linux-atspi.txt` 逐支對。
+
+### 量到的（Avalonia 12.2.2、at-spi2-core 2.52.0）
+
+| | Linux |
+|---|---|
+| peer 那一層 | 真視窗印的 478 列跟 headless 的凍結表**逐列相同**（第三個平台，同 macOS、Windows） |
+| 有名稱的 | 全部一致，連 TextBlock／Label 也是（字就在 name，不像 macOS 放在 AXValue） |
+| ⚠⚠ **沒有名稱的** | **AT-SPI 的名稱是類別名**：`Button`、`TextBox`、`ToggleSwitch`、`Expander`、`StackPanel`……peer 名稱是空的 70 支**全部**這樣，只有空白的 `P_ContentSpace` 也變成 `Button`（零寬空白 `P_NameZeroWidth` 照原樣交） |
+| 能不能用鍵盤到 | 149 支全部跟 peer 的 `IsKeyboardFocusable` 一致 |
+| `ToolTip.Tip`、`AutomationProperties.HelpText`、`PlaceholderText`／`Watermark` | 同時進 description 與 help（`P_TipIcon` 是 `desc=Close help=Close`），名稱照舊是類別名 |
+| 值 | TextBox 的字、ComboBox 選到的那一項在 Text 介面（hello、First）；Slider、NumericUpDown、ProgressBar 在 Value |
+| 角色 | Button → push button、ToggleButton／ToggleSwitch → toggle button、TextBox → entry、Expander／Group／None → panel、Custom（DatePicker、UserControl）→ unknown、Tab → page tab list |
+| `P_ComboItem` | 出現兩次（彈出層一次、清單一次），同 Windows |
+
+### 對規則的意思
+
+- 名稱那四組的判定在 Linux 上**也**照樣成立：三個平台的橋接都不改有名稱的那些。
+- ⚠⚠ **但 Linux 上「沒有名稱」不是空的，是類別名** —— Orca 會念「Button 按鈕」，跟 WPF 的項目容器念型別名同一類。
+  規則照舊報（類別名不是名稱，WCAG 4.1.2 要的是告訴使用者它做什麼），訊息講的「沒有名稱」在 Linux 上念出來是類別名。
+- ⚠ **以後要寫讀 AT-SPI 的產出端，不能把這個名稱當成「有名稱」**：照字面讀，每一個控制項都有名稱，
+  名稱那四組會全部變綠。要拿 peer 那一層（或拿名稱跟類別名比）才分得出來。
+
+### 怎麼重跑（Ubuntu 24.04）
+
+1. 裝 `xvfb at-spi2-core python3-gi gir1.2-atspi-2.0` 與 .NET 10 SDK。
+2. `bash prototype/AvaloniaLinuxBridge/run.sh <輸出資料夾>`：它自己 build、開 Xvfb、開新的 D-Bus session、開無障礙匯流排、
+   把 `org.a11y.Status` 的 `IsEnabled` 打開（⚠ **Avalonia 看到它才啟動 AT-SPI**，沒打開的話整棵樹不在匯流排上）、
+   開 macprobe、跑 `atspi.py`、關窗。輸出 `peers.txt`（peer 那一層）與 `atspi.txt`。
+3. 這次是在 GitHub 的機器上跑的：開一個只在自己分支 push 時跑的臨時 workflow（checkout、setup-dotnet 10、apt 裝上面那四個、跑 run.sh、
+   把三個檔 cat 到 log），讀完刪分支。**不進 CI**：要虛擬螢幕與無障礙匯流排，而且不在 `XamlA11y.slnx` 裡，`format` 那一關檢查不到。
+
+⚠ 第一次跑 exit 2：找 at-spi-bus-launcher 用 `ls 兩個路徑 | head`，配 `pipefail` 時其中一個不存在就整支停 —— 改成逐一 `[ -x ]`。
+
+## Avalonia：NVDA 實際念的字（2026-12-23，`prototype/AvaloniaWinBridge/nvda-avalonia.mjs`）
+
+上一節量的是 UIA 交出什麼，這一節量**螢幕閱讀器念出什麼**。同一支 `macprobe` 開真視窗，guidepup 開 NVDA（2026.1.1、英文），
+從第一支探針開始一直按 Tab，每按一下就用 `winuia focus` 問 UIA 焦點在哪（最近的 `P_` 祖先）—— **焦點在哪一支是問出來的，不是從念的字猜的**。
+焦點離開 macprobe 就停手、不再按鍵。走完一圈 170 站，凍在 `facts/avalonia-nvda-en.json`（每一站：探針、焦點元素自己的 AutomationId、類型、念了什麼）。
+
+### 量到的
+
+| | NVDA 念的 |
+|---|---|
+| 有名稱的 | 就是 UIA 的名稱：「Save, button」。`_Save` 念「Save」（NVDA 預設的符號等級不念底線）；MenuItem 的存取鍵念成快捷鍵「Open, O」 |
+| ⚠⚠ **沒有名稱的** | **只念角色**：「button」「edit」「check box, not checked」「toggle button, not pressed」「menu item」「tree view item」「list item」 |
+| ⚠⚠ 沒有名稱、底下有字的 | **不往下念**：無名的 ToggleSwitch（底下有 On／Off）念「toggle button, not pressed」；包 TextBlock 的 MenuItem（底下有 Open）念「menu item」；StackPanel 標題的 TabItem 念「tab」。macOS 那一節留著沒答的問題，Windows／NVDA 這邊的答案是**不會** |
+| `ToolTip.Tip`、`AutomationProperties.HelpText`、`PlaceholderText`／`Watermark` | 接在角色後面當描述念：「button, Close」「edit, Search」（同 WPF 的坑 44）。名稱還是空的 |
+| 值 | 「edit, hello」「combo box, First, collapsed」「slider, 0」 |
+| 容器 | 焦點從外面進來時先念容器：「tab control.」「tree view.」「Files, list.」「spin button.」「calendar.」 |
+| ⚠ `Expander` | 名稱只寫在 Expander 上時，標題那顆鈕自己沒有名稱，但焦點進來時 NVDA 先念 Expander：「Details, grouping, collapsed. toggle button, not pressed」（`P_ExpanderNameOnly`、`P_ExpanderLabeledBy`） |
+| ⚠ `DatePicker`／`TimePicker` | Tab 停在框架的欄位鈕上，念「day, button」「hour, button」。**寫在 DatePicker 上的名稱（`P_DatePickerNamed` 的 Birthday）沒有念出來** |
+| `CalendarDatePicker` | 停在裡面的文字框：「button, collapsed. edit, less yyyy slash M slash d greater」—— 念的是預留字，不是名稱 |
+
+### 對規則的意思（這一輪規則一個字都沒改）
+
+- 「沒有名稱」的那些報得對：NVDA 只念得出角色。ToolTip 不是名稱也對：它念得出來，但只當描述。
+- ⚠ **`Expander` 的名稱現在是擋著**（「螢幕閱讀器會不會念 Expander 那一層沒量」）。NVDA 這邊量到了：會念，但只在焦點從外面進來時，
+  而且那顆鈕自己還是沒有名稱（Axe 與 WCAG 4.1.2 看的是那顆鈕）。Narrator、Orca、VoiceOver 沒量。改不改見「沒做的、知道的」。
+- ⚠ **`DatePicker`／`TimePicker` 算「自己有名稱」**（框架給的欄位名）。NVDA 這邊量到：名稱寫在選擇器上不會被念出來，念的是「day」「hour」。
+  規則說「寫了名稱 → 通過」在 NVDA 上不成立。改不改見「沒做的、知道的」。
+
+### 怎麼重跑（Windows，會出聲、搶焦點，約 5 分鐘，先講）
+
+1. build `prototype/AvaloniaMacBridge` 與 `prototype/AvaloniaWinBridge`（同上一節）。
+2. `node prototype/AvaloniaWinBridge/nvda-avalonia.mjs <guidepup 的 node_modules> <macprobe.exe> <winuia.exe> <輸出.json> en`。
+   NVDA 已經在跑就 exit 2；視窗叫不到前景 exit 3；焦點跑掉 exit 4。NVDA 啟動時彈出的「設定」會被關掉（本來就開著的不動）。
+3. 跑完 `git diff` 看念法有沒有變。
+
+⚠ **第一次跑，一則 Windows 通知被念進其中一站**（那一站的字變成通知的內容，而那是使用者的私人訊息）。那一次整份丟掉重跑；
+凍結之前要確認每一站的字裡沒有「notification」或通知的內容。要避免就請使用者先開「勿打擾」（那是系統設定）。
+⚠ 第一版用「這一站看過了」判斷繞完一圈，結果停在月曆裡：日期鈕沒有 id，上個月的 29 跟這個月的 29 撞在一起。改成「回到第一站」才算繞完。
+⚠ 只跑了英文：念法的問題（往不往下念、描述念不念）跟語言無關，WPF 那支跑兩種語言是因為要對中文念法（坑 48）。
 
 ## .NET MAUI：名稱那四組接上（只量了 Windows，2026-12-22）
 
@@ -2362,6 +2442,10 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 
 ## 沒做的、知道的
 
+- **NVDA 量出兩件跟規則不一致的事，規則還沒改**（2026-12-23，見「NVDA 實際念的字」）：
+  寫在 `DatePicker`／`TimePicker` 上的名稱 NVDA 不念（念的是欄位鈕的「day」「hour」），而規則把它們算成有名稱；
+  名稱只寫在 `Expander` 上時規則擋著，NVDA 其實會在焦點進來時念出來。兩件都只量了 NVDA，要改先量 Narrator（與 Orca、VoiceOver），
+  不然是拿一個螢幕閱讀器的行為去判全部。
 - **VoiceOver 實際念什麼沒量**（2026-12-23）：macOS 的 AX 那一層量了（見「Avalonia：macOS 的橋接量過了」），
   名稱一對一；VoiceOver 會不會往下念「沒有名稱的控制項底下的文字子元素」要開 VoiceOver 才知道，那是使用者的系統設定。
 - **屬性元素形式的資源查找：記下來，但不解析。** `<X.Prop><StaticResource …/></X.Prop>` 的鍵會以

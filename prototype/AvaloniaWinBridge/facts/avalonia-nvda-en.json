@@ -1,0 +1,1196 @@
+{
+ "lang": "en",
+ "pid": 25028,
+ "stops": [
+  {
+   "probe": "P_BtnString",
+   "own": "P_BtnString",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnInnerText",
+   "own": "P_BtnInnerText",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnTextBlock",
+   "own": "P_BtnTextBlock",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnRuns",
+   "own": "P_BtnRuns",
+   "type": "Button",
+   "name": "SaveU+0020all",
+   "said": "Save all, button"
+  },
+  {
+   "probe": "P_BtnStackIconText",
+   "own": "P_BtnStackIconText",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnStackTwo",
+   "own": "P_BtnStackTwo",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnGridText",
+   "own": "P_BtnGridText",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnDeep",
+   "own": "P_BtnDeep",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnLabel",
+   "own": "P_BtnLabel",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnIcon",
+   "own": "P_BtnIcon",
+   "type": "Button",
+   "name": "-",
+   "said": "button"
+  },
+  {
+   "probe": "P_BtnImage",
+   "own": "P_BtnImage",
+   "type": "Button",
+   "name": "-",
+   "said": "button"
+  },
+  {
+   "probe": "P_BtnEmpty",
+   "own": "P_BtnEmpty",
+   "type": "Button",
+   "name": "-",
+   "said": "button"
+  },
+  {
+   "probe": "P_BtnAccess",
+   "own": "P_BtnAccess",
+   "type": "Button",
+   "name": "_Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnAccessTextEl",
+   "own": "P_BtnAccessTextEl",
+   "type": "Button",
+   "name": "_Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnSelectable",
+   "own": "P_BtnSelectable",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnSelectable",
+   "own": "-",
+   "type": "Text",
+   "name": "Save",
+   "said": "Save"
+  },
+  {
+   "probe": "P_BtnFirstEmpty",
+   "own": "P_BtnFirstEmpty",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnFirstHidden",
+   "own": "P_BtnFirstHidden",
+   "type": "Button",
+   "name": "Hidden",
+   "said": "Hidden, button"
+  },
+  {
+   "probe": "P_BtnDepthFirst",
+   "own": "P_BtnDepthFirst",
+   "type": "Button",
+   "name": "Deep",
+   "said": "Deep, button"
+  },
+  {
+   "probe": "P_BtnTextBox",
+   "own": "P_BtnTextBox",
+   "type": "Button",
+   "name": "-",
+   "said": "button"
+  },
+  {
+   "probe": "P_BtnTextBox",
+   "own": "-",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit, typed"
+  },
+  {
+   "probe": "P_BtnCheckBox",
+   "own": "P_BtnCheckBox",
+   "type": "Button",
+   "name": "Inner",
+   "said": "Inner, button"
+  },
+  {
+   "probe": "P_BtnCheckBox",
+   "own": "-",
+   "type": "CheckBox",
+   "name": "Inner",
+   "said": "Inner, check box, not checked"
+  },
+  {
+   "probe": "P_BtnInnerNamed",
+   "own": "P_BtnInnerNamed",
+   "type": "Button",
+   "name": "-",
+   "said": "button"
+  },
+  {
+   "probe": "P_BtnImageLabel",
+   "own": "P_BtnImageLabel",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnTemplate",
+   "own": "P_BtnTemplate",
+   "type": "Button",
+   "name": "Drawn",
+   "said": "Drawn, button"
+  },
+  {
+   "probe": "P_BtnTemplateBound",
+   "own": "P_BtnTemplateBound",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnNumber",
+   "own": "P_BtnNumber",
+   "type": "Button",
+   "name": "42",
+   "said": "42, button"
+  },
+  {
+   "probe": "P_BtnViewbox",
+   "own": "P_BtnViewbox",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnTextBlockNamed",
+   "own": "P_BtnTextBlockNamed",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_BtnContentControl",
+   "own": "P_BtnContentControl",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_TabItemLabel",
+   "own": "P_TabItemLabel",
+   "type": "TabItem",
+   "name": "General",
+   "said": "tab control. General, tab, selected"
+  },
+  {
+   "probe": "P_TabItemBorderText",
+   "own": "P_TabItemBorderText",
+   "type": "TabItem",
+   "name": "-",
+   "said": "tab control. tab, selected"
+  },
+  {
+   "probe": "P_TabItemAccess",
+   "own": "P_TabItemAccess",
+   "type": "TabItem",
+   "name": "_General",
+   "said": "tab control. General, tab, selected"
+  },
+  {
+   "probe": "P_TabItemContentOnly",
+   "own": "P_TabItemContentOnly",
+   "type": "TabItem",
+   "name": "Body",
+   "said": "tab control. Body, tab, selected"
+  },
+  {
+   "probe": "P_TabItemHeaderContent",
+   "own": "P_TabItemHeaderContent",
+   "type": "TabItem",
+   "name": "General",
+   "said": "tab control. General, tab, selected"
+  },
+  {
+   "probe": "P_MenuItemAccessText",
+   "own": "P_MenuItemAccessText",
+   "type": "MenuItem",
+   "name": "-",
+   "said": "menu item, O"
+  },
+  {
+   "probe": "P_MenuItemIconHeader",
+   "own": "P_MenuItemIconHeader",
+   "type": "MenuItem",
+   "name": "Open",
+   "said": "Open"
+  },
+  {
+   "probe": "P_TreeViewItemTextBlock",
+   "own": "P_TreeViewItemTextBlock",
+   "type": "TreeItem",
+   "name": "-",
+   "said": "tree view. level 1, tree view item, not selected"
+  },
+  {
+   "probe": "P_TreeViewItemNamed",
+   "own": "P_TreeViewItemNamed",
+   "type": "TreeItem",
+   "name": "Folder",
+   "said": "tree view. Folder, not selected, level 1"
+  },
+  {
+   "probe": "P_ExpanderStack",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "More",
+   "said": "More, toggle button, not pressed"
+  },
+  {
+   "probe": "P_ExpanderIcon",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "-",
+   "said": "toggle button, not pressed"
+  },
+  {
+   "probe": "P_ExpanderNameOnly",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "-",
+   "said": "Details, grouping, collapsed. toggle button, not pressed"
+  },
+  {
+   "probe": "P_ExpanderLabeledBy",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "-",
+   "said": "Details, grouping, collapsed. toggle button, not pressed"
+  },
+  {
+   "probe": "P_ExpanderBare",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "-",
+   "said": "toggle button, not pressed"
+  },
+  {
+   "probe": "P_MenuItemStack",
+   "own": "P_MenuItemStack",
+   "type": "MenuItem",
+   "name": "-",
+   "said": "menu item"
+  },
+  {
+   "probe": "P_DatePickerNamed",
+   "own": "PART_FlyoutButton",
+   "type": "Button",
+   "name": "day",
+   "said": "day, button"
+  },
+  {
+   "probe": "P_ExpanderNamed",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "More",
+   "said": "More, grouping, collapsed. More, toggle button, not pressed"
+  },
+  {
+   "probe": "P_ExpanderContent",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "More",
+   "said": "More, toggle button, pressed"
+  },
+  {
+   "probe": "P_GroupBox",
+   "own": "-",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit"
+  },
+  {
+   "probe": "-",
+   "own": "-",
+   "type": "ComboBox",
+   "name": "-",
+   "said": "combo box, expanded"
+  },
+  {
+   "probe": "P_ComboNamed",
+   "own": "P_ComboNamed",
+   "type": "ComboBox",
+   "name": "Size",
+   "said": "collapsed. Size, combo box, collapsed"
+  },
+  {
+   "probe": "P_SliderNamed",
+   "own": "P_SliderNamed",
+   "type": "Slider",
+   "name": "Volume",
+   "said": "Volume, slider, 0"
+  },
+  {
+   "probe": "P_ToggleSwitchNamed",
+   "own": "P_ToggleSwitchNamed",
+   "type": "Button",
+   "name": "Wi-Fi",
+   "said": "Wi-Fi, toggle button, not pressed"
+  },
+  {
+   "probe": "P_NameTab",
+   "own": "P_NameTab",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_NameNbsp",
+   "own": "P_NameNbsp",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_NameZeroWidth",
+   "own": "P_NameZeroWidth",
+   "type": "Button",
+   "name": "U+200B",
+   "said": "​, button"
+  },
+  {
+   "probe": "P_ContentSpace",
+   "own": "P_ContentSpace",
+   "type": "Button",
+   "name": "U+0020",
+   "said": ", button"
+  },
+  {
+   "probe": "P_LabeledByEmpty",
+   "own": "P_LabeledByEmpty",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_LabeledByLabel",
+   "own": "P_LabeledByLabel",
+   "type": "Edit",
+   "name": "Phone",
+   "said": "Phone, edit"
+  },
+  {
+   "probe": "P_LabeledByElementName",
+   "own": "P_LabeledByElementName",
+   "type": "Edit",
+   "name": "Phone",
+   "said": "Phone, edit"
+  },
+  {
+   "probe": "P_NameWins",
+   "own": "P_NameWins",
+   "type": "Button",
+   "name": "Close",
+   "said": "Close, button"
+  },
+  {
+   "probe": "P_NameEmpty",
+   "own": "P_NameEmpty",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_NameSpace",
+   "own": "P_NameSpace",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button"
+  },
+  {
+   "probe": "P_NameOnIcon",
+   "own": "P_NameOnIcon",
+   "type": "Button",
+   "name": "Close",
+   "said": "Close, button"
+  },
+  {
+   "probe": "P_TipIcon",
+   "own": "P_TipIcon",
+   "type": "Button",
+   "name": "-",
+   "said": "button, Close"
+  },
+  {
+   "probe": "P_TipContent",
+   "own": "P_TipContent",
+   "type": "Button",
+   "name": "Save",
+   "said": "Save, button, Close"
+  },
+  {
+   "probe": "P_HelpIcon",
+   "own": "P_HelpIcon",
+   "type": "Button",
+   "name": "-",
+   "said": "button, Close"
+  },
+  {
+   "probe": "P_LabeledBy",
+   "own": "P_LabeledBy",
+   "type": "Edit",
+   "name": "Phone",
+   "said": "Phone, edit"
+  },
+  {
+   "probe": "P_LabeledByBtn",
+   "own": "P_LabeledByBtn",
+   "type": "Button",
+   "name": "Phone",
+   "said": "Phone, button"
+  },
+  {
+   "probe": "P_LabeledByVsContent",
+   "own": "P_LabeledByVsContent",
+   "type": "Button",
+   "name": "Phone",
+   "said": "Phone, button"
+  },
+  {
+   "probe": "P_NameVsLabeledBy",
+   "own": "P_NameVsLabeledBy",
+   "type": "Edit",
+   "name": "Email",
+   "said": "Email, edit"
+  },
+  {
+   "probe": "P_LabelTarget",
+   "own": "P_LabelTarget",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit"
+  },
+  {
+   "probe": "P_LabelTargetAccess",
+   "own": "P_LabelTargetAccess",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit"
+  },
+  {
+   "probe": "P_TextBoxBare",
+   "own": "P_TextBoxBare",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit"
+  },
+  {
+   "probe": "P_TextBoxText",
+   "own": "P_TextBoxText",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit, hello"
+  },
+  {
+   "probe": "P_TextBoxPlaceholder",
+   "own": "P_TextBoxPlaceholder",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit, Search"
+  },
+  {
+   "probe": "P_TextBoxWatermark",
+   "own": "P_TextBoxWatermark",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit, Search"
+  },
+  {
+   "probe": "P_TextBoxNamed",
+   "own": "P_TextBoxNamed",
+   "type": "Edit",
+   "name": "Search",
+   "said": "Search, edit"
+  },
+  {
+   "probe": "P_TextBoxTip",
+   "own": "P_TextBoxTip",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit, Search"
+  },
+  {
+   "probe": "P_TextBoxInnerLeft",
+   "own": "P_TextBoxInnerLeft",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit"
+  },
+  {
+   "probe": "P_MaskedTextBox",
+   "own": "P_MaskedTextBox",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit, "
+  },
+  {
+   "probe": "P_AutoComplete",
+   "own": "PART_TextBox",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit"
+  },
+  {
+   "probe": "P_AutoCompletePlaceholder",
+   "own": "PART_TextBox",
+   "type": "Edit",
+   "name": "-",
+   "said": "edit, Search"
+  },
+  {
+   "probe": "P_NumericBare",
+   "own": "PART_TextBox",
+   "type": "Edit",
+   "name": "-",
+   "said": "spin button. edit"
+  },
+  {
+   "probe": "P_NumericPlaceholder",
+   "own": "PART_TextBox",
+   "type": "Edit",
+   "name": "-",
+   "said": "spin button. edit, Count"
+  },
+  {
+   "probe": "P_ComboBare",
+   "own": "P_ComboBare",
+   "type": "ComboBox",
+   "name": "-",
+   "said": "combo box, collapsed"
+  },
+  {
+   "probe": "P_ComboPlaceholder",
+   "own": "P_ComboPlaceholder",
+   "type": "ComboBox",
+   "name": "-",
+   "said": "combo box, collapsed"
+  },
+  {
+   "probe": "P_ComboSelected",
+   "own": "P_ComboSelected",
+   "type": "ComboBox",
+   "name": "-",
+   "said": "combo box, First, collapsed"
+  },
+  {
+   "probe": "P_SliderBare",
+   "own": "P_SliderBare",
+   "type": "Slider",
+   "name": "-",
+   "said": "slider, 0"
+  },
+  {
+   "probe": "P_DatePickerBare",
+   "own": "PART_FlyoutButton",
+   "type": "Button",
+   "name": "day",
+   "said": "day, button"
+  },
+  {
+   "probe": "P_TimePickerBare",
+   "own": "PART_FlyoutButton",
+   "type": "Button",
+   "name": "hour",
+   "said": "hour, button"
+  },
+  {
+   "probe": "P_CalendarDatePickerBare",
+   "own": "PART_TextBox",
+   "type": "Edit",
+   "name": "-",
+   "said": "button, collapsed. edit, less yyyy slash M slash d greater"
+  },
+  {
+   "probe": "P_CalendarDatePickerPlaceholder",
+   "own": "PART_TextBox",
+   "type": "Edit",
+   "name": "-",
+   "said": "button, collapsed. edit, Date"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "29",
+   "said": "calendar. 29, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "30",
+   "said": "30, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "1",
+   "said": "1, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "2",
+   "said": "2, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "3",
+   "said": "3, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "4",
+   "said": "4, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "5",
+   "said": "5, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "6",
+   "said": "6, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "7",
+   "said": "7, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "8",
+   "said": "8, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "9",
+   "said": "9, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "10",
+   "said": "10, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "11",
+   "said": "11, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "12",
+   "said": "12, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "13",
+   "said": "13, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "14",
+   "said": "14, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "15",
+   "said": "15, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "16",
+   "said": "16, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "17",
+   "said": "17, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "18",
+   "said": "18, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "19",
+   "said": "19, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "20",
+   "said": "20, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "21",
+   "said": "21, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "22",
+   "said": "22, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "23",
+   "said": "23, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "24",
+   "said": "24, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "25",
+   "said": "25, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "26",
+   "said": "26, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "27",
+   "said": "27, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "28",
+   "said": "28, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "29",
+   "said": "29, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "30",
+   "said": "30, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "31",
+   "said": "31, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "1",
+   "said": "1, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "2",
+   "said": "2, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "3",
+   "said": "3, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "4",
+   "said": "4, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "5",
+   "said": "5, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "6",
+   "said": "6, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "7",
+   "said": "7, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "8",
+   "said": "8, button"
+  },
+  {
+   "probe": "P_CalendarBare",
+   "own": "-",
+   "type": "Button",
+   "name": "9",
+   "said": "9, button"
+  },
+  {
+   "probe": "P_ToggleButton",
+   "own": "P_ToggleButton",
+   "type": "Button",
+   "name": "Bold",
+   "said": "Bold, toggle button, not pressed"
+  },
+  {
+   "probe": "P_RepeatButton",
+   "own": "P_RepeatButton",
+   "type": "Button",
+   "name": "More",
+   "said": "More, button"
+  },
+  {
+   "probe": "P_CheckBox",
+   "own": "P_CheckBox",
+   "type": "CheckBox",
+   "name": "Remember",
+   "said": "Remember, check box, not checked"
+  },
+  {
+   "probe": "P_CheckBoxStack",
+   "own": "P_CheckBoxStack",
+   "type": "CheckBox",
+   "name": "Remember",
+   "said": "Remember, check box, not checked"
+  },
+  {
+   "probe": "P_CheckBoxBare",
+   "own": "P_CheckBoxBare",
+   "type": "CheckBox",
+   "name": "-",
+   "said": "check box, not checked"
+  },
+  {
+   "probe": "P_RadioButton",
+   "own": "P_RadioButton",
+   "type": "RadioButton",
+   "name": "A",
+   "said": "A, radio button, not checked"
+  },
+  {
+   "probe": "P_Hyperlink",
+   "own": "P_Hyperlink",
+   "type": "Button",
+   "name": "Docs",
+   "said": "Docs, button"
+  },
+  {
+   "probe": "P_SplitButton",
+   "own": "P_SplitButton",
+   "type": "SplitButton",
+   "name": "Paste",
+   "said": "Paste, split button, collapsed"
+  },
+  {
+   "probe": "P_DropDownButton",
+   "own": "P_DropDownButton",
+   "type": "Button",
+   "name": "More",
+   "said": "More, button"
+  },
+  {
+   "probe": "P_ToggleSplitButton",
+   "own": "P_ToggleSplitButton",
+   "type": "SplitButton",
+   "name": "Bold",
+   "said": "Bold, split button, not checked, collapsed"
+  },
+  {
+   "probe": "P_ToggleSwitchContent",
+   "own": "P_ToggleSwitchContent",
+   "type": "Button",
+   "name": "Wi-Fi",
+   "said": "Wi-Fi, toggle button, not pressed"
+  },
+  {
+   "probe": "P_ToggleSwitchOnOff",
+   "own": "P_ToggleSwitchOnOff",
+   "type": "Button",
+   "name": "-",
+   "said": "toggle button, not pressed"
+  },
+  {
+   "probe": "P_ToggleSwitchOnOffChecked",
+   "own": "P_ToggleSwitchOnOffChecked",
+   "type": "Button",
+   "name": "-",
+   "said": "toggle button, pressed"
+  },
+  {
+   "probe": "P_ToggleSwitchBare",
+   "own": "P_ToggleSwitchBare",
+   "type": "Button",
+   "name": "-",
+   "said": "toggle button, not pressed"
+  },
+  {
+   "probe": "P_TabItem",
+   "own": "P_TabItem",
+   "type": "TabItem",
+   "name": "General",
+   "said": "tab control. General, tab, selected"
+  },
+  {
+   "probe": "P_TabItemStack",
+   "own": "P_TabItemStack",
+   "type": "TabItem",
+   "name": "-",
+   "said": "tab control. tab, selected"
+  },
+  {
+   "probe": "P_TabItemTextBlock",
+   "own": "P_TabItemTextBlock",
+   "type": "TabItem",
+   "name": "General",
+   "said": "tab control. General, tab, selected"
+  },
+  {
+   "probe": "P_TabControlBare",
+   "own": "-",
+   "type": "TabItem",
+   "name": "General",
+   "said": "tab control. General, tab, selected"
+  },
+  {
+   "probe": "P_MenuItem",
+   "own": "P_MenuItem",
+   "type": "MenuItem",
+   "name": "Open",
+   "said": "Open"
+  },
+  {
+   "probe": "P_MenuItemAccess",
+   "own": "P_MenuItemAccess",
+   "type": "MenuItem",
+   "name": "Open",
+   "said": "Open, O"
+  },
+  {
+   "probe": "P_MenuItemTextBlock",
+   "own": "P_MenuItemTextBlock",
+   "type": "MenuItem",
+   "name": "-",
+   "said": "menu item"
+  },
+  {
+   "probe": "P_MenuBare",
+   "own": "-",
+   "type": "MenuItem",
+   "name": "Open",
+   "said": "Open"
+  },
+  {
+   "probe": "P_Expander",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "More",
+   "said": "More, toggle button, not pressed"
+  },
+  {
+   "probe": "P_ExpanderTextBlock",
+   "own": "ExpanderHeader",
+   "type": "Button",
+   "name": "More",
+   "said": "More, toggle button, not pressed"
+  },
+  {
+   "probe": "P_TreeViewItem",
+   "own": "P_TreeViewItem",
+   "type": "TreeItem",
+   "name": "-",
+   "said": "tree view. tree view item, not selected, level 1"
+  },
+  {
+   "probe": "P_TreeViewItemStack",
+   "own": "P_TreeViewItemStack",
+   "type": "TreeItem",
+   "name": "-",
+   "said": "tree view. tree view item, not selected, level 1"
+  },
+  {
+   "probe": "P_TreeViewBare",
+   "own": "-",
+   "type": "TreeItem",
+   "name": "-",
+   "said": "tree view. tree view item, not selected, level 1"
+  },
+  {
+   "probe": "P_ListBoxBare",
+   "own": "-",
+   "type": "ListItem",
+   "name": "Row",
+   "said": "list. Row, not selected"
+  },
+  {
+   "probe": "P_ListBoxNamed",
+   "own": "-",
+   "type": "ListItem",
+   "name": "Row",
+   "said": "Files, list. Row, not selected"
+  },
+  {
+   "probe": "P_ListBoxItem",
+   "own": "P_ListBoxItem",
+   "type": "ListItem",
+   "name": "Row",
+   "said": "list. Row, not selected"
+  },
+  {
+   "probe": "P_ListBoxItemTextBlock",
+   "own": "P_ListBoxItemTextBlock",
+   "type": "ListItem",
+   "name": "Row",
+   "said": "list. Row, not selected"
+  },
+  {
+   "probe": "P_ListBoxItemStack",
+   "own": "P_ListBoxItemStack",
+   "type": "ListItem",
+   "name": "Row",
+   "said": "list. Row, not selected"
+  },
+  {
+   "probe": "P_ListBoxItemIcon",
+   "own": "P_ListBoxItemIcon",
+   "type": "ListItem",
+   "name": "-",
+   "said": "list. list item, not selected"
+  },
+  {
+   "probe": "P_SelectableTextBlock",
+   "own": "P_SelectableTextBlock",
+   "type": "Text",
+   "name": "Hello",
+   "said": "Hello"
+  }
+ ]
+}
