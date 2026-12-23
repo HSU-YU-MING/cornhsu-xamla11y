@@ -95,20 +95,30 @@ internal static class Kit
             {
                 // 整理記憶體也算在觸發它的那條執行緒上，而大的那一輪堆得比較大、每次整理也比較貴：
                 // 乾淨的程式碼因此量到 1.38。先清乾淨，計時那一段盡量不准整理（量的是演算法，不是 GC）。
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                var noGc = GC.TryStartNoGCRegion(240_000_000);
-                try
+                // ⚠ 「不准整理」是整個行程一份，xUnit 又會平行跑測試類別：兩條同時進來，第二條會丟
+                //   「The NoGCRegion mode was already in progress」（CI 的 windows job 真的踩到）。所以一次只准一條量。
+                lock (NoGcGate)
                 {
-                    if (ThreadCpu() is { } before)
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    var noGc = GC.TryStartNoGCRegion(240_000_000);
+                    try
                     {
-                        run();
-                        return ThreadCpu()!.Value - before;
+                        if (ThreadCpu() is { } before)
+                        {
+                            run();
+                            return ThreadCpu()!.Value - before;
+                        }
                     }
-                }
-                finally
-                {
-                    if (noGc && System.Runtime.GCSettings.LatencyMode == System.Runtime.GCLatencyMode.NoGCRegion) GC.EndNoGCRegion();
+                    finally
+                    {
+                        // 別的測試在這段時間裡呼叫 GC.Collect 或配置超過額度，區段會自己結束；那時再 End 會丟例外。
+                        if (noGc && System.Runtime.GCSettings.LatencyMode == System.Runtime.GCLatencyMode.NoGCRegion)
+                        {
+                            try { GC.EndNoGCRegion(); }
+                            catch (InvalidOperationException) { }
+                        }
+                    }
                 }
             }
 
@@ -117,6 +127,8 @@ internal static class Kit
             return clock.Elapsed.TotalSeconds;
         }
     }
+
+    private static readonly object NoGcGate = new();
 
     /// <summary>
     /// 這條執行緒自己用掉的 CPU（Windows 是週期數、Linux 是秒，只拿來相除，單位不重要）；別的系統回 null，退回牆鐘。
