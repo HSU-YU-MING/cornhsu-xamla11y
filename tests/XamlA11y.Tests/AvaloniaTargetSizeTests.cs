@@ -105,14 +105,14 @@ public sealed class AvaloniaTargetSizeTests
 
     [Fact]
     public void Another_theme_is_not_judged() =>
-        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the sizes were measured with those three",
-            Verdict(Pair("Button"), "<Application " + Ns + "><Application.Styles><sk:SukiTheme xmlns:sk=\"clr-namespace:SukiUI;assembly=SukiUI\"/></Application.Styles></Application>"), StringComparison.Ordinal);
+        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, and the sizes were measured with those five",
+            Verdict(Pair("Button"), "<Application " + Ns + "><Application.Styles><ct:ContosoTheme xmlns:ct=\"clr-namespace:Contoso.Themes;assembly=Contoso\"/></Application.Styles></Application>"), StringComparison.Ordinal);
 
     [Fact]
     public void No_app_is_not_judged()
     {
         var f = new Folder().Add("A/V.axaml", $"<UserControl {Ns}>{Pair("Button")}</UserControl>");
-        Assert.StartsWith("NotJudged: no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme, SimpleTheme and SemiTheme",
+        Assert.StartsWith("NotJudged: no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme and SukiTheme",
             Kit.Why(f.Audit(), "target-size"), StringComparison.Ordinal);
     }
 

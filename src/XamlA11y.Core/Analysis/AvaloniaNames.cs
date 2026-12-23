@@ -108,9 +108,9 @@ public static class AvaloniaNames
     /// </summary>
     public static string? Drawn(string control, string text, string? theme = null)
     {
-        var semi = theme == "SemiTheme";
-        if (!text.Contains('_') || !semi && LiteralContent.Contains(control)) return text;
-        if (!(semi ? SemiAccessKeyContent : AccessKeyContent).Contains(control)) return null;
+        var (strip, literal) = DrawTables(theme);
+        if (!text.Contains('_') || literal.Contains(control)) return text;
+        if (!strip.Contains(control)) return null;
         var sb = new System.Text.StringBuilder(text.Length);
         var marked = false;
         for (var i = 0; i < text.Length; i++)
@@ -218,11 +218,35 @@ public static class AvaloniaNames
         _ => null,
     };
 
-    /// <summary>照主題挑下限：SimpleTheme、SemiTheme 各有一張，其餘（FluentTheme）走 <see cref="ThemeMinimum(string)"/>。</summary>
+    /// <summary>
+    /// **FluentAvaloniaTheme 把明寫的 Width／Height 撐到多大**（第九輪，<c>facts/fluentavalonia/avalonia-sizes.txt</c>，FluentAvaloniaUI 3.1.0）：
+    /// 跟 FluentTheme 只差 ComboBox、CalendarDatePicker **沒有**下限。Min*、格子那兩件跟 FluentTheme 一樣。
+    /// </summary>
+    public static (double? Width, double? Height)? FluentAvaloniaThemeMinimum(string control) =>
+        control is "ComboBox" or "CalendarDatePicker" ? null : ThemeMinimum(control);
+
+    /// <summary>
+    /// **SukiTheme 把明寫的 Width／Height 撐到多大**（第九輪，<c>facts/suki/avalonia-sizes.txt</c>，SukiUI 7.0.1；疊在 FluentTheme 上量起來逐列相同）。
+    /// ⚠ 跟另外三套都不一樣：ComboBox 高撐到 **45**、TextBox／NumericUpDown 高 36（寬**沒有**）、AutoCompleteBox 寬 100、Slider 寬 40、
+    /// SplitButton 高 24；CheckBox、CalendarDatePicker、DropDownButton 沒有。Min*、格子那兩件跟 FluentTheme 一樣。
+    /// </summary>
+    public static (double? Width, double? Height)? SukiThemeMinimum(string control) => control switch
+    {
+        "ComboBox" => (null, 45),
+        "TextBox" or "NumericUpDown" => (null, 36),
+        "AutoCompleteBox" => (100, null),
+        "Slider" => (40, null),
+        "SplitButton" => (null, 24),
+        _ => null,
+    };
+
+    /// <summary>照主題挑下限：SimpleTheme、SemiTheme、FluentAvaloniaTheme、SukiTheme 各有一張，其餘（FluentTheme）走 <see cref="ThemeMinimum(string)"/>。</summary>
     public static (double? Width, double? Height)? ThemeMinimum(string control, string? theme) => theme switch
     {
         "SimpleTheme" => SimpleThemeMinimum(control),
         "SemiTheme" => SemiThemeMinimum(control),
+        "FluentAvaloniaTheme" => FluentAvaloniaThemeMinimum(control),
+        "SukiTheme" => SukiThemeMinimum(control),
         _ => ThemeMinimum(control),
     };
 
@@ -323,9 +347,41 @@ public static class AvaloniaNames
     /// <summary>
     /// 跟 <c>SemiTheme</c> 擺在一起也不改量過的那幾種的：<c>SemiPopupAnimations</c> 只動 Popup 的縮放；
     /// <c>ColorPickerSemiTheme</c>、<c>DataGridSemiTheme</c> 只給 ColorView／ColorPicker／DataGrid 的 ControlTheme（這支本來就不判那幾種）。
-    /// ⚠ <c>UrsaSemiTheme</c> 不在：它的樣式會碰到放在 ButtonGroup、ToolBar 裡的一般 Button。
+    /// 第九輪（2026-12-23）加兩個：<c>UrsaSemiTheme</c>（Irihi.Ursa.Themes.Semi 2.3.2）與 <c>AvaloniaEditSemiTheme</c>
+    /// （Semi.Avalonia.AvaloniaEdit 12.0.0）—— 疊上去重量，五份表跟只有 SemiTheme 逐列相同；AvaloniaOracle 的 <c>--styles</c>
+    /// 印出它們帶的全域樣式與以型別為鍵的 ControlTheme：AvaloniaEdit 只給自己的型別（外加 <c>PopupRoot</c> 的字型），
+    /// Ursa 只給自己的型別，**另外有幾份樣式碰得到放在它的 ToolBar、ButtonGroup 裡的一般控制項**（<see cref="UrsaRestyles"/>）。
     /// </summary>
-    public static readonly HashSet<string> SemiCompanions = new(StringComparer.Ordinal) { "SemiPopupAnimations", "ColorPickerSemiTheme", "DataGridSemiTheme" };
+    public static readonly HashSet<string> SemiCompanions = new(StringComparer.Ordinal)
+    {
+        "SemiPopupAnimations", "ColorPickerSemiTheme", "DataGridSemiTheme", "UrsaSemiTheme", "AvaloniaEditSemiTheme",
+    };
+
+    /// <summary>Ursa 的命名空間（<c>xmlns:u="https://irihi.tech/ursa"</c>）。</summary>
+    public static readonly System.Xml.Linq.XNamespace UrsaNamespace = "https://irihi.tech/ursa";
+
+    /// <summary>
+    /// <c>UrsaSemiTheme</c> 碰得到一般控制項的樣式（<c>--styles</c> 印出來的，跟 ursa 原始碼 <c>Styles/ToolBar.axaml</c>、
+    /// <c>ButtonGroup.axaml</c> 對過）：(Ursa 的容器, 裡面的型別) → 設了哪些屬性。ButtonGroup 那幾份還分 class（Small、Large…），
+    /// 這裡不分 —— 多擋一點。<c>ToolBar Button</c> 換 <c>Theme</c>（Semi 的 BorderlessButton，沒量過）。
+    /// </summary>
+    public static readonly Dictionary<(string Container, string Control), string[]> UrsaRestyles = new()
+    {
+        [("ToolBar", "Button")] = ["Theme", "FontWeight", "Foreground"],
+        [("ToolBar", "CheckBox")] = ["Margin"],
+        [("ToolBar", "ComboBox")] = ["HorizontalAlignment"],
+        [("ToolBar", "ToggleButton")] = ["Background", "FontWeight", "Foreground"],
+        [("ButtonGroup", "Button")] = ["Background", "Foreground", "MinHeight", "Padding"],
+    };
+
+    /// <summary>
+    /// 不論哪一套量過的主題都可以一起擺的：<c>DialogHostStyles</c>（DialogHost.Avalonia 0.12.3）只給 DialogHost 自己兩個型別的
+    /// ControlTheme（<c>--styles</c>），疊在 FluentTheme、SimpleTheme、SemiTheme 上重量，五份表各自逐列相同。
+    /// </summary>
+    public static bool AnyThemeCompanion(System.Xml.Linq.XName name) =>
+        name.LocalName == "DialogHostStyles"
+        && (name.NamespaceName.StartsWith("clr-namespace:DialogHostAvalonia", StringComparison.Ordinal)
+            || name.NamespaceName.StartsWith("using:DialogHostAvalonia", StringComparison.Ordinal));
 
     /// <summary>
     /// SemiTheme 底下**自己拿不到焦點**的型別：Tab 停在裡面那兩顆鈕上（<c>view|P_SplitButton|…|focus=False</c>、
@@ -342,11 +398,72 @@ public static class AvaloniaNames
     /// <summary>SemiTheme：RepeatButton 的字串內容也拿掉底線（<c>drawn|V_AccessRepeat|More</c>）。</summary>
     public static readonly HashSet<string> SemiAccessKeyContent = new([.. AccessKeyContent, "RepeatButton"], StringComparer.Ordinal);
 
-    /// <summary>照主題挑「IsTabStop="False" 真的讓 Tab 跳過」那張表。</summary>
-    public static HashSet<string> TabStopFalseFor(string? theme) => theme == "SemiTheme" ? SemiTabStopFalseMeasured : TabStopFalseMeasured;
+    // ── FluentAvaloniaTheme、SukiTheme（第九輪，facts/fluentavalonia/、facts/suki/）：跟 FluentTheme 不一樣的那幾格 ──
+    // FluentAvaloniaUI 3.1.0（語料上 fluentavalonia 釘的就是 3.1.0）、SukiUI 7.0.1；都在 Avalonia 12.2.2 上量。
 
-    /// <summary>照主題挑「存取鍵按得下去」那張表。</summary>
-    public static HashSet<string> AccessKeyWorksFor(string? theme) => theme == "SemiTheme" ? SemiAccessKeyWorks : AccessKeyWorks;
+    /// <summary>FluentAvaloniaTheme 的型別（<c>xmlns:sty="using:FluentAvalonia.Styling"</c>）。</summary>
+    public static bool IsFluentAvaloniaTheme(System.Xml.Linq.XName name) =>
+        name.LocalName == "FluentAvaloniaTheme"
+        && (name.NamespaceName.StartsWith("using:FluentAvalonia.Styling", StringComparison.Ordinal)
+            || name.NamespaceName.StartsWith("clr-namespace:FluentAvalonia.Styling", StringComparison.Ordinal));
+
+    /// <summary>SukiTheme 的型別（<c>xmlns:suki="https://github.com/kikipoulet/SukiUI"</c>，或直接寫 CLR 命名空間）。</summary>
+    public static bool IsSukiTheme(System.Xml.Linq.XName name) =>
+        name.LocalName == "SukiTheme"
+        && (name.NamespaceName == "https://github.com/kikipoulet/SukiUI"
+            || name.NamespaceName.StartsWith("using:SukiUI", StringComparison.Ordinal) && !name.NamespaceName.StartsWith("using:SukiUI.", StringComparison.Ordinal)
+            || name.NamespaceName.StartsWith("clr-namespace:SukiUI;", StringComparison.Ordinal) || name.NamespaceName == "clr-namespace:SukiUI");
+
+    /// <summary>
+    /// FluentAvaloniaTheme：Slider 寫了 IsTabStop／KeyboardNavigation.IsTabStop／Focusable 是 False，Tab 照樣停在它的兩顆 RepeatButton 上
+    /// （<c>tab|…|in:Kt_NoTabSlider:RepeatButton</c>，三種寫法都是）。
+    /// </summary>
+    public static readonly HashSet<string> FluentAvaloniaTabStopFalseMeasured = new(TabStopFalseMeasured.Where(c => c != "Slider"), StringComparer.Ordinal);
+
+    /// <summary>
+    /// FluentAvaloniaTheme：CheckBox、HyperlinkButton 的存取鍵**按不下去**、字串內容的底線**照畫**（<c>act|Ka_AccessCheck|…|click=0</c>、
+    /// <c>drawn|V_AccessCheck|_Remember</c>）；RepeatButton 反過來（按得下去、拿掉底線）。
+    /// </summary>
+    public static readonly HashSet<string> FluentAvaloniaAccessKeyWorks = new(StringComparer.Ordinal) { "Button", "ToggleButton", "RadioButton", "RepeatButton" };
+
+    /// <summary>FluentAvaloniaTheme：字串內容拿掉底線的那幾種（見 <see cref="FluentAvaloniaAccessKeyWorks"/>）。</summary>
+    public static readonly HashSet<string> FluentAvaloniaAccessKeyContent =
+        new([.. AccessKeyContent.Where(c => c is not ("CheckBox" or "HyperlinkButton")), "RepeatButton"], StringComparer.Ordinal);
+
+    /// <summary>FluentAvaloniaTheme：字串內容的底線照畫的那幾種。</summary>
+    public static readonly HashSet<string> FluentAvaloniaLiteralContent = new(StringComparer.Ordinal) { "CheckBox", "HyperlinkButton" };
+
+    private static readonly HashSet<string> NoLiteral = new(StringComparer.Ordinal);
+
+    /// <summary>照主題挑「字串內容拿掉底線」與「照畫」那兩張表。SukiTheme 跟 SemiTheme 一樣（RepeatButton 也拿掉，<c>drawn|V_AccessRepeat|More</c>）。</summary>
+    public static (HashSet<string> Strip, HashSet<string> Literal) DrawTables(string? theme) => theme switch
+    {
+        "SemiTheme" or "SukiTheme" => (SemiAccessKeyContent, NoLiteral),
+        "FluentAvaloniaTheme" => (FluentAvaloniaAccessKeyContent, FluentAvaloniaLiteralContent),
+        _ => (AccessKeyContent, LiteralContent),
+    };
+
+    /// <summary>照主題挑「IsTabStop="False" 真的讓 Tab 跳過」那張表。</summary>
+    public static HashSet<string> TabStopFalseFor(string? theme) => theme switch
+    {
+        "SemiTheme" => SemiTabStopFalseMeasured,
+        "FluentAvaloniaTheme" => FluentAvaloniaTabStopFalseMeasured,
+        _ => TabStopFalseMeasured,
+    };
+
+    /// <summary>照主題挑「存取鍵按得下去」那張表。SukiTheme 跟 SemiTheme 一樣（RepeatButton 也按得下去，<c>act|Ka_AccessRepeat|…|click=1</c>）。</summary>
+    public static HashSet<string> AccessKeyWorksFor(string? theme) => theme switch
+    {
+        "SemiTheme" or "SukiTheme" => SemiAccessKeyWorks,
+        "FluentAvaloniaTheme" => FluentAvaloniaAccessKeyWorks,
+        _ => AccessKeyWorks,
+    };
+
+    /// <summary>
+    /// TabItem 的 Header 不是名稱、字串的 Content 才是（有沒有 Header 都一樣）的主題：SemiTheme（第八輪）與 SukiTheme（第九輪，
+    /// <c>name|P_TabItemHeaderContent|TabItem|Body</c>，那六列跟 Semi 逐列相同）。
+    /// </summary>
+    public static bool TabItemNamedByContent(string? theme) => theme is "SemiTheme" or "SukiTheme";
 
     /// <summary><c>HotKey</c> 按得下去，連 <c>Focusable="False"</c> 的都按得到（act|Ka_HotKeyNotFocusable|ctrl-k|…|click=1）。</summary>
     public static readonly HashSet<string> HotKeyWorks = new(StringComparer.Ordinal) { "Button" };
@@ -392,11 +509,41 @@ public static class AvaloniaNames
     /// <summary>SemiTheme 的焦點（第八輪）：跟 FluentTheme 只差 SplitButton 拿不到焦點（<see cref="SemiNoFocus"/>），其餘逐列相同。</summary>
     public static readonly HashSet<string> SemiFocusOffHides = new(FocusOffHides.Where(c => !SemiNoFocus.Contains(c)), StringComparer.Ordinal);
 
+    /// <summary>FluentAvaloniaTheme 的焦點（第九輪）：跟 FluentTheme 只差 **ComboBox 關掉就看不見**（<c>focus|Fc_NoAdornerComboBox|none</c>）。</summary>
+    public static readonly HashSet<string> FluentAvaloniaFocusOwnLook = new(FocusOwnLook.Where(c => c != "ComboBox"), StringComparer.Ordinal);
+
+    /// <summary>FluentAvaloniaTheme 底下 <c>FocusAdorner="{x:Null}"</c> 之後一個像素都不變的型別：FluentTheme 那一份加 ComboBox。</summary>
+    public static readonly HashSet<string> FluentAvaloniaFocusOffHides = new([.. FocusOffHides, "ComboBox"], StringComparer.Ordinal);
+
+    /// <summary>
+    /// SukiTheme 的焦點（第九輪）：關掉之後 **TextBox 只剩幾個像素（trace）、ComboBox 看不見**，只有 ListBox 照樣看得見；
+    /// HyperlinkButton、NumericUpDown 沒人關也只動幾個像素（<see cref="SukiFocusFaint"/>）。
+    /// </summary>
+    public static readonly HashSet<string> SukiFocusOwnLook = new(StringComparer.Ordinal) { "ListBox" };
+
+    /// <summary>SukiTheme 底下關掉焦點框就看不見的型別：FluentTheme 那一份加 TextBox、ComboBox。</summary>
+    public static readonly HashSet<string> SukiFocusOffHides = new([.. FocusOffHides, "TextBox", "ComboBox"], StringComparer.Ordinal);
+
+    /// <summary>SukiTheme 底下沒人關也幾乎看不見的型別（<c>focus|Fc_HyperlinkButton|trace</c>、<c>Fc_NumericUpDown|trace</c>）。</summary>
+    public static readonly HashSet<string> SukiFocusFaint = new(StringComparer.Ordinal) { "HyperlinkButton", "NumericUpDown" };
+
+    private static readonly HashSet<string> NoFaint = new(StringComparer.Ordinal);
+
+    /// <summary>照主題挑「沒人關也幾乎看不見」那張表。</summary>
+    public static HashSet<string> FocusFaint(string? theme) => theme switch
+    {
+        "SimpleTheme" => SimpleFocusFaint,
+        "SukiTheme" => SukiFocusFaint,
+        _ => NoFaint,
+    };
+
     /// <summary>照主題挑焦點的兩張表。</summary>
     public static (HashSet<string> OwnLook, HashSet<string> OffHides) FocusTables(string? theme) => theme switch
     {
         "SimpleTheme" => (SimpleFocusOwnLook, SimpleFocusOffHides),
         "SemiTheme" => (FocusOwnLook, SemiFocusOffHides),
+        "FluentAvaloniaTheme" => (FluentAvaloniaFocusOwnLook, FluentAvaloniaFocusOffHides),
+        "SukiTheme" => (SukiFocusOwnLook, SukiFocusOffHides),
         _ => (FocusOwnLook, FocusOffHides),
     };
 

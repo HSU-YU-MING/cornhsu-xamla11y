@@ -32,10 +32,11 @@ internal static class AvaloniaNameRule
     private const string TemplatePartHint = "a part of a control template or a style; not measured on Avalonia";
     private const string AccessibilityViewHint = "AutomationProperties.AccessibilityView is set, which has not been measured on Avalonia";
     private const string UnmeasuredHint = "an Avalonia control no oracle probe has measured yet";
-    private const string OtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the names were measured with those three";
-    private const string OutsideStylesHint = "the App.axaml above it includes styles from outside the scanned files";
-    private const string NoAppHint = "no App.axaml above it says which theme applies, and the names were measured with FluentTheme, SimpleTheme and SemiTheme";
+    private const string OtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, and the names were measured with those five";
+    internal const string OutsideStylesHint = "the App.axaml above it includes styles from outside the scanned files";
+    private const string NoAppHint = "no App.axaml above it says which theme applies, and the names were measured with FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme and SukiTheme";
     private const string OwnTemplateHint = "it sets its own Theme or Template, which may draw different text";
+    internal const string UrsaHint = "UrsaSemiTheme restyles this kind inside its ToolBar or ButtonGroup, and that look was not measured";
     internal const string ContainerThemeHint = "the list around it sets its Theme or ItemContainerTheme, which can give its items a look that was not measured";
     private const string StyleHint = "a style or control theme in this project may change its content, template or name";
     private const string DataHint = "the name comes from data at run time";
@@ -45,9 +46,9 @@ internal static class AvaloniaNameRule
     private const string ContentElementHint = "its content holds an element whose text has not been measured on Avalonia";
     private const string TabHeaderElementHint = "its Header is an element other than TextBlock or Label, which has not been measured";
     private const string TabContentElementHint = "it has no Header and its content is an element, which has not been measured";
-    private const string SemiTabContentElementHint = "under SemiTheme a TabItem's name comes from its Content, and an element as Content has not been measured";
+    private const string SemiTabContentElementHint = "under SemiTheme and SukiTheme a TabItem's name comes from its Content, and an element as Content has not been measured";
     private const string MenuHeaderElementHint = "its Header is an element other than text or a panel, which has not been measured";
-    private const string SemiTabHeaderHint = "under SemiTheme a TabItem's Header does not become its name (measured); its text Content does, with or without a Header";
+    private const string SemiTabHeaderHint = "under SemiTheme and SukiTheme a TabItem's Header does not become its name (measured); its text Content does, with or without a Header";
     private const string SemiSplitNamedHint =
         "under SemiTheme keyboard focus stops on the SplitButton's inner button, which takes its name from the content; whether a name written on the SplitButton reaches it has not been measured";
     private const string ExpanderNamedHint =
@@ -60,8 +61,8 @@ internal static class AvaloniaNameRule
     private const string SizeThemeHint = "a ControlTheme in this project replaces the look the theme gives this control, including its minimum size";
     private const string SizeStyleHint = "a style or control theme in this project may set it";
     // ⚠ 主題那兩句要換成講尺寸的版本：名稱那一支的句子寫「名稱是在 FluentTheme 底下量的」，拿來講 target-size 是錯的話
-    private const string SizeOtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the sizes were measured with those three";
-    private const string SizeNoAppHint = "no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme, SimpleTheme and SemiTheme";
+    private const string SizeOtherThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, and the sizes were measured with those five";
+    private const string SizeNoAppHint = "no App.axaml above it says which theme applies, and the sizes were measured with FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme and SukiTheme";
     private const string SizeUnmeasuredHint = "an Avalonia control whose minimum size under the theme no oracle probe has measured yet";
 
     /// <summary>target-size 的屬性：Avalonia 的檔只讀本地值；樣式可能設它的時候是讀不準（不是沒設）。</summary>
@@ -90,8 +91,12 @@ internal static class AvaloniaNameRule
         if (e.Attribute("Theme") is not null || e.Attribute("Template") is not null || Prop(e, "Theme") is not null || Prop(e, "Template") is not null)
             return (SizeOwnTemplateHint, true);
         if (scope.ReplacesTheme(control)) return (SizeThemeHint, true);
+        // UrsaSemiTheme：ToolBar 裡換 Theme、ButtonGroup 裡設 MinHeight、ToolBar 裡的 CheckBox 設 Margin（間距）
+        if (scope.UrsaRestyle(e) is { } ursa && ursa.Overlaps(UrsaSizeProps)) return (UrsaHint, true);
         return null;
     }
+
+    private static readonly HashSet<string> UrsaSizeProps = new(StringComparer.Ordinal) { "Theme", "MinHeight", "MinWidth", "Margin" };
 
     // ── 名稱含畫面的字、名稱一樣共用的（AvaloniaOracle 第四輪，facts/avalonia-texts.txt）──
 
@@ -113,6 +118,7 @@ internal static class AvaloniaNameRule
             && (e.Attribute("AutomationProperties.Name") is not null || e.Attribute("AutomationProperties.LabeledBy") is not null)) return false;
         foreach (var p in (ReadOnlySpan<string>)["Theme", "Template", "ContentTemplate"])
             if (e.Attribute(p) is not null || Prop(e, p) is not null) return false;
+        if (scope.UrsaRestyle(e) is { } ursa && ursa.Contains("Theme")) return false;
         return !scope.StyleMayChange(e);
     }
 
@@ -258,11 +264,14 @@ internal static class AvaloniaNameRule
         }
         // 外層的清單換了 Theme／ItemContainerTheme：項目拿到的是另一份外觀（Semi 的 LineTabControl → LineTabItem），量的是預設那一份
         if (ContainerThemed(e)) { ctx.Blocked(check, e, ContainerThemeHint); return; }
+        // UrsaSemiTheme 把 ToolBar 裡的 Button 換成 Semi 的 BorderlessButton（沒量過）
+        if (scope.UrsaRestyle(e) is { } ursa && ursa.Contains("Theme")) { ctx.Blocked(check, e, UrsaHint); return; }
         if (scope.StyleMayChange(e)) { ctx.Blocked(check, e, StyleHint); return; }
 
         var named = (string?)e.Attribute("AutomationProperties.Name");
         var labeled = (string?)e.Attribute("AutomationProperties.LabeledBy");
-        var semi = scope.ThemeOf(file) == "SemiTheme";
+        var themeName = scope.ThemeOf(file);
+        var semi = themeName == "SemiTheme";
 
         // SemiTheme：SplitButton 自己拿不到焦點，Tab 停在裡面那顆鈕上（stop|P_SplitButton|Button|Button|Paste），那顆鈕念內容 ——
         // 內容給的名稱照判；寫在 SplitButton 上的名稱到不到那顆鈕沒量過
@@ -311,7 +320,7 @@ internal static class AvaloniaNameRule
                     return;
                 }
             case AvaloniaSource.TabHeader:
-                TabItem(ctx, e, doc, control, check, semi);
+                TabItem(ctx, e, doc, control, check, AvaloniaNames.TabItemNamedByContent(themeName));
                 return;
             case AvaloniaSource.StringHeader:
                 MenuItem(ctx, e, doc, control, check);
@@ -334,11 +343,11 @@ internal static class AvaloniaNameRule
                 || Prop(owner, "Theme") is not null || Prop(owner, "ItemContainerTheme") is not null);
     }
 
-    private static void TabItem(Context ctx, XElement e, XDocument doc, string control, string check, bool semi)
+    private static void TabItem(Context ctx, XElement e, XDocument doc, string control, string check, bool byContent)
     {
-        // SemiTheme：Header 寫成什麼都不是名稱（P_TabItem、P_TabItemTextBlock、P_TabItemLabel、P_TabItemAccess 全是空的）；
+        // SemiTheme、SukiTheme：Header 寫成什麼都不是名稱（P_TabItem、P_TabItemTextBlock、P_TabItemLabel、P_TabItemAccess 全是空的）；
         // 名稱是字串的 Content，有沒有 Header 都一樣（P_TabItemContentOnly、P_TabItemHeaderContent 量到 Body —— FluentTheme 上是 Header）
-        if (semi)
+        if (byContent)
         {
             if (e.Attribute("ContentTemplate") is not null || Prop(e, "ContentTemplate") is not null) { ctx.Blocked(check, e, TemplateResourceHint); return; }
             var sc = PlainContent(e);
@@ -592,6 +601,7 @@ internal static class AvaloniaNameRule
         private readonly List<(string[] Alternatives, HashSet<string> Sets)> _styles = [];
         private readonly Dictionary<string, string?> _density = new(StringComparer.Ordinal);
         private readonly HashSet<string> _typedThemes = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _ursa = new(StringComparer.Ordinal);
         private readonly List<(string[] Alternatives, XElement Setter, XElement Owner)> _adorners = [];
         private readonly List<string[]> _focusStyles = [];
 
@@ -627,6 +637,10 @@ internal static class AvaloniaNameRule
                 var fluent = false;
                 var simple = false;
                 var semiTheme = false;
+                var fa = false;
+                var suki = false;
+                var ursa = false;
+                var companionOnly = false;   // 寫了 Semi 的附屬主題（要配 SemiTheme 才算量過）
                 foreach (var s in styles?.Elements() ?? [])
                 {
                     if (s.Name == Ava + "FluentTheme")
@@ -638,20 +652,32 @@ internal static class AvaloniaNameRule
                     // ⚠ SimpleTheme 第七輪量過（2026-12-23）：名稱、鍵盤、畫面的字跟 FluentTheme 一樣，尺寸與焦點框各有自己的表
                     else if (s.Name == Ava + "SimpleTheme") simple = true;
                     // ⚠ SemiTheme 第八輪量過（2026-12-23，Semi.Avalonia 12.0.1、12.1.0.1、12.2.0 逐列相同）；同一個套件家族裡
-                    //   不碰量過那幾種的附屬主題（AvaloniaNames.SemiCompanions）可以一起擺，其餘（UrsaSemiTheme…）照舊是別的主題
+                    //   不碰量過那幾種的附屬主題（AvaloniaNames.SemiCompanions，第九輪加 Ursa、AvaloniaEdit）可以一起擺，其餘照舊是別的主題
                     else if (s.Name == AvaloniaNames.SemiNamespace + "SemiTheme") semiTheme = true;
-                    else if (s.Name.Namespace == AvaloniaNames.SemiNamespace && AvaloniaNames.SemiCompanions.Contains(s.Name.LocalName)) { }
+                    else if (s.Name.Namespace == AvaloniaNames.SemiNamespace && AvaloniaNames.SemiCompanions.Contains(s.Name.LocalName))
+                    {
+                        if (s.Name.LocalName == "UrsaSemiTheme") ursa = true;
+                        // ⚠ 附屬主題只在 SemiTheme 底下量過：跟別的主題擺在一起照舊是別的主題
+                        companionOnly = true;
+                    }
+                    // ⚠ FluentAvaloniaTheme、SukiTheme 第九輪量過（2026-12-23）；SukiTheme 跟 FluentTheme 擺在一起（SukiUI 的範例就這樣寫）量起來跟單獨一樣
+                    else if (AvaloniaNames.IsFluentAvaloniaTheme(s.Name)) fa = true;
+                    else if (AvaloniaNames.IsSukiTheme(s.Name)) suki = true;
+                    else if (AvaloniaNames.AnyThemeCompanion(s.Name)) { }
+                    else if (s.Name == Ava + "StyleInclude" && SemiInclude((string?)s.Attribute("Source"))) companionOnly = true;
                     else if (s.Name == Ava + "StyleInclude")
                     {
                         if (!Inside((string?)s.Attribute("Source"), rels)) reason ??= OutsideStylesHint;
                     }
                     else if (s.Name != Ava + "Style" && s.Name != Ava + "Styles") reason ??= OtherThemeHint;
                 }
-                var themes = (fluent ? 1 : 0) + (simple ? 1 : 0) + (semiTheme ? 1 : 0);
+                var themes = (fluent && !suki ? 1 : 0) + (simple ? 1 : 0) + (semiTheme ? 1 : 0) + (fa ? 1 : 0) + (suki ? 1 : 0);
                 if (themes == 0) reason ??= styles is null ? NoAppHint : OtherThemeHint;
                 if (themes > 1) reason ??= OtherThemeHint;   // 兩套疊在一起沒量過
+                if (companionOnly && !semiTheme) reason ??= OtherThemeHint;
+                if (ursa) scope._ursa.Add(Dir(rel));
                 scope._apps[Dir(rel)] = reason;
-                scope._themes[Dir(rel)] = reason is not null ? null : fluent ? "FluentTheme" : simple ? "SimpleTheme" : "SemiTheme";
+                scope._themes[Dir(rel)] = reason is not null ? null : suki ? "SukiTheme" : fa ? "FluentAvaloniaTheme" : fluent ? "FluentTheme" : simple ? "SimpleTheme" : "SemiTheme";
             }
 
             var memo = new Expansion();
@@ -835,6 +861,21 @@ internal static class AvaloniaNameRule
 
         public bool ReplacesTheme(string control) => _typedThemes.Contains(control);
 
+        /// <summary>
+        /// 這個元素在 UrsaSemiTheme 底下、放在它的 ToolBar 或 ButtonGroup 裡，而那裡的樣式會設它的哪些屬性（<see cref="AvaloniaNames.UrsaRestyles"/>）；
+        /// 不是就 null。⚠ 只看 Ursa 命名空間的祖先 —— 專案自己同名的 ToolBar 不是。
+        /// </summary>
+        public HashSet<string>? UrsaRestyle(XElement e)
+        {
+            if (e.Name.Namespace != Ava || e.Document is not { } doc || !_files.TryGetValue(doc, out var file)) return null;
+            if (AppOf(file.Replace('\\', '/')) is not { } app || !_ursa.Contains(app)) return null;
+            HashSet<string>? sets = null;
+            foreach (var a in e.Ancestors())
+                if (a.Name.Namespace == AvaloniaNames.UrsaNamespace && AvaloniaNames.UrsaRestyles.TryGetValue((a.Name.LocalName, e.Name.LocalName), out var props))
+                    (sets ??= new HashSet<string>(StringComparer.Ordinal)).UnionWith(props);
+            return sets;
+        }
+
         /// <summary>專案的樣式可能把這個元素藏起來、停用、調成透明嗎（名稱一樣那一組用）。</summary>
         public bool StyleMayHide(XElement e) =>
             _styles.Any(s => s.Sets.Overlaps(VaryProps) && s.Alternatives.Any(a => Matches(a, e)));
@@ -915,6 +956,15 @@ internal static class AvaloniaNameRule
             var slash = rel.LastIndexOf('/');
             return slash < 0 ? "" : rel[..slash];
         }
+
+        /// <summary>
+        /// Semi 的 DataGrid、ColorPicker 用 StyleInclude 引進來的寫法（v2rayN：<c>avares://Semi.Avalonia.DataGrid/Index.axaml</c>）：
+        /// 跟 <c>DataGridSemiTheme</c>、<c>ColorPickerSemiTheme</c> 引的是同一批資源（原始碼對過），所以跟它們一樣算附屬主題。
+        /// </summary>
+        private static bool SemiInclude(string? source) =>
+            source?.Trim() is { } s
+            && (s.Equals("avares://Semi.Avalonia.DataGrid/Index.axaml", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("avares://Semi.Avalonia.ColorPicker/Index.axaml", StringComparison.OrdinalIgnoreCase));
 
         /// <summary>樣式引用的路徑在不在掃描範圍裡（跟 XamlFit 的 AvaloniaProject.Inside 同一套比法）。</summary>
         private static bool Inside(string? source, List<string> rels)

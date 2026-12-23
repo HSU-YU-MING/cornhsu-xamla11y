@@ -27,9 +27,10 @@ internal static class AvaloniaFocusRule
 
     // ── 理由（每一句都要在 Zh 裡有對應，AvaloniaFocusTests 從原始碼抽出來查）──
     private const string UnmeasuredHint = "this kind has not been measured on Avalonia";
-    private const string ThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the focus visual was measured with those three";
-    private const string NoAppHint = "no App.axaml above it says which theme applies, and the focus visual was measured with FluentTheme, SimpleTheme and SemiTheme";
+    private const string ThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, and the focus visual was measured with those five";
+    private const string NoAppHint = "no App.axaml above it says which theme applies, and the focus visual was measured with FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme and SukiTheme";
     private const string SimpleFaintHint = "under SimpleTheme this kind barely shows focus even when nothing turns it off (measured), so turning it off is not what hides it";
+    private const string SukiFaintHint = "under SukiTheme this kind barely shows focus even when nothing turns it off (measured), so turning it off is not what hides it";
     private const string SemiNoFocusHint = "under SemiTheme a SplitButton never takes keyboard focus itself (measured); focus stops on its inner buttons";
     private const string MayStyleHint = "a style or control theme in this project may turn off its focus adorner (whether it applies here is not read)";
     private const string UnreadableHint = "the focus visual is set to something this tool cannot read";
@@ -67,7 +68,7 @@ internal static class AvaloniaFocusRule
         if (IsTemplated(e)) { ctx.NotJudged(Checks.Focus, e, "a template part"); return; }
         if (AvaloniaNameRule.ThemeReason(ctx, file) is { } theme)
         {
-            ctx.NotJudged(Checks.Focus, e, theme.Contains("no App.axaml", StringComparison.Ordinal) ? NoAppHint : ThemeHint);
+            ctx.NotJudged(Checks.Focus, e, theme == AvaloniaNameRule.OutsideStylesHint ? theme : theme.Contains("no App.axaml", StringComparison.Ordinal) ? NoAppHint : ThemeHint);
             return;
         }
 
@@ -81,7 +82,7 @@ internal static class AvaloniaFocusRule
         var themeName = AvaloniaNameRule.ThemeOf(ctx, file);
         var (ownLook, offHides) = AvaloniaNames.FocusTables(themeName);
         if (ownLook.Contains(control)) { ctx.Pass(Checks.Focus, e, "it shows focus by itself"); return; }
-        if (themeName == "SimpleTheme" && AvaloniaNames.SimpleFocusFaint.Contains(control)) { ctx.NotJudged(Checks.Focus, e, SimpleFaintHint); return; }
+        if (AvaloniaNames.FocusFaint(themeName).Contains(control)) { ctx.NotJudged(Checks.Focus, e, themeName == "SukiTheme" ? SukiFaintHint : SimpleFaintHint); return; }
         if (themeName == "SemiTheme" && AvaloniaNames.SemiNoFocus.Contains(control)) { ctx.NotJudged(Checks.Focus, e, SemiNoFocusHint); return; }
         if (!offHides.Contains(control)) { ctx.Blocked(Checks.Focus, e, UnmeasuredHint); return; }
 

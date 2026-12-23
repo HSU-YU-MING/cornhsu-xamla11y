@@ -35,8 +35,8 @@ internal static class AvaloniaKeyboardRule
     // ── 理由（每一句都要在 Zh 裡有對應，AvaloniaKeyboardTests 從原始碼抽出來查）──
     private const string UnmeasuredHint = "this kind has not been measured on Avalonia";
     private const string FocusStyleHint = "a style or control theme in this project may change whether it can take focus";
-    private const string KeyThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme, and the keyboard was measured with those three";
-    private const string KeyNoAppHint = "no App.axaml above it says which theme applies, and the keyboard was measured with FluentTheme, SimpleTheme and SemiTheme";
+    private const string KeyThemeHint = "the App.axaml above it applies a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme, and the keyboard was measured with those five";
+    private const string KeyNoAppHint = "no App.axaml above it says which theme applies, and the keyboard was measured with FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme and SukiTheme";
     private const string DefaultHint = "IsDefault or IsCancel may press it (not measured on Avalonia)";
     private const string HotKeyHint = "it has a HotKey, which has not been measured on this kind";
     private const string ViewControlHint = "AutomationProperties.AccessibilityView=\"Control\" puts it in the automation tree";
@@ -101,7 +101,7 @@ internal static class AvaloniaKeyboardRule
         // ⚠ 「預設停不停得到」是在 FluentTheme 底下量的，主題可以改 Focusable／IsTabStop（跟名稱那支同一條，坑 144）
         if (AvaloniaNameRule.ThemeReason(ctx, file) is { } theme)
         {
-            ctx.NotJudged(Checks.Mouse, e, theme.Contains("no App.axaml", StringComparison.Ordinal) ? KeyNoAppHint : KeyThemeHint);
+            ctx.NotJudged(Checks.Mouse, e, theme == AvaloniaNameRule.OutsideStylesHint ? theme : theme.Contains("no App.axaml", StringComparison.Ordinal) ? KeyNoAppHint : KeyThemeHint);
             return;
         }
 

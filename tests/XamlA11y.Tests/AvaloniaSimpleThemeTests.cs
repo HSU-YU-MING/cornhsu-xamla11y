@@ -160,7 +160,7 @@ public class AvaloniaSimpleThemeTests
     public void Two_themes_at_once_or_an_unmeasured_one_are_not_judged()
     {
         var both = "<Application " + Ns + "><Application.Styles><FluentTheme/><SimpleTheme/></Application.Styles></Application>";
-        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme or SemiTheme", Why(Checks.ControlNames, "<Button/>", both), StringComparison.Ordinal);
+        Assert.StartsWith("NotJudged: the App.axaml above it applies a theme other than FluentTheme, SimpleTheme, SemiTheme, FluentAvaloniaTheme or SukiTheme", Why(Checks.ControlNames, "<Button/>", both), StringComparison.Ordinal);
     }
 
     /// <summary>套 SimpleTheme 的檔算進「這支工具分析得到的那一份」：十一組都照量過的表跑（跟 FluentTheme 同一條）。</summary>
