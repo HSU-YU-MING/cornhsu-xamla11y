@@ -1917,7 +1917,7 @@ Avalonia.Native 把 peer 轉成 NSAccessibility。這一輪在真的 Mac（macOS
 - 還沒量：VoiceOver **實際念出來的字**。要使用者自己開 VoiceOver 與「允許用 AppleScript 控制 VoiceOver」（都是系統設定）。
   最想知道的是「沒有名稱、底下有文字子元素」的那幾支：無名的 ToggleSwitch 底下有 On／Off，包 TextBlock 的 MenuItem
   底下有 Open —— AX 上 AXTitle 是空的，VoiceOver 會不會往下念子元素，這一輪說不出來。
-  Windows（UIA）與 Linux（AT-SPI）的橋接也還沒量。
+  Linux（AT-SPI）的橋接還沒量；Windows（UIA）見下一節。
 
 ### 怎麼重跑（Mac 上）
 
@@ -1932,6 +1932,44 @@ Avalonia.Native 把 peer 轉成 NSAccessibility。這一輪在真的 Mac（macOS
 5. `touch <dir>/peers.txt.quit` 關窗（沒碰的話 15 分鐘後自己關）。
 
 ⚠ 不在 `XamlA11y.slnx` 裡（同其他 prototype），`format` 那一關檢查不到它。
+
+## Avalonia：Windows 的橋接也量過了（2026-12-23，`prototype/AvaloniaWinBridge`）
+
+同一支 `macprobe`（上一節那個，在 Windows 上照樣跑）開真的桌面視窗，Narrator 與 NVDA 讀的那一層是 UI Automation。
+`winuia`（`Program.cs`，`System.Windows.Automation` 的 Raw view）從 UIA 讀 `AutomationId` 以 `P_` 開頭的元素，
+欄位跟 MacAX 對得上：ControlType、Name、HelpText、Value、Toggle、LabeledBy、能不能用鍵盤到、算不算控制項元素，再加底下 4 層。
+凍在 `facts/avalonia-win-uia.txt`，`node compare.cjs ../AvaloniaOracle/facts/avalonia-names.txt facts/avalonia-win-uia.txt` 逐支對。
+
+### 量到的（Windows 11、縮放 125%）
+
+| | Windows |
+|---|---|
+| peer 那一層 | 真視窗印的 478 列跟 headless 的凍結表**逐列相同**（同 macOS） |
+| 名稱 | 149 支**全部一致**，連 TextBlock／Label 也是（UIA 的 Name 就是字，不像 macOS 放在 AXValue） |
+| 能不能用鍵盤到、算不算控制項元素 | 149 支全部跟 peer 的 `IsKeyboardFocusable`／`IsControlElement` 一致 |
+| 類型 | 大多一對一；Expander → Group、沒有類型的（None）→ Group、ScrollViewer → Pane、ComboBoxItem → ListItem |
+| `ToolTip.Tip`、`AutomationProperties.HelpText` | 都變成 HelpText（`P_TipIcon`、`P_HelpIcon` 名稱是空的、HelpText 是 Close） |
+| `PlaceholderText`／`Watermark` | 變成 HelpText（三支都是 Search），名稱照舊是空的 |
+| 只有值、沒有名稱的 | `P_TextBoxText` 的 Value 是 hello、`P_MaskedTextBox` 是 ___、`P_ComboSelected` 是 First —— 那是**內容**，不是名稱 |
+| `P_ComboItem` | 這次**看得到**（macOS 沒量到的那支），而且出現兩次：彈出層一次、清單一次 |
+| 沒有名稱、底下有文字的 | 開關的 On／Off 是底下的 Text 元素（控制項元素、內容元素都算），螢幕閱讀器可能往下念到 —— 同 macOS，念不念要另外量 |
+
+### 對規則的意思
+
+- 名稱那四組的判定在 Windows 上**也**照樣成立：兩個平台的橋接都不改名稱、都不從內容補名稱。不用分平台。
+- ⚠ 佔位字與 ToolTip 在 Windows 是 HelpText、在 macOS 是 AXPlaceholderValue／AXHelp —— **兩邊都不是名稱**，
+  規則照舊擋（同上一節的理由：WCAG 4.1.2 要的是名稱）。
+- ⚠ **Value 不是名稱**：`P_TextBoxText` 名稱空、值是 hello。拿 Value 當名稱的話，使用者打的字就變成了欄位的標籤。
+
+### 怎麼重跑（Windows）
+
+1. `AVALONIA_TELEMETRY_OPTOUT=1 dotnet build -c Release prototype/AvaloniaMacBridge`、`dotnet build -c Release prototype/AvaloniaWinBridge`。
+2. `MACPROBE_OUT=<dir>/peers.txt prototype/AvaloniaMacBridge/bin/Release/net10.0/macprobe.exe`（背景），等 `<dir>/peers.txt.ready`（內容是 PID）。
+3. `prototype/AvaloniaWinBridge/bin/Release/net10.0-windows/winuia.exe <PID> <dir>/uia.txt`。不用任何權限（UIA 不像 macOS 的 AX 要使用者授權）。
+4. `touch <dir>/peers.txt.quit` 關窗。
+
+⚠ Windows only、不在 `XamlA11y.slnx` 裡，`format` 那一關檢查不到它。⚠ Narrator／NVDA **實際念出來的字**沒量
+（`prototype/UiaOracle/nvda.mjs` 接的是 WPF 的 `nvda-window`，要量 Avalonia 得另外接，而且會出聲、搶焦點）。
 
 ## .NET MAUI：名稱那四組接上（只量了 Windows，2026-12-22）
 
