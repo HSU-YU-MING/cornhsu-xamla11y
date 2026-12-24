@@ -35,11 +35,14 @@ public static class JsonReport
             parseErrors = r.ParseErrors.Count,
             parseErrorFiles = r.ParseErrors,
             foreignFiles = r.Foreign.GroupBy(f => f.Dialect).Select(g => new { dialect = g.Key, files = g.Count() }),
-            // ⚠ foreignFiles 的子集：這些檔跑了名稱、沒跑其他十三種
+            // ⚠ 三個欄位都是 foreignFiles 的子集，欄位名是歷史（只跑名稱那時取的），消費端看得到所以不改名。
+            //   各框架實際跑了哪幾組以 WinUiRules.Ran、AvaloniaNameRule.Ran、MauiNameRule.Ran 為準（`xamla11y rules` 印的也是這三份），
+            //   不要在這裡再寫一次清單 —— 上一版寫的「只跑名稱」「名稱四組 ＋ target-size」就是這樣漂掉的。
+            // WinUI／UWP 的檔：跑了量過的那幾組，不是全部
             namesOnlyFiles = r.NamesOnly.Count,
-            // ⚠ foreignFiles 的子集：Avalonia 的檔只跑了量過的那幾組（名稱四組 ＋ target-size；欄位名是歷史，消費端看得到）
+            // Avalonia 的檔：跑了量過的那幾組，不是全部
             avaloniaNamesFiles = r.AvaloniaNamed.Count,
-            // ⚠ foreignFiles 的子集：.NET MAUI 的檔只跑了名稱那四組（只量了 Windows）
+            // .NET MAUI 的檔：每一組都跑，但只量了 Windows
             mauiNamesFiles = r.MauiNamed.Count,
             candidates = r.Candidates,
             judged = r.Judged,
