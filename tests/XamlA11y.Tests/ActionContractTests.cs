@@ -126,7 +126,39 @@ public class ActionContractTests
     public void The_csproj_version_is_not_a_real_version()
     {
         Assert.Contains("<Version>0.0.0-dev</Version>", Read("src/XamlA11y.Cli/XamlA11y.Cli.csproj"));
-        Assert.Contains("-p:Version=${{ steps.version.outputs.version }}", Read(".github/workflows/release.yml"));
+        var release = Read(".github/workflows/release.yml");
+        Assert.Equal(2, Regex.Matches(release, Regex.Escape("-p:Version=\"$XA_VERSION\"")).Count);   // build 與 pack
+        Assert.Equal(3, Regex.Matches(release, Regex.Escape("XA_VERSION: ${{ steps.version.outputs.version }}")).Count);
+    }
+
+    /// <summary>
+    /// 工作流程的 `run:` 裡不能有 `${{ }}`：那是在 shell 看到腳本之前做的文字代換，tag 名、input 這種外面來的值就成了指令。
+    /// 一律經由 `env:` 進 shell。⚠ 0.6.0 的 release.yml 把 tag 來的版本號直接寫在三個 `run:` 裡。
+    /// </summary>
+    [Theory]
+    [InlineData(".github/workflows/release.yml")]
+    [InlineData(".github/workflows/ci.yml")]
+    [InlineData("action.yml")]
+    public void No_expression_is_spliced_into_a_shell_script(string file)
+    {
+        var lines = Read(file).Split('\n');
+        var inBlock = -1;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var indent = line.Length - line.TrimStart().Length;
+            if (inBlock >= 0 && (line.Trim().Length == 0 || indent > inBlock))
+            {
+                Assert.False(line.Contains("${{", StringComparison.Ordinal), $"{file}:{i + 1}: ${{ }} inside a run: block");
+                continue;
+            }
+            inBlock = -1;
+            if (Regex.Match(line, @"^(\s*)(?:- )?run:\s*(.*)$") is { Success: true } run)
+            {
+                if (run.Groups[2].Value is "|" or ">") inBlock = run.Groups[1].Length;
+                else Assert.False(run.Groups[2].Value.Contains("${{", StringComparison.Ordinal), $"{file}:{i + 1}: ${{ }} in a run: line");
+            }
+        }
     }
 }
 

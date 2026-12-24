@@ -45,6 +45,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   現在只讀使用者層級與機器層級的 NuGet 設定。**用自己的私有來源裝這支工具的人**要把來源寫進使用者層級的設定
   （`dotnet nuget add source … --configfile ~/.nuget/NuGet/NuGet.Config`），寫在 repo 裡的不再生效。
   CI 的本機來源改寫進使用者層級，workspace 另放一份 `<clear/>` 加不存在來源的 `nuget.config`，Action 讀了它就裝不起來。
+- **release.yml 從 tag 來的版本號經由 `env:` 進 shell**：以前直接寫在三個 `run:` 裡（`${{ steps.version.outputs.version }}`），
+  tag 名可以帶 `;`、`$(`、反引號，推那樣一個 tag 就是在拿得到 NuGet OIDC 的 job 裡執行指令。NuGet 的臨時金鑰也改走 `env:`。
+  發版步驟的順序沒動。
 
 ## [0.6.0] - 2026-12-24
 

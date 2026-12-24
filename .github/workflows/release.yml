@@ -21,15 +21,25 @@ jobs:
       - id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-      # 套件推上去之前先抽好 Release 的內容：那之後才失敗就救不回來
-      - run: bash scripts/release-notes.sh "${{ steps.version.outputs.version }}" > /dev/null
+      # ⚠ 從 tag 來的值一律經由 env 進 shell，不要寫成 run: 裡的 ${{ }}：${{ }} 在 shell 看到之前就做文字代換，
+      #   而 tag 名可以帶 ; $ ( ) 與反引號（git 只擋空白與少數幾個字元），推一個那樣的 tag 就是在這個拿得到 OIDC 的 job 裡執行指令。
+      #   走 env 的話它永遠只是一個字串。（action.yml 的 inputs 同一條規則。）
 
-      - run: dotnet build XamlA11y.slnx -c Release -p:Version=${{ steps.version.outputs.version }}
+      # 套件推上去之前先抽好 Release 的內容：那之後才失敗就救不回來
+      - run: bash scripts/release-notes.sh "$XA_VERSION" > /dev/null
+        env:
+          XA_VERSION: ${{ steps.version.outputs.version }}
+
+      - run: dotnet build XamlA11y.slnx -c Release -p:Version="$XA_VERSION"
+        env:
+          XA_VERSION: ${{ steps.version.outputs.version }}
       - run: dotnet test XamlA11y.slnx -c Release --no-build
       - run: bash scripts/verify-demo.sh
       - run: bash scripts/verify-readme-facts.sh
 
-      - run: dotnet pack src/XamlA11y.Cli/XamlA11y.Cli.csproj -c Release -o ./artifacts -p:Version=${{ steps.version.outputs.version }}
+      - run: dotnet pack src/XamlA11y.Cli/XamlA11y.Cli.csproj -c Release -o ./artifacts -p:Version="$XA_VERSION"
+        env:
+          XA_VERSION: ${{ steps.version.outputs.version }}
 
       # Trusted Publishing：OIDC 換臨時金鑰，沒有長效 API key、沒有 repo secret。
       # ⚠ 釘 commit SHA，不要改回 @v1。
@@ -38,7 +48,9 @@ jobs:
         with:
           user: Cornhsu
 
-      - run: dotnet nuget push ./artifacts/*.nupkg --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --skip-duplicate
+      - run: dotnet nuget push ./artifacts/*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
 
   # GitHub Release：使用者釘確切版本，Releases 頁是看得到「這版改了什麼」的地方。內容取自 CHANGELOG。
   # 另外一個 job：推套件的那個拿得到 OIDC，不需要能寫 repo；這個能寫 repo，拿不到 OIDC。
