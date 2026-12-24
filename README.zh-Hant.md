@@ -288,7 +288,10 @@ steps:
 | [XamlFit](https://github.com/HSU-YU-MING/cornhsu-xamlfit) | 裝不裝得下（文字寬度） |
 | **XamlA11y** | 按不按得到、念不念得出來 |
 
-退出碼、Action 輸入都一樣；報告檔、artifact、PR 留言、SARIF 工具名各自分開，四支可以放在同一個 job：
+退出碼一樣；四支都有的 Action 輸入（`root`、`working-directory`、`version`、`baseline`、`fail-on`、`min-coverage`、`comment`、
+`upload-report`、`sarif`、`artifact-name`）意思也一樣。但輸入不是同一組：XamlContrast 沒有 `config`（它讀 `root` 裡那一份），
+另外多了 `strict-palette` 與 `share-stats`；XamlFit 多了 `resx`、`pseudo`、`metrics`、`export-fonts`。
+報告檔、artifact、PR 留言、SARIF 工具名各自分開，四支可以放在同一個 job：
 [docs/four-tools.md](docs/four-tools.md)；一段設定全部接上用 [cornhsu-xaml-audit](https://github.com/HSU-YU-MING/cornhsu-xaml-audit)。`AutomationProperties.Name` 背後的資源鍵不存在是 XamlKeys 的事，這支把它當成有名稱。
 
 ## 授權

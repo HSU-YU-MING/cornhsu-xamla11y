@@ -358,8 +358,11 @@ place, the JSON, Markdown and HTML reports are uploaded as an artifact, and the 
 | [XamlFit](https://github.com/HSU-YU-MING/cornhsu-xamlfit) | does it fit? (text width) |
 | **XamlA11y** | can you reach it, and can it be read out? |
 
-Same exit codes, same action inputs, separate report files, artifacts, PR comments and SARIF tools, so the
-four can run in one job: [docs/four-tools.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/four-tools.md), or in
+Same exit codes; the action inputs they share (`root`, `working-directory`, `version`, `baseline`, `fail-on`,
+`min-coverage`, `comment`, `upload-report`, `sarif`, `artifact-name`) mean the same thing in all four. They are not
+identical sets: XamlContrast has no `config` input (it reads the file inside `root`) and adds `strict-palette` and
+`share-stats`; XamlFit adds `resx`, `pseudo`, `metrics` and `export-fonts`. Report files, artifacts, PR comments and
+SARIF tools are separate, so the four can run in one job: [docs/four-tools.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/four-tools.md), or in
 one step: [cornhsu-xaml-audit](https://github.com/HSU-YU-MING/cornhsu-xaml-audit). A missing `{StaticResource}` behind an
 `AutomationProperties.Name` is XamlKeys' finding; XamlA11y treats the name as present.
 

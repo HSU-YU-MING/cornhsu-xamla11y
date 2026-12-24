@@ -37,6 +37,23 @@ public class ActionContractTests
     [Fact]
     public void The_inputs_are_the_documented_ones() => Assert.Equal(Inputs, Declared(Read("action.yml")));
 
+    /// <summary>
+    /// README 講四支的 Action 輸入時要講實話：共有的是哪幾個（就是 <see cref="Shared"/>），而且不是同一組。
+    /// ⚠ 0.6.0 寫「same action inputs」／「Action 輸入都一樣」，可是 XamlContrast 沒有 config、多了 strict-palette 與 share-stats。
+    /// </summary>
+    [Theory]
+    [InlineData("README.md", "same action inputs", "XamlContrast has no `config` input")]
+    [InlineData("README.zh-Hant.md", "Action 輸入都一樣", "XamlContrast 沒有 `config`")]
+    public void The_readme_says_which_action_inputs_the_four_share(string readme, string old, string truth)
+    {
+        var text = Read(readme);
+        Assert.DoesNotContain(old, text, StringComparison.Ordinal);
+        var at = text.IndexOf(truth, StringComparison.Ordinal);
+        Assert.True(at > 0, $"{readme} does not say how the inputs differ");
+        var paragraph = text[text.LastIndexOf("\n\n", at, StringComparison.Ordinal)..text.IndexOf("\n\n", at, StringComparison.Ordinal)];
+        Assert.All(Shared, i => Assert.Contains($"`{i}`", paragraph, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_inputs_the_family_shares_are_all_there() => Assert.Empty(Shared.Except(Declared(Read("action.yml"))));
 
