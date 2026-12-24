@@ -162,7 +162,8 @@ public static partial class Zh
     /// <summary>沒作用的 ignore（「檔:行: 為什麼」）。</summary>
     public static string Ignore(string s) => s
         .Replace("xamla11y-ignore has a commented-out element or text after it, so it does nothing (put it right before the element it is for)", "xamla11y-ignore 後面是被註解掉的元素或文字，沒有作用（要放在它管的元素正前面）", StringComparison.Ordinal)
-        .Replace("xamla11y-ignore has no reason, so it does nothing (write xamla11y-ignore: why)", "xamla11y-ignore 沒寫理由，沒有作用（寫成 xamla11y-ignore: 為什麼）", StringComparison.Ordinal);
+        .Replace("xamla11y-ignore has no reason, so it does nothing (write xamla11y-ignore: why)", "xamla11y-ignore 沒寫理由，沒有作用（寫成 xamla11y-ignore: 為什麼）", StringComparison.Ordinal)
+        .Replace("xamla11y-ignore has no element after it, so it does nothing (put it right before the element it is for)", "xamla11y-ignore 後面沒有元素，沒有作用（要放在它管的元素正前面）", StringComparison.Ordinal);
 
     private static readonly Dictionary<string, string> Plain = new(StringComparer.Ordinal)
     {

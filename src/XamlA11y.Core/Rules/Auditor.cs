@@ -313,8 +313,31 @@ public sealed class Context(Project project, AuditOptions options)
                     yield return $"{doc.File}:{LineOf(e)}";
     }
 
+    /// <summary>
+    /// 後面一個元素都沒有的 ignore（父元素的最後一個子節點、或後面只剩文字與註解）：它管不到任何東西，要警告。
+    /// ⚠ 以前哪裡都不報 —— ignore 只從元素往回找（<see cref="IgnoreOf"/>），用不到的也只看元素（<see cref="UnusedIgnores"/>），
+    ///   所以「元素刪掉了、註解留著」那種剩下的註解兩邊都看不到。四件套的規則（坑 32）：停下來的 ignore 要警告。
+    /// 每一層往前走一次、記著「最後一個元素之後」的 ignore。⚠ 不要改成從註解往後找或用 PreviousNode 往回走：
+    ///   一層幾萬個兄弟節點會變二次方（坑 40）。
+    /// </summary>
+    private void TrailingIgnores()
+    {
+        var pending = new List<XComment>();
+        foreach (var doc in Project.Docs.Concat(Project.NamesOnlyDocs).Concat(Project.AvaloniaDocs).Concat(Project.MauiDocs))
+            foreach (var container in doc.Doc.DescendantNodes().OfType<XElement>().Prepend<XContainer>(doc.Doc))
+            {
+                pending.Clear();
+                foreach (var node in container.Nodes())
+                    if (node is XElement) pending.Clear();
+                    else if (node is XComment c && ParseIgnore(c.Value) is not null) pending.Add(c);
+                foreach (var c in pending)
+                    _invalidIgnores.Add($"{doc.File}:{(c is IXmlLineInfo info && info.HasLineInfo() ? info.LineNumber : 0)}: xamla11y-ignore has no element after it, so it does nothing (put it right before the element it is for)");
+            }
+    }
+
     public AuditResult Finish()
     {
+        TrailingIgnores();
         var sorted = _findings.OrderBy(f => f.File, StringComparer.Ordinal).ThenBy(f => f.Line).ThenBy(f => f.Kind.Slug, StringComparer.Ordinal).ToList();
         var seen = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var f in sorted)

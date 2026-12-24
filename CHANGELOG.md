@@ -24,6 +24,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **.NET MAUI 的每一筆 finding 都說「on Windows」**（README 與 `rules` 一直這樣答應）：名稱那幾組的句子本來就帶，
   其餘幾組（`small-target`、`name-differs`、`mouse-only`…）的句子跟 WPF 共用，以前一個字都沒提 Windows，現在句尾補
   「(measured on Windows)」／「（在 Windows 上量的）」。只動訊息的字，判定、嚴重度、baseline 的鍵都沒變。
+- **後面沒有元素的 `xamla11y-ignore` 會警告**（父元素的最後一個子節點、後面只剩文字或註解、根元素之後）：它管不到任何東西，
+  以前 `unusedIgnores` 與 `invalidIgnores` 兩邊都看不到它（元素刪掉了、註解留著的那一種）。現在列進 `invalidIgnores`，
+  說「has no element after it」；退出碼不變。
 - `xamla11y --screen … --help` 印說明、exit 0（以前是 exit 2「unknown argument: --help」），跟 `xamla11y recording --help` 一致。
 
 ## [0.6.0] - 2026-12-24

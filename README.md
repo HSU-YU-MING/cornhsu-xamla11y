@@ -307,8 +307,8 @@ Exit codes: **0** pass · **1** findings at or above `--fail-on` · **2** usage,
 **3** result not trustworthy.
 
 To accept one element, put a comment with a reason right before it. The reason is in the reports. Other comments may sit in
-between; another element or text may not. Without a reason, or in front of text or a commented-out element, it
-does nothing and the run says so; so does one with nothing left to accept:
+between; another element or text may not. Without a reason, in front of text or a commented-out element, or with no
+element after it at all, it does nothing and the run says so; so does one with nothing left to accept:
 
 ```xml
 <!-- xamla11y-ignore: the whole row is the control, this check box only mirrors it -->
