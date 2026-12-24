@@ -37,7 +37,7 @@ Six Avalonia projects were added later (for the prefixed-root dialect fix), but 
 against a real WPF window**. Raising the number means re-running the oracle, not editing the text.
 
 The recorded answers of WPF and of NVDA ship with the tests (`tests/XamlA11y.Tests/uia-facts.json`, `nvda-facts.json`, `nvda-walk-facts.json`), so
-CI on Linux checks the same facts. "NVDA says" in the reports is only written for what was run. Narrator and JAWS were not run. Details: [WPF實測.md](WPF實測.md) (Chinese).
+CI on Linux checks the same facts. "NVDA says" in the reports is only written for what was run. Narrator was run only on the Avalonia probes and is not quoted in the reports; JAWS was not run. Details: [WPF實測.md](WPF實測.md) (Chinese).
 
 ## How much it sees
 
@@ -84,7 +84,7 @@ Out of the box, no configuration:
 | ModernWpf (library) | 298 | **76.8%** | 47 | 111 | 0 | 1 | 11 | 12 | 3 |
 | WPF-UI (library) | 229 | **99.0%** | 70 | 34 | 0 | 0 | 0 | 12 | 3 |
 
-Of the 55 public projects, 46 have WPF XAML (seven are Avalonia, exit 3; two are WinUI, exit 3 at the default `--min-coverage` because only half could be judged). The columns are findings, in pinned commits ([docs/corpus.tsv](corpus.tsv)), read with their C#: without it
+Of the 55 public projects, 46 have WPF XAML (seven are Avalonia: six exit 3 at the default `--min-coverage`, while avsamples, under FluentTheme, is judged at 91.8%; two are WinUI, exit 3 at the default `--min-coverage` because only half could be judged). The columns are findings, in pinned commits ([docs/corpus.tsv](corpus.tsv)), read with their C#: without it
 ScreenToGif is 36% instead of 99%, because `class ExtendedButton : Button` is not followed. Controls from a library nobody has told it about stay unknown until you declare them with
 [`treatAs`](config-schema.md). Resolution counts the four checks that can fail a build (names, inputs, focus,
 mouse-only); the others do not fail a build and would only flatter the number.

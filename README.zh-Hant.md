@@ -201,8 +201,8 @@ Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）上 MAUI 走的是別
 - **每條規則都跟真的比過。** 大約 21,000 個答案，對照真的 WPF 視窗、UI Automation client、像素、Axe-Windows、NVDA，沒有一個說錯。
   錄下來的答案跟著測試走，每次改動 CI 都比一遍。
 - **看到多少會講。** *可解析率* = 該有答案的元素裡，真的判得出來的比例。低於 `--min-coverage`（60）是 exit 3「結果不可信」，不是 0。
-  55 個公開專案與 3 個 App 不設定直接跑，38 個在 85% 以上；沒人說過的控制項庫是「不知道」，用 [`treatAs`](docs/config-schema.md) 宣告。
-- **報告上的「NVDA 會念」只寫跑過的。** 朗讀程式（Narrator）與 JAWS 沒跑過。
+  55 個公開專案與 3 個 App 不設定直接跑，41 個在 85% 以上；沒人說過的控制項庫是「不知道」，用 [`treatAs`](docs/config-schema.md) 宣告。
+- **報告上的「NVDA 會念」只寫跑過的。** 朗讀程式（Narrator）只對 Avalonia 的探針跑過，報告上不引用；JAWS 沒跑過。
 
 每個專案的數字：[docs/驗證.md](docs/驗證.md)。
 
@@ -260,7 +260,7 @@ steps:
       baseline: a11y-baseline.json
 ```
 
-每一筆標在那一行、Markdown 報告變成一則會原地更新的 PR 留言、JSON、Markdown、HTML 上傳成 artifact，全部出去之後最後才擋。
+每一筆標在那一行（GitHub 每一步大約只顯示前十筆，報告裡有全部）、Markdown 報告變成一則會原地更新的 PR 留言、JSON、Markdown、HTML 上傳成 artifact，全部出去之後最後才擋。
 
 | 輸入 | 預設 | |
 |---|---|---|
