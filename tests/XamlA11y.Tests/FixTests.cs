@@ -170,6 +170,31 @@ public sealed class FixTests
         Assert.Equal(0, f.Run("audit", f.Root).Exit);
     }
 
+    /// <summary>
+    /// 一個 XAML 都沒讀到、或讀到的全都讀不懂：exit 3、說理由（跟 audit 同一句），不印「left for a person: 0 finding(s)」。
+    /// ⚠ 以前三種都是 exit 0 加「0 change(s)… left for a person: 0 finding(s)」—— 什麼都沒看，卻像查過了、沒事。
+    /// </summary>
+    [Fact]
+    public void Fix_does_not_say_nothing_is_left_when_it_read_nothing()
+    {
+        using var empty = new Folder();
+        using var text = new Folder().Add("notes.txt", "hello");
+        using var broken = new Folder().Add("Main.xaml", "<Window");
+        foreach (var (f, reason) in new[] { (empty, "no .xaml or .axaml files found"), (text, "no .xaml or .axaml files found"), (broken, "no XAML file could be parsed") })
+        {
+            var run = f.Run("fix", f.Root);
+            Assert.Equal(3, run.Exit);
+            Assert.Contains(reason + " — result is not trustworthy", run.Err, StringComparison.Ordinal);
+            Assert.Equal(f.Run("audit", f.Root).Exit, run.Exit);
+            Assert.DoesNotContain("left for a person", run.Out, StringComparison.Ordinal);
+            Assert.Equal("", run.Out);
+        }
+        Assert.Contains("XAML 檔都讀不懂，結果不可信", broken.Run("fix", broken.Root, "--lang", "zh-Hant").Err, StringComparison.Ordinal);
+        // 讀得到一份就照常：沒東西可改是 exit 0
+        using var good = Kit.Good().Add("Broken.xaml", "<Window");
+        Assert.Equal(0, good.Run("fix", good.Root).Exit);
+    }
+
     [Theory]
     [InlineData("--json", "x.json")]
     [InlineData("--baseline", "x.json")]

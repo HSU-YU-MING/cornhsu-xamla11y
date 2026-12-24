@@ -15,6 +15,15 @@ public static class Trust
     /// </summary>
     public const double MinAnalysedShare = 10;
 
+    /// <summary>
+    /// 一個 XAML 都沒讀到、或讀到的全都讀不懂：回那一句；不是這兩種回 null。
+    /// <c>audit</c> 的 <see cref="Why(AuditResult, double, Lang)"/> 與 <c>fix</c> 共用這兩句，免得兩邊說法漂開。
+    /// </summary>
+    public static string? NothingRead(int files, int parseErrors, Lang lang) =>
+        files == 0 ? lang.T("no .xaml or .axaml files found — result is not trustworthy", "找不到 .xaml 或 .axaml 檔，結果不可信")
+        : parseErrors == files ? lang.T("no XAML file could be parsed — result is not trustworthy", "XAML 檔都讀不懂，結果不可信")
+        : null;
+
     public static string? Why(RecordingResult r, Lang lang)
     {
         if (r.CaptureFailed > 0)
@@ -31,7 +40,7 @@ public static class Trust
         string Say(string en, string zh) => lang.T(en + " — result is not trustworthy", zh + "，結果不可信");
         // ⚠ 兩種副檔名都講出來。只說 .xaml 的時候，一個 Avalonia 專案（全是 .axaml）的使用者
         //   會以為工具沒去找 —— 而事實上找了、那裡真的沒有，兩種情形的下一步完全不同
-        if (r.Files == 0) return Say("no .xaml or .axaml files found", "找不到 .xaml 或 .axaml 檔");
+        if (r.Files == 0) return NothingRead(r.Files, r.ParseErrors.Count, lang);
         // ⚠ 以前這裡要求「**全部**都不是 WPF」才擋，所以 99% 是別的框架的 repo 照樣過。
         //   一個 591 個檔的 Avalonia repo 裡混 3 個 WPF 測試用的檔，就足以讓這道門不開火 ——
         //   而剩下那 3 個檔答得出來，不代表這個答案講得了這個專案。
@@ -150,7 +159,7 @@ public static class Trust
                 : Say(string.Create(inv, $"only {100.0 * analysed / r.Files:F1}% of the {r.Files} XAML file(s) is {what}{Only("", "")}"),
                       string.Create(inv, $"{r.Files} 個 XAML 檔只有 {100.0 * analysed / r.Files:F1}% 是 {what}{Only("", "")}"));
         }
-        if (r.ParseErrors.Count == r.Files) return Say("no XAML file could be parsed", "XAML 檔都讀不懂");
+        if (r.ParseErrors.Count == r.Files) return NothingRead(r.Files, r.ParseErrors.Count, lang);
         var wpf = analysed;
         if (minCoverage > 0 && 100.0 * (wpf - r.ParseErrors.Count) / wpf < minCoverage)
             return Say(string.Create(inv, $"{r.ParseErrors.Count} of {wpf} XAML file(s) could not be parsed, above what --min-coverage {minCoverage:0.#}% allows"), string.Create(inv, $"{wpf} 個 XAML 檔有 {r.ParseErrors.Count} 個讀不懂，超過 --min-coverage {minCoverage:0.#}% 容許的"));

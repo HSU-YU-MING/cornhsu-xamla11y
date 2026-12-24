@@ -23,10 +23,19 @@ internal static class FixCommand
         if (Setup.Load(opts, stderr) is not { } setup) return 2;
         var lang = setup.Lang;
 
+        // ⚠ 一個 XAML 都沒讀到、或讀到的全都讀不懂：照 audit 的說法 exit 3。以前印「0 change(s)… left for a person: 0 finding(s)」、
+        //   exit 0 —— 「沒有要人改的」是一句清白證明，而這次什麼都沒看。fix 不是閘門，但那句話會被當成閘門的答案讀。
+        var project = setup.LoadProject(opts);
+        if (Trust.NothingRead(project.FilesScanned, project.ParseErrors.Count, lang) is { } nothing)
+        {
+            stderr.WriteLine(Text.Safe(nothing));
+            return 3;
+        }
+
         IReadOnlySet<string>? only = null;
         if (opts.Only.Count > 0)
         {
-            var (files, missing) = Target.Files(opts, setup.LoadProject(opts));
+            var (files, missing) = Target.Files(opts, project);
             if (missing is not null) { stderr.WriteLine(Text.Safe(missing)); return 2; }
             only = files;
         }

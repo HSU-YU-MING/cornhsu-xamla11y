@@ -12,6 +12,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **`audit` 的輸出路徑撞到自己的輸入就 exit 2**：`--json`／`--sarif`／`--md`／`--html`／`--write-baseline` 指到 `--baseline`、
   `--config`、或根目錄那份 `xamla11y.config.json`（不存在也算 —— 寫在那裡的報告下一次會被當成設定檔讀），或兩個輸出指到同一個檔。
   以前 `--baseline b.json --json b.json` 回 0、把 baseline 換成報告，下一次就 exit 2。紀錄入口本來就擋，現在兩個入口一樣。
+- **`fix` 一個 XAML 都沒讀到、或讀到的全都讀不懂時 exit 3**，理由跟 `audit` 同一句（`no .xaml or .axaml files found`／
+  `no XAML file could be parsed — result is not trustworthy`）。以前印「0 change(s)… left for a person: 0 finding(s)」、exit 0，
+  像是查過了、沒事。讀得到任何一份就照舊（沒東西可改還是 exit 0）。
 
 ### Fixed
 - `xamla11y --screen … --help` 印說明、exit 0（以前是 exit 2「unknown argument: --help」），跟 `xamla11y recording --help` 一致。
