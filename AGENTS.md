@@ -2139,6 +2139,8 @@ Narrator 沒有自動化 API（guidepup 不支援）。試過、不行的：**�
 3. `powershell -NoProfile -STA -ExecutionPolicy Bypass -File prototype/AvaloniaWinBridge/narrator-avalonia.ps1 -ProbeExe <macprobe.exe> -Winuia <winuia.exe> -Out <輸出.json>`。
    剪貼簿上的文字會先存起來、跑完放回去；圖片或檔案放不回去，所以預設拒絕（exit 2），加 `-DiscardClipboard` 才會清掉它。
    Narrator 已經在跑 exit 2；視窗叫不到前景 exit 3；焦點跑掉 exit 4；Narrator 沒起來 exit 5；**念到通知 exit 6、什麼都不寫**。
+   ⚠ **結束時用 Narrator 自己的快捷鍵關它（Insert+Esc），再查一次程序還在不在**；還在就在 stderr 大聲說、不回 0（寫完了是 exit 7）——
+   `Kill()` 會被拒（權限），以前的 `try { $p.Kill() } catch {}` 把錯吞掉，Narrator 開了一整天。跑完一定看一眼 stderr。
 4. 跑完 `git diff` 看念法有沒有變（`pid` 每次不同）。
 
 ⚠ **念到通知就停，不要手改紀錄**：第一次試跑，一站混進了 Windows 通知（那次是 Claude app 自己的通知標題）。那種內容不能進 repo，

@@ -20,7 +20,9 @@ param(
 # Keys are sent only while the probe window is the foreground window; if focus leaves it, the script stops pressing.
 # It speaks and takes focus; it needs an interactive desktop; it is not for CI. Exit codes:
 #   0 written, 2 cannot start (Narrator already running, clipboard not text), 3 probe window not ready or not in front,
-#   4 focus left the probe window, 5 Narrator did not start, 6 a notification was spoken (nothing written), 9 exception.
+#   4 focus left the probe window, 5 Narrator did not start, 6 a notification was spoken (nothing written),
+#   7 written, but Narrator could not be turned off (it says so on stderr; turn it off by hand), 9 exception.
+# Any other code is kept when Narrator cannot be turned off; the stderr warning is printed either way.
 # Turn on Do Not Disturb first: Narrator reads notifications aloud and they land in the copied phrase.
 $ErrorActionPreference = 'Stop'
 if (-not [IO.Path]::IsPathRooted($Out)) { $Out = Join-Path (Get-Location).Path $Out }
@@ -64,9 +66,29 @@ $t0 = Get-Date
 $stops = New-Object System.Collections.Generic.List[object]
 $dropped = 0
 
+function Stop-Narrator {
+  # Kill() is refused (Narrator runs with more rights than this script), and the old try/catch swallowed that and
+  # left Narrator talking for a whole day. Narrator's own shortcut turns it off: Narrator key (Insert, extended) + Esc.
+  # Then look again; if it is still there, say so loudly and do not return success (CLAUDE.md, the section on what Narrator really says).
+  # Returns $true when no Narrator is left running.
+  for ($try = 0; $try -lt 2 -and @(Get-Process Narrator -ErrorAction SilentlyContinue).Count -gt 0; $try++) {
+    [NarratorKeys]::Down(0x2D, $true); [NarratorKeys]::Down(0x1B, $false)
+    [NarratorKeys]::Up(0x1B, $false); [NarratorKeys]::Up(0x2D, $true)
+    for ($i = 0; $i -lt 20 -and @(Get-Process Narrator -ErrorAction SilentlyContinue).Count -gt 0; $i++) { Start-Sleep -Milliseconds 500 }
+  }
+  return (@(Get-Process Narrator -ErrorAction SilentlyContinue).Count -eq 0)
+}
+
 function Stop-All($code, $why) {
   if ($why) { [Console]::Error.WriteLine($why) }
-  foreach ($p in @(Get-Process | Where-Object { $_.ProcessName -match 'Narrator' -and $_.StartTime -ge $t0 })) { try { $p.Kill() } catch {} }
+  $narratorOff = $true
+  if (@(Get-Process | Where-Object { $_.ProcessName -eq 'Narrator' -and $_.StartTime -ge $t0 }).Count -gt 0) { $narratorOff = Stop-Narrator }
+  if (-not $narratorOff) {
+    [Console]::Error.WriteLine('')
+    [Console]::Error.WriteLine('!!! NARRATOR IS STILL RUNNING. Turn it off now: Insert+Esc (or Ctrl+Win+Enter). !!!')
+    [Console]::Error.WriteLine('')
+    if ($code -eq 0) { $code = 7 }
+  }
   Set-Content "$peers.quit" ''
   Start-Sleep 2
   try { if (-not $probe.HasExited) { $probe.Kill() } } catch {}
