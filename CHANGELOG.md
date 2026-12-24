@@ -3,6 +3,60 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Upgrading
+- **`-h`／`--help` 只在旗標的位置才算說明**：以前參數裡**任何位置**出現這兩個字（連某個旗標的值、`--` 之後的路徑都算）
+  就印說明、exit 0、什麼都沒稽核 —— `audit . --exclude -h` 對一個有 fail 的專案回 0。現在 `--exclude -h` 是排除名字含 `-h` 的檔，
+  `audit -- --help` 是稽核一個叫 `--help` 的資料夾，`--title --help` 是用法錯誤（exit 2，`--title needs a value`）。
+- **`audit` 的輸出路徑撞到自己的輸入就 exit 2**：`--json`／`--sarif`／`--md`／`--html`／`--write-baseline` 指到 `--baseline`、
+  `--config`、或根目錄那份 `xamla11y.config.json`（不存在也算 —— 寫在那裡的報告下一次會被當成設定檔讀），或兩個輸出指到同一個檔。
+  以前 `--baseline b.json --json b.json` 回 0、把 baseline 換成報告，下一次就 exit 2。紀錄入口本來就擋，現在兩個入口一樣。
+- **`fix` 一個 XAML 都沒讀到、或讀到的全都讀不懂時 exit 3**，理由跟 `audit` 同一句（`no .xaml or .axaml files found`／
+  `no XAML file could be parsed — result is not trustworthy`）。以前印「0 change(s)… left for a person: 0 finding(s)」、exit 0，
+  像是查過了、沒事。讀得到任何一份就照舊（沒東西可改還是 exit 0）。
+- **`recording` 的情境清單照四件套的共同規則讀**（XamlAudit 的 `scenario.schema.json`）：`scenarioFormatVersion` 沒有或不是 1 → exit 2
+  （以前不看，版本 2 照讀）；`requiredRules.XamlA11y` 點名這一版沒有的規則 → exit 2，訊息點名是哪一條（以前不看，`["made-up"]` 照樣 exit 0）。
+  能點名的只有紀錄入口的三條（`recorded-missing-name`、`task-node-unreachable`、`dialog-focus-not-restored`），靜態規則在這個入口不跑，點名也是 exit 2。
+  別支工具的 `requiredRules` 與 `controls` 欄位不看。**升級要做的事：情境清單加一行 `"scenarioFormatVersion": 1`**（demo 那份已經加了）。
+
+### Fixed
+- `--help` 不再說「Only WPF XAML is checked」：`audit` 讀 WPF、WinUI／UWP、Avalonia、.NET MAUI（同一支的 `rules` 一直是這樣說的），
+  目標清單補上 `.vbproj`、`.slnx`、`.axaml`，並寫明 `walk` 與 `fix` 只讀 WPF。README 兩份的 `fix`、`walk` 兩節也補上這一句。
+- **`fix` 只改 WPF 的檔**：WinUI 的頁跟 WPF 用同一個預設命名空間 URI，以前上面寫了 WPF 形狀的 `ToolTip`、`Label` 就會被提議接上
+  WPF 的修法（修法只對 WPF 驗過）。現在 WinUI、Avalonia、.NET MAUI 的 finding 一律留在「剩下要人改的」。
+- **.NET MAUI 的每一筆 finding 都說「on Windows」**（README 與 `rules` 一直這樣答應）：名稱那幾組的句子本來就帶，
+  其餘幾組（`small-target`、`name-differs`、`mouse-only`…）的句子跟 WPF 共用，以前一個字都沒提 Windows，現在句尾補
+  「(measured on Windows)」／「（在 Windows 上量的）」。只動訊息的字，判定、嚴重度、baseline 的鍵都沒變。
+- **後面沒有元素的 `xamla11y-ignore` 會警告**（父元素的最後一個子節點、後面只剩文字或註解、根元素之後）：它管不到任何東西，
+  以前 `unusedIgnores` 與 `invalidIgnores` 兩邊都看不到它（元素刪掉了、註解留著的那一種）。現在列進 `invalidIgnores`，
+  說「has no element after it」；退出碼不變。
+- **`--screen` 可以給好幾次**（四件套一致：同一個情境的每個組合一份）：每一份各自判、各自印（前面標檔名），退出碼取最糟的。
+  以前第二個 `--screen` 是「--screen was given twice」、exit 2。好幾份時 `--json`、`--write-baseline`、`--prune-baseline` 是用法錯誤
+  （報告與 baseline 的形狀是一份紀錄；baseline 的鍵不帶組合），`--baseline` 照收；不同資料夾、其中有設定檔時要給 `--config`。
+  只有一份時輸出一個字都沒變。`docs/recordings.md` 補上旗標寫法、設定檔在畫面檔的資料夾找。
+- `recording --write-baseline` 跟 `audit` 說同一套話：寫了就說「wrote baseline with N known finding(s) → 檔」；結果不可信時
+  stderr 說理由與「baseline not written」、stdout 不印報告、exit 3、不寫（以前成功時一個字都不印，不可信時印了報告卻不說沒寫）。
+- `xamla11y --screen … --help` 印說明、exit 0（以前是 exit 2「unknown argument: --help」），跟 `xamla11y recording --help` 一致。
+
+### Security
+- **GitHub Action 在 `$RUNNER_TEMP` 底下的空資料夾裡裝工具**，不在 workspace 裡：`dotnet tool install` 會讀目前資料夾往上每一層的
+  `nuget.config`，而 workspace 是被稽核的 repo —— PR 帶進來的一份 `nuget.config` 可以把 `Cornhsu.XamlA11y` 換成別的來源的同名套件。
+  現在只讀使用者層級與機器層級的 NuGet 設定。**用自己的私有來源裝這支工具的人**要把來源寫進使用者層級的設定
+  （`dotnet nuget add source … --configfile ~/.nuget/NuGet/NuGet.Config`），寫在 repo 裡的不再生效。
+  CI 的本機來源改寫進使用者層級，workspace 另放一份 `<clear/>` 加不存在來源的 `nuget.config`，Action 讀了它就裝不起來。
+- **release.yml 從 tag 來的版本號經由 `env:` 進 shell**：以前直接寫在三個 `run:` 裡（`${{ steps.version.outputs.version }}`），
+  tag 名可以帶 `;`、`$(`、反引號，推那樣一個 tag 就是在拿得到 NuGet OIDC 的 job 裡執行指令。NuGet 的臨時金鑰也改走 `env:`。
+  發版步驟的順序沒動。
+- **連結的專案檔不讀**：判斷 .NET MAUI 專案有沒有把 Windows 當目標時，以前會跟著符號連結讀 `*.csproj`。PR 放一個連到 repo 外面、
+  寫了 `-windows` 的連結，就能讓只出手機的專案拿 Windows 的量測算進分母（假綠燈），或指到 `/dev/zero`。現在跟 XAML 檔一樣，連結不讀。
+- **報告上的 commit：`.git` 檔指到的網路路徑，每一種寫法都不碰**。以前只擋開頭兩個分隔符（`\\server`、`//server`），
+  `gitdir: \??\UNC\server\share\x` 會過，然後替使用者連到那台伺服器（Windows 會送出帳號）。現在開頭是分隔符、第二個字是分隔符或 `?`
+  （`\\?\UNC\`、`\??\UNC\`、`\\.\`）一律不讀，組合之後的完整路徑也再看一次。這支讀進來的路徑只有這一處來自被掃的專案
+  （設定檔沒有路徑欄位，紀錄入口只開命令列給的檔）。
+- **一份 XAML 最多 8 MiB**：以前沒有上限，多大都整份讀進記憶體。超過的當成讀不懂的那一種（算進 `parseErrors`、說「larger than 8 MiB」），
+  只有它的話 exit 3。公開語料 8,321 份裡最大的一份約 1 MiB（HandyControl 產生的 `Theme.xaml`），8 倍的餘裕；跟紀錄入口每份輸入的上限同一個數字。
+
 ## [0.6.0] - 2026-12-24
 
 ### Upgrading

@@ -143,12 +143,15 @@ It connects what is already there: the `Label` that points at the field (`Labele
 `ToolTip`. Only attributes are added; formatting, encoding and line ends stay. Every change is audited again in memory first, and one that does not
 help, or causes something else, is dropped. What it is not sure of it leaves alone: a text that code or a trigger changes, two texts, a sentence, a shortcut.
 `--guess` also takes the text in front of a field and bound texts: read the diff.
+`fix` changes **WPF files only**; on WinUI, Avalonia and .NET MAUI files it makes no change, and those findings stay in
+"left for a person". When it reads no XAML at all, or none it can parse, it exits 3 with the same reason `audit` gives.
 
 ## Walking a window
 
 `xamla11y walk Views/Main.xaml` lists where Tab stops, in order: the line, the name, what NVDA reads, what is wrong there, and
 where Tab goes in and does not come out. The order was compared with real WPF windows, case by case. What templates, code and data add
-is not in it; what depends on them is marked `?`.
+is not in it; what depends on them is marked `?`. `walk` reads **WPF files only**: a WinUI, Avalonia or .NET MAUI file gives
+exit 2 (`not WPF`).
 
 ## Which frameworks it reads
 
@@ -304,8 +307,8 @@ Exit codes: **0** pass · **1** findings at or above `--fail-on` · **2** usage,
 **3** result not trustworthy.
 
 To accept one element, put a comment with a reason right before it. The reason is in the reports. Other comments may sit in
-between; another element or text may not. Without a reason, or in front of text or a commented-out element, it
-does nothing and the run says so; so does one with nothing left to accept:
+between; another element or text may not. Without a reason, in front of text or a commented-out element, or with no
+element after it at all, it does nothing and the run says so; so does one with nothing left to accept:
 
 ```xml
 <!-- xamla11y-ignore: the whole row is the control, this check box only mirrors it -->
@@ -355,8 +358,11 @@ place, the JSON, Markdown and HTML reports are uploaded as an artifact, and the 
 | [XamlFit](https://github.com/HSU-YU-MING/cornhsu-xamlfit) | does it fit? (text width) |
 | **XamlA11y** | can you reach it, and can it be read out? |
 
-Same exit codes, same action inputs, separate report files, artifacts, PR comments and SARIF tools, so the
-four can run in one job: [docs/four-tools.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/four-tools.md), or in
+Same exit codes; the action inputs they share (`root`, `working-directory`, `version`, `baseline`, `fail-on`,
+`min-coverage`, `comment`, `upload-report`, `sarif`, `artifact-name`) mean the same thing in all four. They are not
+identical sets: XamlContrast has no `config` input (it reads the file inside `root`) and adds `strict-palette` and
+`share-stats`; XamlFit adds `resx`, `pseudo`, `metrics` and `export-fonts`. Report files, artifacts, PR comments and
+SARIF tools are separate, so the four can run in one job: [docs/four-tools.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/four-tools.md), or in
 one step: [cornhsu-xaml-audit](https://github.com/HSU-YU-MING/cornhsu-xaml-audit). A missing `{StaticResource}` behind an
 `AutomationProperties.Name` is XamlKeys' finding; XamlA11y treats the name as present.
 

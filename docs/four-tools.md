@@ -33,12 +33,36 @@ With other versions, or only some of them: call each tool's own action (its READ
 `xamlcontrast.config.json`, `xamlkeys.config.json`, `xamlfit.config.json` and `xamla11y.config.json` live side
 by side. Each tool reads only its own.
 
+Where each tool looks for it when you check a recorded screen (`--screen`) without `--config`:
+
+| | config with `--screen` |
+|---|---|
+| XamlContrast | the current folder |
+| XamlKeys | the scan root |
+| XamlFit | none: `--screen` does not take `--config` |
+| XamlA11y | the folder of the screen file; with several `--screen` files in different folders, give `--config` if any of them has one |
+
+Whether the rule catalogue (`--rules`) takes `--config` splits the four in two camps: XamlContrast and XamlKeys parse
+`--rules` with their other flags and accept `--config` next to it; XamlFit and XamlA11y take only `--lang` and refuse
+anything else with exit 2, so the catalogue always shows the built-in defaults.
+
+## `--exclude`
+
+All four skip the files whose path contains the text. They differ in what else that file stops counting for:
+
+| | an excluded file is |
+|---|---|
+| XamlContrast | not audited, but its styles and resources are still read, so a style it defines still colours the files that are audited |
+| XamlKeys | not read at all, its styles and resources included |
+| XamlFit | not read at all, its styles and resources included |
+| XamlA11y | not read at all: its styles, and the `.cs` and `.resw` files under it, do not count; an implicit `Button` style in an excluded `App.xaml` that sets `AutomationProperties.Name` no longer names the buttons |
+
 ## Ignore comments on the same element
 
 Each tool has its own comment and each needs a reason: `xamlcontrast-ignore`, `xamlkeys-ignore`,
 `xamlfit-ignore`, `xamla11y-ignore`.
 
-Put one comment per tool in front of the element, in any order:
+One comment per tool, in front of the element in any order, works for all four:
 
 ```xml
 <!-- xamlcontrast-ignore: decorative -->
@@ -46,13 +70,26 @@ Put one comment per tool in front of the element, in any order:
 <TextBlock Text="»" Foreground="#DDDDDD" MouseLeftButtonUp="OnOpen"/>
 ```
 
-The four tools look for their comment the same way:
+Where the comment can be is the same for all four:
 
 - Other comments and processing instructions in between are skipped. Content is not: an element, text, or a
   commented-out element (a comment that starts with `<`). A comment in front of that was about that.
 - A comment that stops at text or at a commented-out element does nothing, and the run says so. So does one
   without a reason.
 - With several comments of the same tool on one element, the closest one decides.
+
+How the comment itself is written is not the same. Write the safe form, lowercase `xamlXXX-ignore: reason` with the
+reason in the same comment, and it works everywhere:
+
+| | case | colon before the reason | reason | several tools in one comment |
+|---|---|---|---|---|
+| XamlContrast | lowercase only | required | on the same line; `ignore.requireReason: false` in its config turns the requirement off | no: the comment holds only its own marker and reason |
+| XamlKeys | any case | optional | required; everything after the marker is the reason | only with its marker first, and the rest of the comment is then its reason |
+| XamlFit | lowercase only | optional | required; it runs to the next `xaml…-ignore:` marker | yes |
+| XamlA11y | lowercase only | required: without it there is no reason and the comment does nothing | required; it runs to the next `xaml…-ignore` marker, so one comment can carry several tools' markers (`xamlfit-ignore: fixed; xamla11y-ignore: decorative`) | yes |
+
+XamlA11y also warns about a comment with no element after it at all (the last thing inside its parent, or only text and
+comments after it).
 
 This needs XamlContrast 1.9.0, XamlKeys 0.4.0 and XamlFit 0.13.0 or later. XamlContrast 1.8.3 and XamlFit 0.12.0
 only look at the comment closest to the element, so of two that are stacked the further one has no effect; XamlKeys

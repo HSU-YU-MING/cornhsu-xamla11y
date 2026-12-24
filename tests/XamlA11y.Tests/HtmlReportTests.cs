@@ -188,6 +188,41 @@ public sealed class HtmlReportTests
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
     }
 
+    /// <summary>
+    /// 網路與裝置路徑的每一種寫法都不碰：開頭是分隔符、第二個字是分隔符或 <c>?</c>。
+    /// ⚠ 以前只擋開頭兩個分隔符，<c>\??\UNC\server\share</c> 會過（.NET 把 <c>\??\</c> 原樣交給系統 = 連網路）。
+    /// 組合之後的完整路徑也再看一次。TEST-NET 的位址（192.0.2.1）連不到，所以真的去連會拖到逾時 —— 也量時間。
+    /// </summary>
+    [Theory]
+    [InlineData(@"\??\UNC\192.0.2.1\share\x")]
+    [InlineData(@"\\?\UNC\192.0.2.1\share\x")]
+    [InlineData(@"\\.\UNC\192.0.2.1\share\x")]
+    [InlineData(@"\\.\pipe\x")]
+    [InlineData(@"//?/UNC/192.0.2.1/share/x")]
+    [InlineData(@"\/192.0.2.1/share/x")]
+    [InlineData(@"/\192.0.2.1\share\x")]
+    [InlineData(@"\\192.0.2.1\share\x")]
+    public void A_git_file_that_points_at_the_network_in_any_spelling(string path)
+    {
+        Assert.True(ReportInfo.IsNetworkOrDevice(path));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal("", ReportInfo.Local(Path.GetTempPath(), path));
+        using var f = new Folder().Add(".git", "gitdir: " + path);
+        Assert.Null(ReportInfo.For(f.Root, null).Commit);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
+    }
+
+    [Theory]
+    [InlineData(@"C:\repo\.git", false)]
+    [InlineData(@"..\repo\.git", false)]
+    [InlineData("/home/u/repo/.git", false)]
+    [InlineData("?x", false)]
+    [InlineData(@"\repo", false)]
+    [InlineData(@"\?", true)]
+    [InlineData("//", true)]
+    public void Only_a_separator_followed_by_a_separator_or_question_mark_is_network_shaped(string path, bool network) =>
+        Assert.Equal(network, ReportInfo.IsNetworkOrDevice(path));
+
     [Theory]
     [InlineData("ref: ../../secret.txt")]
     [InlineData("ref: refs/../../secret.txt")]

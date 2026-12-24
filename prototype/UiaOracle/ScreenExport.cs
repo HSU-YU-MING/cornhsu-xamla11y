@@ -53,7 +53,7 @@ internal static partial class WindowCheck
         public int TextMeasured, TextUnowned, TextSeveral, TextInlines, TextFontless, TextTainted, TextNotDrawn, TextLineBreaks, TextDisagree, TextRuns;
     }
 
-    /// <summary>uiaoracle export-screen &lt;專案資料夾&gt; &lt;manifest.json&gt; &lt;輸出資料夾&gt; [--focus] [--colours] [--text]</summary>
+    /// <summary>uiaoracle export-screen &lt;專案資料夾&gt; &lt;manifest.json&gt; &lt;輸出資料夾&gt; [--focus] [--colours] [--text] [--lookups]</summary>
     public static int ExportScreens(string[] args)
     {
         var root = args[0];

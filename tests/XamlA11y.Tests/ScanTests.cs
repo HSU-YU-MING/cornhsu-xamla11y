@@ -74,6 +74,29 @@ public sealed class ScanTests
         Assert.Contains("'Title'", p.Run("audit", p.Root).Out, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 一份 XAML 最多 8 MiB（語料最大的一份約 1 MiB，理由寫在 SafeXml.MaxBytes）：剛好 8 MiB 照讀，多一個位元組就是讀不懂的那一種，
+    /// 說為什麼、算進 parseErrors；只有那一份時 exit 3。⚠ 0.6.0 沒有上限，多大都整份讀進記憶體。
+    /// </summary>
+    [Fact]
+    public void A_xaml_file_over_8_MiB_is_a_parse_error_that_says_why()
+    {
+        const int cap = 8 * 1024 * 1024;
+        var window = Kit.Window("<Button/>");
+        using var p = new Folder()
+            .Add("Exact.xaml", window + new string(' ', cap - System.Text.Encoding.UTF8.GetByteCount(window)))
+            .Add("Over.xaml", window + new string(' ', cap - System.Text.Encoding.UTF8.GetByteCount(window) + 1));
+        Assert.Equal(cap, new FileInfo(p.At("Exact.xaml")).Length);
+        var r = p.Audit();
+        Assert.Equal(["Over.xaml"], r.ParseErrors);
+        Assert.Single(r.Findings);                        // Exact.xaml 照讀：沒有名稱的那顆鈕
+        var run = p.Run("audit", p.Root);
+        Assert.Contains("larger than 8 MiB", run.Out + run.Err, StringComparison.Ordinal);
+
+        File.Delete(p.At("Exact.xaml"));
+        Assert.Equal(3, p.Run("audit", p.Root).Exit);
+    }
+
     [Fact]
     public void Linked_files_are_not_read()
     {

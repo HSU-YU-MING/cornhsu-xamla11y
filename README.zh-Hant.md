@@ -104,11 +104,14 @@ xamla11y fix ./src --write    # 真的改：先 commit，改完看 diff
 接的是已經在那裡的：指到輸入框的 `Label`（用 `LabeledBy`）、按鈕畫面上唯一的那段字、短的 `ToolTip`。只加屬性，縮排、編碼、換行都不動。
 每一處先在記憶體裡重新稽核，沒有用的、弄出別的問題的就不改。不確定的不接：程式碼或觸發器會換的字、兩段字、一整句說明、快速鍵。
 `--guess` 連欄位前面那段字、綁定的字也接：那是猜的，要看過 diff。
+`fix` **只改 WPF 的檔**；WinUI、Avalonia、.NET MAUI 的檔一處都不改，那些 finding 留在「剩下要人改的」。
+一個 XAML 都沒讀到、或讀到的全都讀不懂時 exit 3，理由跟 `audit` 同一句。
 
 ## 走一遍畫面
 
 `xamla11y walk Views/Main.xaml` 照順序列出按 Tab 停在哪裡：第幾行、名稱、NVDA 怎麼念、那裡有什麼問題、哪裡 Tab 進去就出不來。
 順序跟真的 WPF 視窗逐案比過。範本、程式碼、資料加進來的不在裡面，要看它們的標成 `?`。
+`walk` **只讀 WPF 的檔**：WinUI、Avalonia、.NET MAUI 的檔是 exit 2（`not WPF`）。
 
 ## 它讀哪些框架
 
@@ -236,7 +239,7 @@ Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）上 MAUI 走的是別
 退出碼：**0** 通過 · **1** 有 `--fail-on` 以上的 · **2** 用法、設定或輸入錯誤 · **3** 結果不可信。
 
 要放過一個元素，在它前面寫註解，**理由必填**，沒寫理由等於沒寫。中間可以隔別的註解，不能隔別的元素或文字。
-理由會列在報告上。沒寫理由、或停在文字、被註解掉的元素前面的沒有作用，執行時會講出來；已經沒有東西要放過的也會講：
+理由會列在報告上。沒寫理由、停在文字或被註解掉的元素前面、或後面根本沒有元素的沒有作用，執行時會講出來；已經沒有東西要放過的也會講：
 
 ```xml
 <!-- xamla11y-ignore: 整列才是控制項，這個核取方塊只是顯示狀態 -->
@@ -285,7 +288,10 @@ steps:
 | [XamlFit](https://github.com/HSU-YU-MING/cornhsu-xamlfit) | 裝不裝得下（文字寬度） |
 | **XamlA11y** | 按不按得到、念不念得出來 |
 
-退出碼、Action 輸入都一樣；報告檔、artifact、PR 留言、SARIF 工具名各自分開，四支可以放在同一個 job：
+退出碼一樣；四支都有的 Action 輸入（`root`、`working-directory`、`version`、`baseline`、`fail-on`、`min-coverage`、`comment`、
+`upload-report`、`sarif`、`artifact-name`）意思也一樣。但輸入不是同一組：XamlContrast 沒有 `config`（它讀 `root` 裡那一份），
+另外多了 `strict-palette` 與 `share-stats`；XamlFit 多了 `resx`、`pseudo`、`metrics`、`export-fonts`。
+報告檔、artifact、PR 留言、SARIF 工具名各自分開，四支可以放在同一個 job：
 [docs/four-tools.md](docs/four-tools.md)；一段設定全部接上用 [cornhsu-xaml-audit](https://github.com/HSU-YU-MING/cornhsu-xaml-audit)。`AutomationProperties.Name` 背後的資源鍵不存在是 XamlKeys 的事，這支把它當成有名稱。
 
 ## 授權

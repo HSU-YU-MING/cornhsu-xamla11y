@@ -118,6 +118,31 @@ public sealed class CliTests
         Assert.Equal(2, f.Run("rules", "extra").Exit);
     }
 
+    /// <summary>
+    /// `--help` 不能說「只查 WPF」：audit 讀 WPF、WinUI／UWP、Avalonia、.NET MAUI，目標清單要列出 `Target` 收的每一種副檔名，
+    /// 而且要講清楚 walk 與 fix 只讀 WPF。⚠ 0.6.0 的 `--help` 還印著「Only WPF XAML is checked.」，跟同一支的 `rules` 互相矛盾
+    /// （坑 127 的同一個形狀：手寫的框架句子在 Usage.cs 裡漂掉）。
+    /// </summary>
+    [Fact]
+    public void The_usage_names_every_framework_and_every_target_it_takes()
+    {
+        using var f = new Folder();
+        var help = f.Run("--help").Out;
+        Assert.DoesNotContain("Only WPF XAML is checked", help, StringComparison.Ordinal);
+        foreach (var framework in (string[])["WPF", "WinUI/UWP", "Avalonia", ".NET MAUI"])
+            Assert.Contains(framework, help.Split('\n')[0], StringComparison.Ordinal);
+        var auditLine = help.Split('\n').Single(l => l.Contains("xamla11y audit <", StringComparison.Ordinal));
+        var listed = System.Text.RegularExpressions.Regex.Matches(auditLine, @"\.[a-z]+\b").Select(m => m.Value).ToArray();
+        Assert.Equal([".csproj", ".vbproj", ".sln", ".slnx", ".xaml", ".axaml"], listed);
+        Assert.Contains("walk and fix read WPF files only", help, StringComparison.Ordinal);
+        // 每一種列出來的副檔名真的收（不是 exit 2「not a folder, project or XAML file」）
+        foreach (var ext in (string[])[".csproj", ".vbproj", ".sln", ".slnx", ".xaml", ".axaml"])
+        {
+            f.Add("x" + ext, ext.EndsWith("xaml", StringComparison.Ordinal) ? Kit.Window("<Button Content=\"Save\"/>") : "<Project/>");
+            Assert.DoesNotContain("not a folder, project or XAML file", f.Run("audit", f.At("x" + ext)).Err, StringComparison.Ordinal);
+        }
+    }
+
     [Theory] // ⚠ 框架那一節要跟「它找什麼」在同一個地方：使用者問一次就該知道這支讀不讀
              // 他的專案。兩種語言都要有 —— 這支的規則目錄是雙語的，漏一邊等於那一邊的
              // 使用者看不到這件事
@@ -466,6 +491,11 @@ public sealed class CliTests
     [InlineData("fix", "-h")]
     [InlineData("recording", "-h")]
     [InlineData("recording", "--help")]
+    [InlineData("recording", "s.json", "f.json", "e.json", "--help")]
+    // 四支共用的旗標寫法也要認說明（以前是 exit 2「unknown argument: --help」，跟 recording --help 不一致）
+    [InlineData("--screen", "s.json", "--expect-fingerprint", "f.json", "--expectations", "e.json", "--help")]
+    [InlineData("--screen", "s.json", "-h")]
+    [InlineData("audit", "--exclude", "x", "--help")]
     public void Every_spelling_of_help_prints_the_same_usage_and_exits_0(params string[] args)
     {
         using var p = new Folder();
@@ -475,6 +505,29 @@ public sealed class CliTests
         Assert.Equal(help.Out, run.Out);
         Assert.Contains("usage:", run.Out, StringComparison.Ordinal);
         Assert.Equal("", run.Err);
+    }
+
+    /// <summary>
+    /// `-h`／`--help` 是**某個旗標的值**、或在 `--` 後面（那裡一律是路徑）的時候，不是在要說明。
+    /// ⚠ 以前任何位置出現都印說明、exit 0、什麼都沒稽核：`audit . --exclude -h` 對一個有 fail 的專案回 0 —— 假綠燈。
+    /// 每一列都在一個會 exit 1 的專案上跑，所以「印了說明、回 0」一定是錯的那一種。
+    /// </summary>
+    [Theory]
+    [InlineData(1, "audit", "ROOT", "--exclude", "-h")]
+    [InlineData(1, "audit", "ROOT", "--title", "-h")]
+    [InlineData(2, "audit", "ROOT", "--title", "--help")]       // 要值的旗標後面接旗標：needs a value，不是說明
+    [InlineData(2, "audit", "--", "--help")]                     // -- 之後是路徑：叫 --help 的資料夾不存在
+    [InlineData(2, "audit", "--", "-h")]
+    [InlineData(2, "fix", "--", "--help")]
+    [InlineData(2, "walk", "--", "-h")]
+    [InlineData(2, "recording", "S", "S", "S", "--config", "-h")] // config 檔叫 -h，找不到
+    [InlineData(2, "--screen", "-h", "--expect-fingerprint", "S", "--expectations", "S")]
+    public void Help_in_a_value_or_after_the_separator_does_not_skip_the_run(int exit, params string[] args)
+    {
+        using var p = Kit.Bad();
+        var run = p.Run([.. args.Select(a => a switch { "ROOT" => p.Root, "S" => p.At("Main.xaml"), _ => a })]);
+        Assert.Equal(exit, run.Exit);
+        Assert.DoesNotContain("usage:", run.Out, StringComparison.Ordinal);
     }
 
     /// <summary>

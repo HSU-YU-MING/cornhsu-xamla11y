@@ -72,12 +72,13 @@ public sealed class RobustnessTests
                 var xaml = string.Concat(Enumerable.Range(0, n).Select(i => each.Replace("{0}", i.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)));
                 return () => Kit.Audit(xaml);
             },
-            small: 5_000);
-        // ⚠ 門檻是量出來的，三個數字都寫在這裡（放大 5,000 → 20,000，準備不計時）：
-        //   乾淨安靜 0.70～1.09、乾淨加壓 120 個負載行程 0.79～1.16、
-        //   **把坑 40 那段記憶拿掉（退回 LINQ to XML 從頭數）之後 1.55～1.94**（2026-12-23 暖機改三次、小大輪流量之後重量）。
-        //   1.4 擺在「加壓也只到 1.16」與「變異最低 1.55」之間（以前是 1.5，變異只剩 0.05 的餘裕）。變異驗過會紅。
-        Assert.True(growth < Kit.Quadratic - 0.6, $"5,000 → 20,000 的成長次方是 {growth:0.00}（乾淨的基準 0.70～1.16、二次方是 {Kit.Quadratic}）");
+            small: 5_000, threadCpu: true);
+        // ⚠ 門檻是量出來的，三個數字都寫在這裡（放大 5,000 → 20,000，準備不計時，**量這條執行緒的 CPU**）：
+        //   乾淨安靜 0.55～1.11、乾淨加壓（20 核全部空轉）0.79～1.05、
+        //   **把坑 40 那段記憶拿掉（Markup.Previous 退回 PreviousNode 從頭數）之後 1.54～2.18**，每一次都紅（2026-12-24 重量）。
+        //   ⚠ 以前量牆鐘：本機的數字跟這裡差不多，但 GitHub runner 上乾淨的 main 量到 1.41～1.51，三十次 CI 紅了四次。
+        //   牆鐘量的是機器忙不忙，換成執行緒的 CPU（threadCpu）就跟隔壁幾條一樣不吃 runner 的雜訊。1.4 擺在中間沒動。
+        Assert.True(growth < Kit.Quadratic - 0.6, $"5,000 → 20,000 的成長次方是 {growth:0.00}（乾淨的基準 0.55～1.11、二次方是 {Kit.Quadratic}）");
     }
 
     /// <summary>一個面板裡 n 個用 LabeledBy 指標籤的輸入框：找被指的標籤、找標籤的字型，都不是每一個都掃整份。</summary>

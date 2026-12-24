@@ -20,10 +20,11 @@ public static class Program
         {
             case "-h" or "--help" or "help": Usage.Print(stdout); return 0;
             case "--version": stdout.WriteLine(Version()); return 0;
-            case "audit" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
-            case "walk" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
+            // 說明旗標只在旗標的位置算（-- 之前、不是某個旗標的值），見 Options.AsksForHelp
+            case "audit" or "walk" or "recording" or "fix" when Options.AsksForHelp(args[1..]): Usage.Print(stdout); return 0;
+            // --screen 自己就是要值的旗標，所以從它開始數：它的值不會被當成說明旗標
+            case "--screen" when Options.AsksForHelp(args): Usage.Print(stdout); return 0;
             case "walk": return WalkCommand.Run(args[1..], stdout, stderr);
-            case "recording" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
             case "recording": return RecordingCommand.Run(args[1..], stdout, stderr);
             // 四件套對齊：第二個入口的共同寫法是**旗標**，因為另外三支只能是旗標
             // （XamlContrast 與 XamlKeys 的第一個位置參數是掃描根，裸的 screen 關鍵字會跟
@@ -31,7 +32,6 @@ public static class Program
             // 先有、不能拿掉 —— 所以加別名，不是改名（跟 rules／--rules 同一個處理）。
             // ⚠ 以 - 開頭的字永遠不可能是子指令名，所以這一格不會跟任何東西撞。
             case "--screen": return RecordingCommand.Run(args, stdout, stderr);
-            case "fix" when args.Contains("--help") || args.Contains("-h"): Usage.Print(stdout); return 0;
             case "audit": return AuditCommand.Run(args[1..], stdout, stderr);
             case "fix": return FixCommand.Run(args[1..], stdout, stderr);
             // 子指令 + 旗標兩種寫法都認。四件套對齊：另外三支的規則目錄只能是旗標

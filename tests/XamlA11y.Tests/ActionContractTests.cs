@@ -37,6 +37,23 @@ public class ActionContractTests
     [Fact]
     public void The_inputs_are_the_documented_ones() => Assert.Equal(Inputs, Declared(Read("action.yml")));
 
+    /// <summary>
+    /// README 講四支的 Action 輸入時要講實話：共有的是哪幾個（就是 <see cref="Shared"/>），而且不是同一組。
+    /// ⚠ 0.6.0 寫「same action inputs」／「Action 輸入都一樣」，可是 XamlContrast 沒有 config、多了 strict-palette 與 share-stats。
+    /// </summary>
+    [Theory]
+    [InlineData("README.md", "same action inputs", "XamlContrast has no `config` input")]
+    [InlineData("README.zh-Hant.md", "Action 輸入都一樣", "XamlContrast 沒有 `config`")]
+    public void The_readme_says_which_action_inputs_the_four_share(string readme, string old, string truth)
+    {
+        var text = Read(readme);
+        Assert.DoesNotContain(old, text, StringComparison.Ordinal);
+        var at = text.IndexOf(truth, StringComparison.Ordinal);
+        Assert.True(at > 0, $"{readme} does not say how the inputs differ");
+        var paragraph = text[text.LastIndexOf("\n\n", at, StringComparison.Ordinal)..text.IndexOf("\n\n", at, StringComparison.Ordinal)];
+        Assert.All(Shared, i => Assert.Contains($"`{i}`", paragraph, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_inputs_the_family_shares_are_all_there() => Assert.Empty(Shared.Except(Declared(Read("action.yml"))));
 
@@ -81,22 +98,93 @@ public class ActionContractTests
         Assert.Contains("default: 'xamla11y-report'", yaml);
     }
 
-    /// <summary>三件套的 repo 在旁邊時（維護者的機器）：真的比它們的 inputs，抓漂移。</summary>
-    [Theory]
-    [InlineData("XamlContrast")]
-    [InlineData("XamlKeys")]
-    [InlineData("XamlFit")]
-    public void The_sister_repositories_still_have_the_shared_inputs(string repo)
+    /// <summary>
+    /// 三件套的 repo 在旁邊時（維護者的機器）：真的比它們的 inputs，抓漂移。
+    /// ⚠ 不在旁邊（CI 只 checkout 這一個 repo）就是**略過、說為什麼**，不是默默 return 算通過 ——
+    ///   以前 CI 上這三條每次都是綠的，看起來像比過了，其實一次都沒比。
+    /// </summary>
+    [SisterRepoFact("XamlContrast")]
+    public void XamlContrast_still_has_the_shared_inputs() => SisterHasTheSharedInputs("XamlContrast");
+
+    [SisterRepoFact("XamlKeys")]
+    public void XamlKeys_still_has_the_shared_inputs() => SisterHasTheSharedInputs("XamlKeys");
+
+    [SisterRepoFact("XamlFit")]
+    public void XamlFit_still_has_the_shared_inputs() => SisterHasTheSharedInputs("XamlFit");
+
+    internal static string SisterAction(string repo) => Path.Combine(RepoRoot(), "..", repo, "action.yml");
+
+    private static void SisterHasTheSharedInputs(string repo) =>
+        Assert.Empty(Shared.Except(Declared(File.ReadAllText(SisterAction(repo)).Replace("\r\n", "\n"))));
+
+    /// <summary>
+    /// 工具在 $RUNNER_TEMP 底下的空資料夾裡裝，不在 workspace 裡：dotnet tool install 讀目前資料夾往上每一層的 nuget.config，
+    /// 而 workspace 是被稽核的 repo，PR 帶進來的 nuget.config 可以換掉套件來源。⚠ 0.6.0 在 workspace 裡裝。
+    /// CI 那邊反過來守：本機來源寫進使用者層級的設定，workspace 放一份 &lt;clear/&gt; 加不存在的來源。
+    /// </summary>
+    [Fact]
+    public void The_tool_is_installed_outside_the_workspace()
     {
-        var path = Path.Combine(RepoRoot(), "..", repo, "action.yml");
-        if (!File.Exists(path)) return;
-        Assert.Empty(Shared.Except(Declared(File.ReadAllText(path).Replace("\r\n", "\n"))));
+        var yaml = Read("action.yml");
+        var install = yaml[yaml.IndexOf("- name: Install XamlA11y", StringComparison.Ordinal)..yaml.IndexOf("- name: Run audit", StringComparison.Ordinal)];
+        var cd = install.IndexOf("cd -- \"$cwd\"", StringComparison.Ordinal);
+        Assert.True(cd > 0, "the install step does not change into its own folder");
+        Assert.Contains("cwd=\"$RUNNER_TEMP/", install, StringComparison.Ordinal);
+        Assert.True(cd < install.IndexOf("dotnet tool install --tool-path", StringComparison.Ordinal), "dotnet tool install runs before the cd");
+        Assert.DoesNotContain("working-directory:", install, StringComparison.Ordinal);
+
+        var ci = Read(".github/workflows/ci.yml");
+        Assert.Contains("dotnet nuget add source \"$feed\" --name ci --configfile \"$cfgArg\"", ci, StringComparison.Ordinal);
+        Assert.Contains("<clear /><add key=\"nowhere\" value=\"https://nowhere.invalid/v3/index.json\" />", ci, StringComparison.Ordinal);
+        Assert.DoesNotContain("value=\"ci-feed\"", ci, StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_csproj_version_is_not_a_real_version()
     {
         Assert.Contains("<Version>0.0.0-dev</Version>", Read("src/XamlA11y.Cli/XamlA11y.Cli.csproj"));
-        Assert.Contains("-p:Version=${{ steps.version.outputs.version }}", Read(".github/workflows/release.yml"));
+        var release = Read(".github/workflows/release.yml");
+        Assert.Equal(2, Regex.Matches(release, Regex.Escape("-p:Version=\"$XA_VERSION\"")).Count);   // build 與 pack
+        Assert.Equal(3, Regex.Matches(release, Regex.Escape("XA_VERSION: ${{ steps.version.outputs.version }}")).Count);
+    }
+
+    /// <summary>
+    /// 工作流程的 `run:` 裡不能有 `${{ }}`：那是在 shell 看到腳本之前做的文字代換，tag 名、input 這種外面來的值就成了指令。
+    /// 一律經由 `env:` 進 shell。⚠ 0.6.0 的 release.yml 把 tag 來的版本號直接寫在三個 `run:` 裡。
+    /// </summary>
+    [Theory]
+    [InlineData(".github/workflows/release.yml")]
+    [InlineData(".github/workflows/ci.yml")]
+    [InlineData("action.yml")]
+    public void No_expression_is_spliced_into_a_shell_script(string file)
+    {
+        var lines = Read(file).Split('\n');
+        var inBlock = -1;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var indent = line.Length - line.TrimStart().Length;
+            if (inBlock >= 0 && (line.Trim().Length == 0 || indent > inBlock))
+            {
+                Assert.False(line.Contains("${{", StringComparison.Ordinal), $"{file}:{i + 1}: ${{ }} inside a run: block");
+                continue;
+            }
+            inBlock = -1;
+            if (Regex.Match(line, @"^(\s*)(?:- )?run:\s*(.*)$") is { Success: true } run)
+            {
+                if (run.Groups[2].Value is "|" or ">") inBlock = run.Groups[1].Length;
+                else Assert.False(run.Groups[2].Value.Contains("${{", StringComparison.Ordinal), $"{file}:{i + 1}: ${{ }} in a run: line");
+            }
+        }
+    }
+}
+
+/// <summary>旁邊沒有那個姊妹 repo（CI）就略過並寫明原因，不讓一條沒比的測試算成通過。</summary>
+internal sealed class SisterRepoFactAttribute : FactAttribute
+{
+    public SisterRepoFactAttribute(string repo)
+    {
+        if (!File.Exists(ActionContractTests.SisterAction(repo)))
+            Skip = $"{repo} is not checked out next to this repository (only on a maintainer's machine); its action.yml was not compared";
     }
 }

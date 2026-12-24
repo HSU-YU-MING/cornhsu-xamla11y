@@ -31,9 +31,11 @@ internal static class Program
                 case "check-theme-focus": return Check.ThemeFocusCases();
                 case "check-corpus": return CorpusCheck.Run(args[1..]);
                 case "check-windows": return WindowCheck.Run(args[1..]);
-                case "export-screen" when args.Length is >= 4 and <= 6: return WindowCheck.ExportScreens(args[1..]);
+                // ⚠ 只擋「三個位置參數不夠」；後面的選項（--focus、--colours、--text、--lookups，各最多一次）由 ExportScreens 自己驗。
+                //   以前這裡寫死 <= 6，四個選項最多只收得下兩個，第三個就掉到下面那行 usage、exit 2。
+                case "export-screen" when args.Length >= 4: return WindowCheck.ExportScreens(args[1..]);
                 case "check-export": return WindowCheck.CheckExport(args[1..]);
-                case "export-screen": Console.Error.WriteLine("usage: uiaoracle export-screen <project folder> <manifest.json> <output folder> [--focus] [--colours]"); return 2;
+                case "export-screen": Console.Error.WriteLine("usage: uiaoracle export-screen <project folder> <manifest.json> <output folder> [--focus] [--colours] [--text] [--lookups]"); return 2;
                 case "record": Check.Record(args[1]); break;
                 case "record-dialog" when args.Length == 4: return RecordedDialog.Run(args[1], args[2], args[3]);
                 case "record-dialog": Console.Error.WriteLine("usage: uiaoracle record-dialog <case> <fingerprint.json> <new-output.json>"); return 2;
@@ -45,7 +47,7 @@ internal static class Program
                 case "axe-pid": Diag.AxePid(int.Parse(args[1])); break;
                 case "label": Diag.LabelTarget(); break;
                 case "grid-slot": Diag.GridSlot(); break;
-                default: Console.Error.WriteLine("modes: check | check-names [facts file] | check-themes | check-keys | check-corpus <dirs> | check-windows [--axe] <dirs> | export-screen <dir> <manifest.json> <out dir> [--focus] [--colours] | check-export [case…] | check-mouse | check-hostile | axe-pid <pid> | record <json> | names [--axe] | templates | themes | tabs | focus | label"); return 2;
+                default: Console.Error.WriteLine("modes: check | check-names [facts file] | check-themes | check-keys | check-corpus <dirs> | check-windows [--axe] <dirs> | export-screen <dir> <manifest.json> <out dir> [--focus] [--colours] [--text] [--lookups] | check-export [case…] | check-mouse | check-hostile | axe-pid <pid> | record <json> | names [--axe] | templates | themes | tabs | focus | label"); return 2;
             }
         }
         finally { app.Shutdown(); }

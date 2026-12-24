@@ -55,4 +55,5 @@ dotnet tool install --tool-path ./artifacts/tool --add-source ./artifacts Cornhs
 
 ## 發完之後
 
-作品集網站（`portfolio-release-update`）；四合一換新版（`XamlAudit` 的 `bash scripts/bump.sh XamlA11y <這一版>`；四件套的版本只寫在那裡）；GitHub Release 由 `release.yml` 從 CHANGELOG 建；`D:\擴充功能\nuget\Xaml三件套-下一步.md` 與 `nuget-packages` skill 的版本表。
+四合一換新版（`XamlAudit` 的 `bash scripts/bump.sh XamlA11y <這一版>`；四件套的版本只寫在那裡）；GitHub Release 由 `release.yml` 從 CHANGELOG 建；
+維護者自己在 repo 外面記的版本表與作品集頁面也要跟著改（不在這個 repo 裡，這裡不列路徑）。

@@ -54,6 +54,38 @@ public sealed class IgnoreCommentTests
         Assert.Contains(why, Assert.Single(r.InvalidIgnores), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 後面一個元素都沒有的 ignore（元素刪掉了、註解留著那一種）：要警告，不能哪裡都不報。
+    /// ⚠ 以前 unusedIgnores 與 invalidIgnores 都是空的、exit 0 —— 它只從元素往回找，元素不在就看不到它。
+    /// </summary>
+    [Theory]
+    [InlineData("<StackPanel><Button Content=\"OK\"/><!-- xamla11y-ignore: leftover after the element below it was deleted --></StackPanel>")]
+    [InlineData("<StackPanel><Button Content=\"OK\"/><!-- xamla11y-ignore: leftover -->text<!-- note --></StackPanel>")]
+    [InlineData("<TextBlock><!-- xamla11y-ignore: r -->hello</TextBlock>")]
+    [InlineData("<StackPanel><Button Content=\"OK\"/><!-- xamla11y-ignore --></StackPanel>")]
+    [InlineData("<StackPanel><!-- xamlfit-ignore: f; xamla11y-ignore: r --></StackPanel>")]
+    public void An_ignore_with_no_element_after_it_is_warned_about(string body)
+    {
+        var r = Kit.Audit(body);
+        Assert.Contains("xamla11y-ignore has no element after it, so it does nothing", Assert.Single(r.InvalidIgnores), StringComparison.Ordinal);
+        Assert.Empty(r.UnusedIgnores);
+    }
+
+    [Fact]
+    public void A_trailing_ignore_after_the_root_is_warned_about_with_its_line_in_both_languages()
+    {
+        using var f = new Folder().Add("M.xaml", Kit.Window("<Button Content=\"OK\"/>") + "\n<!-- xamla11y-ignore: after the root -->\n");
+        var run = f.Run("audit", f.Root);
+        Assert.Equal(0, run.Exit);
+        var line = File.ReadAllLines(f.At("M.xaml")).Length;
+        Assert.Contains($"M.xaml:{line}: xamla11y-ignore has no element after it", run.Out + run.Err, StringComparison.Ordinal);
+        var zh = f.Run("audit", f.Root, "--lang", "zh-Hant");
+        Assert.Contains($"M.xaml:{line}: xamla11y-ignore 後面沒有元素，沒有作用", zh.Out + zh.Err, StringComparison.Ordinal);
+        // 其他三支的標記不管，別的地方的 ignore 照舊
+        Assert.Empty(Kit.Audit("<StackPanel><Button Content=\"OK\"/><!-- xamlfit-ignore: f --></StackPanel>").InvalidIgnores);
+        Assert.Empty(Kit.Audit("<StackPanel><!-- xamla11y-ignore: r --><TextBox/></StackPanel>").InvalidIgnores);
+    }
+
     [Theory] // 沒有標記停在那裡，就沒有東西要講
     [InlineData("<!-- <Button/> -->")]
     [InlineData("<!-- xamlfit-ignore: f --><!-- <Button/> -->")]

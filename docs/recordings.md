@@ -6,9 +6,19 @@ The `recording` command reads an exported trace and its accessibility tree. It d
 xamla11y recording samples/demo/recordings/normal.json samples/demo/recordings/expected-fingerprint.json samples/demo/recordings/expectations.json
 ```
 
+The same three inputs can be given as flags, the spelling all four XAML tools share:
+
+```sh
+xamla11y --screen samples/demo/recordings/normal.json --expect-fingerprint samples/demo/recordings/expected-fingerprint.json --expectations samples/demo/recordings/expectations.json
+```
+
+The two spellings cannot be mixed (exit 2). `--screen` can be given more than once, one file per combination of the same scenario (a theme, a language): each screen is judged on its own against the same fingerprint and expectations, printed under its file name, and the run exits with the worst result (3 over 1 over 0). With more than one screen only the console report and the exit code are available: `--json`, `--write-baseline` and `--prune-baseline` hold one recording, so they are refused (exit 2); `--baseline` applies to every screen.
+
+The config file (`xamla11y.config.json`) is looked up in **the screen file's folder**, not the current folder, unless `--config <file>` names one. When several screens sit in different folders and any of them has a config file, give `--config` (otherwise exit 2), so every screen is judged with the same settings.
+
 Use `--json <file>` for a report with stable rule slugs and evidence. The console also supports `--lang zh-Hant`. The three rules warn by default. `--fail-on warn` gates warnings and a verified activation failure. The `rules` map in `--config <file>` can override a rule's severity. Exit 3 takes precedence whenever evidence is incomplete, even if a rule found a problem in the available evidence. Exit 2 means the command, file or schema version could not be read.
 
-Use a dedicated baseline per entry. `--write-baseline <file>` records known findings. `--baseline <file> --prune-baseline` removes stale findings only for the recorded scenario and enabled rules. An untrustworthy run leaves the baseline intact. Recording findings use scenario and node identifiers and have no XAML source location.
+Use a dedicated baseline per entry. `--write-baseline <file>` records known findings. `--baseline <file> --prune-baseline` removes stale findings only for the recorded scenario and enabled rules. An untrustworthy run leaves the baseline intact: `--write-baseline` then prints the reason and `baseline not written` and exits 3; a written one says how many findings it recorded and where. Recording findings use scenario and node identifiers and have no XAML source location.
 
 ## Shared screen input, version 1
 
@@ -22,7 +32,7 @@ The three positional files are the screen recording, an independently supplied e
 | `controls[].focus` | An observed image includes its capture, a visible positive control, and the wait condition and time. Screenshot paths are relative to the evidence directory. Unavailable image evidence uses `readFailed` or `notObserved`. Point-in-time keyboard focus IDs have their own observations in the operation. |
 | `operation` | Ordered steps have an ID, key, and action. The four actions are `navigate`, `activate`, `open-dialog`, and `close-dialog`. Observed steps carry `succeeded`. Activation and dialog steps also supply a target, and dialog steps use one instance ID to pair an open and a close. The open target is the opener. Focus observations use `observed` with `focusedControl`, `noFocus` for observed absence of focus, or `readFailed` / `notObserved` for missing evidence. |
 | `operation.wait` and step waits | Record `condition`, `elapsedMs` when a wait was attempted, and `satisfied` when observed. Use `complete` when the full sequence and its waits were observed and the conditions were satisfied. An omitted or incomplete sequence cannot establish unreachability. Wait for theme animations to settle before capturing focus images. |
-| Scenario expectations | Supply `scenario` and the `requiredControls` ID array in the separate file. A required control can be absent from the observed screen. The screen and its operation reject producer-supplied `requiredControls`, `requiredNodes`, `requiredRules`, and `policy`. |
+| Scenario expectations | Supply `scenarioFormatVersion: 1`, `scenario` and the `requiredControls` ID array in the separate file ([XamlAudit's scenario schema](../schemas/scenario.schema.json)). A missing or different version, or no `requiredControls`, returns exit 2. `requiredRules.XamlA11y` may name the recording rules (`recorded-missing-name`, `task-node-unreachable`, `dialog-focus-not-restored`); any other name, a static rule included, returns exit 2. The other tools' `requiredRules` lists and their `controls` fields are not read, so one file serves all four tools. A required control can be absent from the observed screen. The screen and its operation reject producer-supplied `requiredControls`, `requiredNodes`, `requiredRules`, and `policy`. |
 
 Record a failed action as `succeeded: false` only when the expected effect was observed to be absent after waiting. A focused button that does nothing on Enter still passes reachability. Capture failures identify the affected control or step when available and count separately from the resolution denominator.
 

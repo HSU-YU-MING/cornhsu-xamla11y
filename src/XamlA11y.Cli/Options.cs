@@ -13,7 +13,10 @@ internal sealed class Options
     /// （<c>RecordingCommand.Supported</c> 的白名單把別的指令擋掉），所以
     /// <c>audit --screen x</c> 照舊是用法錯誤，不是默默忽略。
     /// </summary>
-    public string? Screen, ExpectFingerprint, Expectations;
+    public string? ExpectFingerprint, Expectations;
+
+    /// <summary><c>--screen</c> 可以給好幾次（同一個情境的不同組合，例如每個主題一份），各自判、合起來回最糟的退出碼。</summary>
+    public readonly List<string> Screens = [];
     public Severity FailOn = Severity.Fail;
     public double MinCoverage = 60;
     public bool MsBuild, PruneBaseline, Write, Guess;
@@ -35,6 +38,32 @@ internal sealed class Options
             ? f + " reads recorded screen data: run 'xamla11y --screen <file> --expect-fingerprint <file> --expectations <file>'"
             : null;
 
+    /// <summary>這個旗標後面接一個值。<see cref="Parse"/> 與 <see cref="AsksForHelp"/> 共用，免得兩邊對「誰是值」意見不同。</summary>
+    private static bool TakesValue(string a) =>
+        a is "--json" or "--sarif" or "--md" or "--html" or "--standard" or "--level" or "--lang" or "--baseline" or "--write-baseline" or "--config" or "--fail-on" or "--min-coverage" or "--exclude" or "--only" or "--title"
+            or "--screen" or "--expect-fingerprint" or "--expectations";
+
+    /// <summary>
+    /// 有沒有人要看說明：<c>-h</c>／<c>--help</c> **站在旗標的位置**才算 —— 在 <c>--</c> 之前，而且不是某個要值的旗標的值。
+    ///
+    /// ⚠ 以前是 <c>args.Contains("--help")</c>：<c>audit . --exclude -h</c>、<c>audit -- --help</c>（一個叫 --help 的資料夾）
+    ///   都印說明、exit 0、**什麼都沒稽核** —— 一個假綠燈。另外三支也是在剖析迴圈裡認這兩個字，所以只有旗標位置算。
+    /// ⚠ 要值的旗標後面不管接什麼都跳過（連 <c>--title --help</c> 也是）：那一個交給 <see cref="Parse"/> 說「needs a value」（exit 2），
+    ///   往安全的方向錯，不往 exit 0 錯。
+    /// </summary>
+    public static bool AsksForHelp(IEnumerable<string> args)
+    {
+        var value = false;
+        foreach (var a in args)
+        {
+            if (value) { value = false; continue; }
+            if (a == "--") return false;
+            if (a is "-h" or "--help") return true;
+            value = TakesValue(a);
+        }
+        return false;
+    }
+
     public static (Options Options, string? Error) Parse(string[] args)
     {
         var o = new Options();
@@ -51,10 +80,9 @@ internal sealed class Options
                 continue;
             }
 
-            if (!o.Given.Add(a) && a is not ("--exclude" or "--only")) return (o, $"{a} was given twice");
+            if (!o.Given.Add(a) && a is not ("--exclude" or "--only" or "--screen")) return (o, $"{a} was given twice");
             string? value = null;
-            if (a is "--json" or "--sarif" or "--md" or "--html" or "--standard" or "--level" or "--lang" or "--baseline" or "--write-baseline" or "--config" or "--fail-on" or "--min-coverage" or "--exclude" or "--only" or "--title"
-                or "--screen" or "--expect-fingerprint" or "--expectations")
+            if (TakesValue(a))
             {
                 if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal) || args[i + 1].Length == 0) return (o, $"{a} needs a value");
                 value = args[++i];
@@ -84,7 +112,7 @@ internal sealed class Options
                 case "--exclude": o.Exclude.Add(value!); break;
                 case "--only": o.Only.Add(value!); break;
                 case "--title": o.Title = value; break;
-                case "--screen": o.Screen = value; break;
+                case "--screen": o.Screens.Add(value!); break;
                 case "--expect-fingerprint": o.ExpectFingerprint = value; break;
                 case "--expectations": o.Expectations = value; break;
                 case "--prune-baseline": o.PruneBaseline = true; break;

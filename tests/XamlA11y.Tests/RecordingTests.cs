@@ -109,14 +109,9 @@ public sealed class RecordingTests
     /// ⚠ 表裡的欄位名是**規則**（會報出來的那個名字），這支工具內部分的是**檢查**，兩套名字不一樣，
     ///   所以下面要有一張對照。不寫對照而去改其中一邊的名字，就會讓共用樣本對不上別支工具。
     /// </summary>
+    /// ⚠ 樣本清單從表來，不是寫死在這裡：以前是七行 InlineData，上游表多一個樣本這裡照樣全綠 —— 那一份從來沒對過。
     [Theory]
-    [InlineData("pass")]
-    [InlineData("violation")]
-    [InlineData("missing")]
-    [InlineData("colours-measured")]
-    [InlineData("colours-only")]
-    [InlineData("operation-complete")]
-    [InlineData("operation-interrupted")]
+    [MemberData(nameof(SharedSamples))]
     public void Every_shared_sample_matches_the_tables_verdict_for_each_rule(string sample)
     {
         (string Column, string Check)[] rules =
@@ -351,10 +346,10 @@ public sealed class RecordingTests
         using var folder = new Folder();
         var screen = Shared("operation-complete");
         var fingerprint = Shared("expected-fingerprint");
-        folder.Add("scenario.json", """{"scenario":"other","requiredControls":["save"]}""");
+        folder.Add("scenario.json", """{"scenarioFormatVersion":1,"scenario":"other","requiredControls":["save"]}""");
         var expectations = folder.At("scenario.json");
         Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations).Exit);
-        folder.Add("scenario.json", """{"scenario":"preferences","requiredControls":["save"]}""");
+        folder.Add("scenario.json", """{"scenarioFormatVersion":1,"scenario":"preferences","requiredControls":["save"]}""");
         var before = File.ReadAllBytes(expectations);
         Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations, "--json", expectations).Exit);
         Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations, "--baseline", expectations, "--prune-baseline").Exit);
@@ -375,6 +370,69 @@ public sealed class RecordingTests
         Assert.Equal(0, RunShared(folder, screen));
         inputs[0]!["path"] = "Other.xaml";
         Assert.Equal(3, RunShared(folder, screen));
+    }
+
+    /// <summary>
+    /// 情境清單：四件套的共同決定。版本沒有、不是 1、或 <c>requiredControls</c> 沒有 → exit 2；
+    /// <c>requiredRules.XamlA11y</c> 點名這一版沒有的規則（含靜態規則，那些在紀錄入口不跑）→ exit 2，訊息點名那一條；
+    /// 別支工具的欄位、<c>controls</c> 底下只有別支工具欄位的項目都不是錯。
+    /// ⚠ 0.6.0 這三件都不看：版本 2 照讀、<c>requiredRules.XamlA11y: ["made-up"]</c> 照樣 exit 0。
+    /// 從共用樣本（XamlAudit 那一份的複本，帶 <c>requiredRules</c> 與 <c>controls</c>）改一處。
+    /// </summary>
+    [Theory]
+    [InlineData("""{"remove":"scenarioFormatVersion"}""", 2, "missing scenarioFormatVersion")]
+    [InlineData("""{"set":"scenarioFormatVersion","to":2}""", 2, "unsupported scenarioFormatVersion 2")]
+    [InlineData("""{"set":"scenarioFormatVersion","to":"1"}""", 2, "unsupported scenarioFormatVersion \"1\"")]
+    [InlineData("""{"set":"scenarioFormatVersion","to":1.0}""", 0, null)]
+    [InlineData("""{"remove":"requiredControls"}""", 2, "requiredControls")]
+    [InlineData("""{"rules":["recorded-missing-name","made-up"]}""", 2, "names a rule this version does not have: made-up")]
+    [InlineData("""{"rules":["missing-name"]}""", 2, "names a rule this version does not have: missing-name")]
+    [InlineData("""{"rules":[]}""", 2, "non-empty array")]
+    [InlineData("""{"rules":["task-node-unreachable"]}""", 0, null)]
+    [InlineData("""{"other":["anything-at-all"]}""", 0, null)]
+    [InlineData("""{"control":{"textContrast":"required"}}""", 0, null)]
+    [InlineData("{}", 0, null)]
+    public void The_scenario_list_is_read_the_way_all_four_tools_read_it(string change, int exit, string? message)
+    {
+        using var folder = new Folder();
+        var expectations = ReadJson(Shared("expectations"));
+        var c = JsonNode.Parse(change)!.AsObject();
+        if (c["remove"] is { } remove) expectations.Remove((string)remove!);
+        if (c["set"] is { } set) expectations[(string)set!] = c["to"]!.DeepClone();
+        if (c["rules"] is { } rules) expectations["requiredRules"]!["XamlA11y"] = rules.DeepClone();
+        if (c["other"] is { } other) expectations["requiredRules"]!["XamlFit"] = other.DeepClone();
+        if (c["control"] is { } control) expectations["controls"]!["someone-elses"] = control.DeepClone();
+        folder.Add("expectations.json", expectations.ToJsonString());
+        var run = folder.Run("recording", Shared("operation-complete"), Shared("expected-fingerprint"), folder.At("expectations.json"));
+        Assert.Equal(exit, run.Exit);
+        if (message is not null) Assert.Contains(message, run.Err, StringComparison.Ordinal);
+        if (exit == 2) Assert.Equal("", run.Out);
+    }
+
+    /// <summary>共用表（expectations.json 的 <c>samples</c>）列的每一個樣本。</summary>
+    public static TheoryData<string> SharedSamples()
+    {
+        var data = new TheoryData<string>();
+        foreach (var (file, _) in ReadJson(Shared("expectations"))["samples"]!.AsObject())
+            data.Add(file[..^".json".Length]);
+        return data;
+    }
+
+    /// <summary>
+    /// 表與資料夾兩邊對得上：資料夾裡每一份畫面樣本表裡都有一列、表裡每一列都有那一份檔，而且每一列都有這支工具的三個欄位。
+    /// 不然「每個樣本都照表判」就只是「表裡有的照表判」，新樣本可以整份沒人對。
+    /// </summary>
+    [Fact]
+    public void The_shared_table_names_every_sample_and_every_sample_exists()
+    {
+        var folder = Path.GetDirectoryName(Shared("expectations"))!;
+        var files = Directory.GetFiles(folder, "*.json").Select(Path.GetFileName)
+            .Where(n => n is not ("expectations.json" or "expected-fingerprint.json")).Order(StringComparer.Ordinal).ToArray();
+        var table = ReadJson(Shared("expectations"))["samples"]!.AsObject();
+        Assert.Equal(files, table.Select(r => r.Key).Order(StringComparer.Ordinal).ToArray());
+        foreach (var (file, row) in table)
+            foreach (var column in Kinds.Recorded.Select(k => k.Slug))
+                Assert.True(row![column] is not null, $"{file} 那一列沒有 {column}");
     }
 
     private static string Shared(string name) =>
@@ -503,6 +561,70 @@ public sealed class RecordingTests
     }
 
     /// <summary>
+    /// `--screen` 可以給好幾次（四件套一致：同一個情境的每個組合一份）：每一份各自判、各自印（前面標檔名），
+    /// 退出碼取最糟的（3 蓋過 1 蓋過 0）。只有一份時輸出跟以前一個字都不差。
+    /// ⚠ 0.6.0 第二個 `--screen` 是「--screen was given twice」、exit 2。
+    /// </summary>
+    [Fact]
+    public void Several_screens_are_judged_one_by_one_and_the_worst_exit_wins()
+    {
+        using var f = new Folder()
+            .Add("normal.json", File.ReadAllText(Kit.RecordingSample("normal")))
+            .Add("missing.json", File.ReadAllText(Kit.RecordingSample("missing-name")))
+            .Add("disabled.json", File.ReadAllText(Kit.RecordingSample("capture-disabled")))
+            .Add("fingerprint.json", File.ReadAllText(Kit.RecordingSample("expected-fingerprint")))
+            .Add("expectations.json", File.ReadAllText(Kit.RecordingSample("expectations")));
+        (int Exit, string Out, string Err) Screens(params string[] names) =>
+            f.Run([.. names.SelectMany(n => new[] { "--screen", f.At(n + ".json") }), "--expect-fingerprint", f.At("fingerprint.json"), "--expectations", f.At("expectations.json"), "--fail-on", "warn"]);
+
+        var one = Screens("missing");
+        var alone = f.Run("recording", f.At("missing.json"), f.At("fingerprint.json"), f.At("expectations.json"), "--fail-on", "warn");
+        Assert.Equal((alone.Exit, alone.Out, alone.Err), (one.Exit, one.Out, one.Err));
+        Assert.DoesNotContain("── ", one.Out, StringComparison.Ordinal);
+
+        var two = Screens("normal", "missing");
+        Assert.Equal(1, two.Exit);
+        Assert.Contains($"── {f.At("normal.json")}", two.Out, StringComparison.Ordinal);
+        Assert.Contains($"── {f.At("missing.json")}", two.Out, StringComparison.Ordinal);
+        Assert.Contains(alone.Out, two.Out, StringComparison.Ordinal);
+
+        var three = Screens("disabled", "missing", "normal");
+        Assert.Equal(3, three.Exit);
+        Assert.Contains($"{f.At("disabled.json")}: ", three.Err, StringComparison.Ordinal);
+        Assert.Equal(0, Screens("normal").Exit);
+    }
+
+    /// <summary>
+    /// 好幾份 `--screen` 時，形狀是「一份紀錄」的輸出不收：JSON 報告只有一組 scenario／fingerprint／decisions，
+    /// baseline 的鍵不帶組合（寫進去分不出是哪個主題的）。exit 2、什麼都不寫。同一份給兩次也是錯。
+    /// 第三份讀不懂是 exit 2，前兩份的報告不能已經印出去。不同資料夾又有一份放了設定檔時要 `--config` 講明。
+    /// </summary>
+    [Theory]
+    [InlineData("with more than one --screen only the console report", "--json", "@r.json")]
+    [InlineData("with more than one --screen only the console report", "--write-baseline", "@new.json")]
+    [InlineData("with more than one --screen only the console report", "--baseline", "@known.json", "--prune-baseline")]
+    [InlineData("the same --screen file was given twice", "--screen", "@a.json")]
+    [InlineData("expected a screen object", "--screen", "@broken.json")]
+    [InlineData("give --config <file> so every screen is judged with the same settings", "--screen", "@sub/b.json")]
+    public void Several_screens_refuse_what_holds_one_recording(string message, params string[] more)
+    {
+        var sample = File.ReadAllText(Kit.RecordingSample("normal"));
+        using var f = new Folder()
+            .Add("a.json", sample).Add("b.json", sample).Add("broken.json", "[]")
+            .Add("sub/b.json", sample).Add("sub/xamla11y.config.json", "{}")
+            .Add("fingerprint.json", File.ReadAllText(Kit.RecordingSample("expected-fingerprint")))
+            .Add("expectations.json", File.ReadAllText(Kit.RecordingSample("expectations")))
+            .Add("known.json", "{\"keyVersion\":1,\"generatedOn\":\"2026-01-01\",\"known\":[]}");
+        var before = Directory.GetFiles(f.Root, "*", SearchOption.AllDirectories).Length;
+        var run = f.Run(["--screen", f.At("a.json"), "--screen", f.At("b.json"), "--expect-fingerprint", f.At("fingerprint.json"),
+            "--expectations", f.At("expectations.json"), .. more.Select(a => a.StartsWith('@') ? f.At(a[1..]) : a)]);
+        Assert.Equal(2, run.Exit);
+        Assert.Contains(message, run.Err, StringComparison.Ordinal);
+        Assert.Equal("", run.Out);
+        Assert.Equal(before, Directory.GetFiles(f.Root, "*", SearchOption.AllDirectories).Length);
+    }
+
+    /// <summary>
     /// 每一份輸入最多 8 MiB：**剛好** 8 MiB 照讀（結果跟沒補空白的一模一樣），多一個位元組就是 exit 2。
     /// 三份輸入與 baseline 走的是同一個 Open，各試一次 —— 只對畫面檔做的上限，另外兩份照樣可以塞爆記憶體。
     /// </summary>
@@ -558,6 +680,32 @@ public sealed class RecordingTests
         }
         Assert.Equal(before, inputs.Select(File.ReadAllBytes).ToArray());
         Assert.Equal("{}", File.ReadAllText(f.At("cfg.json")));
+    }
+
+    /// <summary>
+    /// `recording --write-baseline` 跟 `audit` 說同一套話：寫了就說寫了幾筆、寫到哪（兩種語言）；不可信就說理由與
+    /// 「baseline not written」、exit 3、stdout 是空的、檔案不在。⚠ 以前成功時一個字都不印，不可信時不說沒寫。
+    /// </summary>
+    [Fact]
+    public void Writing_a_recording_baseline_says_what_it_did()
+    {
+        using var good = Copies("unreachable");
+        var known = good.At("known.json");
+        var run = good.Run(["recording", .. Inputs(good), "--write-baseline", known]);
+        Assert.Equal(0, run.Exit);
+        var written = Baseline.Parse(File.ReadAllText(known));
+        Assert.Equal($"wrote baseline with {written.Known.Count} known finding(s) → {known}\n", run.Out.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Equal("", run.Err);
+        var flagged = good.Run(["--screen", Inputs(good)[0], "--expect-fingerprint", Inputs(good)[1], "--expectations", Inputs(good)[2], "--write-baseline", known, "--lang", "zh-Hant"]);
+        Assert.Contains($"寫好 baseline，記下 {written.Known.Count} 筆已知的 → {known}", flagged.Out, StringComparison.Ordinal);
+
+        using var bad = Copies("capture-disabled");
+        var untrusted = bad.Run(["recording", .. Inputs(bad), "--write-baseline", bad.At("known.json")]);
+        Assert.Equal(3, untrusted.Exit);
+        Assert.Contains("result is not trustworthy", untrusted.Err, StringComparison.Ordinal);
+        Assert.Contains("baseline not written", untrusted.Err, StringComparison.Ordinal);
+        Assert.Equal("", untrusted.Out);
+        Assert.False(File.Exists(bad.At("known.json")));
     }
 
     /// <summary>
