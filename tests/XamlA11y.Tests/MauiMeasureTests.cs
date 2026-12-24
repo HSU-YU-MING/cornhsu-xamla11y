@@ -363,4 +363,29 @@ public class MauiMeasureTests
         Assert.DoesNotContain(old, text, StringComparison.Ordinal);
         Assert.Contains(now, text, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// README ×2 與 `rules` 答應「MAUI 的每一筆 finding 都說 on Windows」。名稱那幾組的句子本來就帶，其餘幾組以前沒有：
+    /// 小目標、名稱跟畫面的字不一樣、只能用滑鼠，在 MAUI 的頁上一個字都沒提 Windows。中文也要說「在 Windows 上」。
+    /// 同一段放進 WPF 的視窗不能多出這一句（它量的就是 WPF）。
+    /// </summary>
+    [Fact]
+    public void Every_maui_finding_says_on_windows()
+    {
+        const string body = "<HorizontalStackLayout><Button Text=\"A\" WidthRequest=\"16\" HeightRequest=\"16\"/><Button Text=\"B\" WidthRequest=\"16\" HeightRequest=\"16\"/>"
+            + "<Button Text=\"Save\" SemanticProperties.Description=\"Store the document\"/>"
+            + "<Label Text=\"Open\"><Label.GestureRecognizers><TapGestureRecognizer Tapped=\"OnOpen\"/></Label.GestureRecognizers></Label>"
+            + "<ImageButton/></HorizontalStackLayout>";
+        var r = Maui(body);
+        var kinds = r.Findings.Select(f => f.Kind.Slug).ToHashSet(StringComparer.Ordinal);
+        foreach (var slug in (string[])["small-target", "name-differs", "mouse-only", "missing-name"])
+            Assert.Contains(slug, kinds);
+        Assert.All(r.Findings, f => Assert.Contains("on Windows", f.Message, StringComparison.Ordinal));
+        Assert.All(r.Findings, f => Assert.True(XamlA11y.Core.Report.Zh.TryMessage(f.Message, out var zh) && zh.Contains("在 Windows 上", StringComparison.Ordinal), f.Message));
+        // 句子本來就帶 on Windows 的不重複接
+        Assert.All(r.Findings, f => Assert.DoesNotContain("on Windows (measured on Windows)", f.Message, StringComparison.Ordinal));
+        var wpf = Kit.Audit("<StackPanel Orientation=\"Horizontal\"><Button Content=\"A\" Width=\"16\" Height=\"16\"/><Button Content=\"B\" Width=\"16\" Height=\"16\"/></StackPanel>");
+        Assert.NotEmpty(wpf.Findings);
+        Assert.All(wpf.Findings, f => Assert.DoesNotContain("Windows", f.Message, StringComparison.Ordinal));
+    }
 }

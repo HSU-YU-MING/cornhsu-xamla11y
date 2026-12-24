@@ -17,9 +17,20 @@ public static partial class Zh
     /// <summary>一筆 finding 的訊息。</summary>
     public static string Message(string m) => TryMessage(m, out var zh) ? zh : m;
 
+    /// <summary>
+    /// .NET MAUI 的 finding 句子沒有自己帶「on Windows」的，接在最後的這一段（<c>Context.Report</c> 補的）。
+    /// 中文照前面那句翻，再接「（在 Windows 上量的）」。
+    /// </summary>
+    public const string MeasuredOnWindows = " (measured on Windows)";
+
     public static bool TryMessage(string m, out string zh)
     {
         zh = m;
+        if (m.EndsWith(MeasuredOnWindows, StringComparison.Ordinal) && TryMessage(m[..^MeasuredOnWindows.Length], out var head))
+        {
+            zh = head + "（在 Windows 上量的）";
+            return true;
+        }
         if (m.Length > Longest) return false;
         foreach (var (regex, make) in Messages)
             if (regex.Match(m) is { Success: true } match)

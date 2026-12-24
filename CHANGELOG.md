@@ -21,6 +21,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   目標清單補上 `.vbproj`、`.slnx`、`.axaml`，並寫明 `walk` 與 `fix` 只讀 WPF。README 兩份的 `fix`、`walk` 兩節也補上這一句。
 - **`fix` 只改 WPF 的檔**：WinUI 的頁跟 WPF 用同一個預設命名空間 URI，以前上面寫了 WPF 形狀的 `ToolTip`、`Label` 就會被提議接上
   WPF 的修法（修法只對 WPF 驗過）。現在 WinUI、Avalonia、.NET MAUI 的 finding 一律留在「剩下要人改的」。
+- **.NET MAUI 的每一筆 finding 都說「on Windows」**（README 與 `rules` 一直這樣答應）：名稱那幾組的句子本來就帶，
+  其餘幾組（`small-target`、`name-differs`、`mouse-only`…）的句子跟 WPF 共用，以前一個字都沒提 Windows，現在句尾補
+  「(measured on Windows)」／「（在 Windows 上量的）」。只動訊息的字，判定、嚴重度、baseline 的鍵都沒變。
 - `xamla11y --screen … --help` 印說明、exit 0（以前是 exit 2「unknown argument: --help」），跟 `xamla11y recording --help` 一致。
 
 ## [0.6.0] - 2026-12-24

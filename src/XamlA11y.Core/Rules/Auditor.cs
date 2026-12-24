@@ -263,10 +263,17 @@ public sealed class Context(Project project, AuditOptions options)
                 ? "has a commented-out element or text after it, so it does nothing (put it right before the element it is for)"
                 : "has no reason, so it does nothing (write xamla11y-ignore: why)"));
 
+        // ⚠ .NET MAUI 只量了 Windows：每一筆都要說（README ×2 與 rules 都這樣答應）。名稱那幾組的句子本來就帶，
+        //   其餘幾組（大小、鍵盤、畫面的字、名稱一樣）的句子是跟 WPF 共用的，所以在這裡統一補，不在每支規則各寫一次。
+        if (MauiFiles.Contains(StyleIndex.FileOf(e)) && !message.Contains("on Windows", StringComparison.Ordinal))
+            message += XamlA11y.Core.Report.Zh.MeasuredOnWindows;
         Record(check, Verdict.Finding, e, message, kind);
         if (kind == Kinds.MouseOnly) _mouseOnly.Add(e);
         _findings.Add(new Finding(kind, severity, StyleIndex.FileOf(site), LineOf(site), site.Name.LocalName, CutMiddle(XamlA11y.Core.Report.Text.Visible(message), 600)) { Identity = identity ?? IdentityOf(site), Lowered = lowered is not null, Control = control, SpokenName = spokenName, Unreadable = unreadable, KeyFile = keyFile, Description = control is null ? null : DescriptionOf(e) });
     }
+
+    private HashSet<string>? _mauiFiles;
+    private HashSet<string> MauiFiles => _mauiFiles ??= Project.MauiDocs.Select(d => d.File).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>沒有是 ""，不確定是 null。UIA 的 HelpText：AutomationProperties.HelpText，空的話是字串 ToolTip（WPF 原始碼，NVDA 實跑）。</summary>
     internal string? DescriptionOf(XElement e)
