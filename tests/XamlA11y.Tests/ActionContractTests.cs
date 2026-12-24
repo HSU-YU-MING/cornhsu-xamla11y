@@ -134,7 +134,7 @@ public class ActionContractTests
         Assert.DoesNotContain("working-directory:", install, StringComparison.Ordinal);
 
         var ci = Read(".github/workflows/ci.yml");
-        Assert.Contains("dotnet nuget add source \"$feed\" --name ci --configfile \"$cfg\"", ci, StringComparison.Ordinal);
+        Assert.Contains("dotnet nuget add source \"$feed\" --name ci --configfile \"$cfgArg\"", ci, StringComparison.Ordinal);
         Assert.Contains("<clear /><add key=\"nowhere\" value=\"https://nowhere.invalid/v3/index.json\" />", ci, StringComparison.Ordinal);
         Assert.DoesNotContain("value=\"ci-feed\"", ci, StringComparison.Ordinal);
     }

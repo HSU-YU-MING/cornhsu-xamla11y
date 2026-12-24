@@ -91,13 +91,20 @@ jobs:
         run: |
           v="0.0.0-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
           dotnet pack src/XamlA11y.Cli/XamlA11y.Cli.csproj -c Release -o ci-feed -p:Version="$v"
-          feed="$(pwd -W 2>/dev/null || pwd)/ci-feed"
-          if [ -n "${APPDATA:-}" ]; then cfg="$APPDATA/NuGet/NuGet.Config"; else cfg="$HOME/.nuget/NuGet/NuGet.Config"; fi
+          # Windows：bash 看得懂的路徑拿來建檔，交給 dotnet 的兩個路徑都轉成 Windows 寫法（照 XamlKeys 的 ci.yml）。
+          if [ "$RUNNER_OS" = Windows ]; then
+            cfg="$(cygpath -u "$APPDATA")/NuGet/NuGet.Config"
+            feed="$(cygpath -w "$PWD/ci-feed")"
+          else
+            cfg="$HOME/.nuget/NuGet/NuGet.Config"
+            feed="$PWD/ci-feed"
+          fi
           if [ ! -f "$cfg" ]; then
             mkdir -p "$(dirname "$cfg")"
             printf '<?xml version="1.0" encoding="utf-8"?>\n<configuration><packageSources><add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" /></packageSources></configuration>\n' > "$cfg"
           fi
-          dotnet nuget add source "$feed" --name ci --configfile "$cfg"
+          if [ "$RUNNER_OS" = Windows ]; then cfgArg="$(cygpath -w "$cfg")"; else cfgArg="$cfg"; fi
+          dotnet nuget add source "$feed" --name ci --configfile "$cfgArg"
           printf '<configuration><packageSources><clear /><add key="nowhere" value="https://nowhere.invalid/v3/index.json" /></packageSources></configuration>\n' > nuget.config
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
