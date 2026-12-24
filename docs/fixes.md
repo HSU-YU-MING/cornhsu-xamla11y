@@ -68,7 +68,8 @@ A tab, a list item and a hyperlink do not end up empty: the name is the type nam
 <TabItem AutomationProperties.Name="Home"><TabItem.Header><Image Source="home.png"/></TabItem.Header></TabItem>
 ```
 
-A link whose content is an element, not text:
+A link whose content is an element, not text. When that element shows text, as here, the finding is `text-not-in-name`; when it
+shows none (an image), `meaningless-name`. The fix is the same:
 
 ```xml
 <TextBlock><Hyperlink Command="{Binding Open}"><InlineUIContainer><TextBlock Text="{Binding Title}"/></InlineUIContainer></Hyperlink></TextBlock>

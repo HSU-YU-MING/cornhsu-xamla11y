@@ -20,6 +20,7 @@ that is silently skipped would look like a setting that works.
 
 | Field | Type | |
 |---|---|---|
+| `$schema` | text | optional; for your editor, the tool does not read it |
 | `schemaVersion` | `1` | optional |
 | `exclude` | list of text | files whose path relative to the root (starting with `/`) contains the text, ignoring case |
 | `minCoverage` | 0–100 | exit 3 below this resolution; default 60, 0 accepts any. `--min-coverage` wins |
