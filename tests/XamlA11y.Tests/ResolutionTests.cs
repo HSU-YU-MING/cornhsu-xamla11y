@@ -350,4 +350,65 @@ public sealed class ResolutionTests
             Assert.False(c.Candidates > 0 && c.Files == 0,
                 $"{c.Check} 報了 {c.Candidates} 個候選，卻說一個檔都沒跑 —— Auditor 多了一群檔案卻沒呼叫 RanOn");
     }
+
+    /// <summary>
+    /// exit 3 的每一個原因有自己的一句話，兩種語言都是。
+    /// ⚠ 以前這幾條只釘退出碼（`CliTests.Exit_codes`）：`Trust.Why` 裡兩道門換了順序、或一句被另一句蓋掉，
+    /// 退出碼一樣是 3、測試照樣綠，而使用者讀到的是錯的下一步（「沒有互動元件」與「一個都判不出來」要做的事完全不同）。
+    /// 每一列也查**報告沒寫 PASS**、stdout 的摘要照印 —— 不可信不是「什麼都不說」。
+    /// </summary>
+    [Theory]
+    [InlineData("nothing", "no interactive elements found — result is not trustworthy", "沒有互動元件，結果不可信")]
+    [InlineData("unknown", "not one element could be judged — result is not trustworthy", "沒有一個元件判得出來，結果不可信")]
+    [InlineData("broken", "no XAML file could be parsed — result is not trustworthy", "XAML 檔都讀不懂，結果不可信")]
+    [InlineData("half", "1 of 2 XAML file(s) could not be parsed, above what --min-coverage 60% allows — result is not trustworthy", "2 個 XAML 檔有 1 個讀不懂，超過 --min-coverage 60% 容許的，結果不可信")]
+    [InlineData("none", "no .xaml or .axaml files found — result is not trustworthy", "找不到 .xaml 或 .axaml 檔，結果不可信")]
+    public void Each_reason_for_exit_3_says_itself(string project, string en, string zh)
+    {
+        using var p = project switch
+        {
+            "nothing" => new Folder().Add("Main.xaml", Kit.Window("<TextBlock Text=\"x\"/>")),
+            "unknown" => new Folder().Add("Main.xaml", Kit.Window("<local:FancyButton/>")),
+            "broken" => new Folder().Add("Main.xaml", "<Window"),
+            "half" => new Folder().Add("Main.xaml", Kit.Window("<Button Content=\"Save\"/>")).Add("Broken.xaml", "<Window"),
+            _ => new Folder().Add("readme.txt", "not xaml"),
+        };
+        var run = p.Run("audit", p.Root, "--md", p.At("r.md"));
+        Assert.Equal(3, run.Exit);
+        Assert.Contains(en, run.Err, StringComparison.Ordinal);
+        Assert.Contains("xamla11y audit —", run.Out, StringComparison.Ordinal);
+        var md = File.ReadAllText(p.At("r.md"));
+        Assert.DoesNotContain("PASS", md, StringComparison.Ordinal);
+        Assert.Contains("NOT TRUSTWORTHY** (exit 3)", md, StringComparison.Ordinal);
+        Assert.Contains(zh, p.Run("audit", p.Root, "--lang", "zh-Hant").Err, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 一個互動元件都沒有，連 `--min-coverage 0` 也是 exit 3：0 是「我不在乎判得出幾成」，
+    /// 不是「什麼都沒檢查也算通過」。（每一種都關掉的那一條同一個道理，見 `Everything_off_is_not_a_pass`。）
+    /// </summary>
+    [Fact]
+    public void Nothing_to_check_is_not_a_pass_even_with_no_coverage_floor()
+    {
+        using var p = new Folder().Add("Main.xaml", Kit.Window("<TextBlock Text=\"x\"/><Border/>"));
+        var run = p.Run("audit", p.Root, "--min-coverage", "0", "--json", p.At("r.json"));
+        Assert.Equal(3, run.Exit);
+        Assert.Contains("no interactive elements found", run.Err, StringComparison.Ordinal);
+        using var json = JsonDocument.Parse(File.ReadAllText(p.At("r.json")));
+        Assert.Equal(3, json.RootElement.GetProperty("exitCode").GetInt32());
+        Assert.Equal(0, json.RootElement.GetProperty("summary").GetProperty("candidates").GetInt32());
+    }
+
+    /// <summary>
+    /// 讀不懂的比例**剛好等於** --min-coverage 容許的那條線時是通過（判的是「低於」，不是「低於或等於」），
+    /// 差一點點就是 exit 3。兩個檔一個讀不懂 = 50%：門檻 50 過、50.1 不過。
+    /// </summary>
+    [Theory]
+    [InlineData("50", 0)]
+    [InlineData("50.1", 3)]
+    public void The_parse_error_gate_is_inclusive_at_its_line(string minCoverage, int exit)
+    {
+        using var p = new Folder().Add("Main.xaml", Kit.Window("<Button Content=\"Save\"/>")).Add("Broken.xaml", "<Window");
+        Assert.Equal(exit, p.Run("audit", p.Root, "--min-coverage", minCoverage).Exit);
+    }
 }
