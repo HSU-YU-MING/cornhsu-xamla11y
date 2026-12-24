@@ -561,6 +561,32 @@ public sealed class RecordingTests
     }
 
     /// <summary>
+    /// `recording --write-baseline` 跟 `audit` 說同一套話：寫了就說寫了幾筆、寫到哪（兩種語言）；不可信就說理由與
+    /// 「baseline not written」、exit 3、stdout 是空的、檔案不在。⚠ 以前成功時一個字都不印，不可信時不說沒寫。
+    /// </summary>
+    [Fact]
+    public void Writing_a_recording_baseline_says_what_it_did()
+    {
+        using var good = Copies("unreachable");
+        var known = good.At("known.json");
+        var run = good.Run(["recording", .. Inputs(good), "--write-baseline", known]);
+        Assert.Equal(0, run.Exit);
+        var written = Baseline.Parse(File.ReadAllText(known));
+        Assert.Equal($"wrote baseline with {written.Known.Count} known finding(s) → {known}\n", run.Out.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Equal("", run.Err);
+        var flagged = good.Run(["--screen", Inputs(good)[0], "--expect-fingerprint", Inputs(good)[1], "--expectations", Inputs(good)[2], "--write-baseline", known, "--lang", "zh-Hant"]);
+        Assert.Contains($"寫好 baseline，記下 {written.Known.Count} 筆已知的 → {known}", flagged.Out, StringComparison.Ordinal);
+
+        using var bad = Copies("capture-disabled");
+        var untrusted = bad.Run(["recording", .. Inputs(bad), "--write-baseline", bad.At("known.json")]);
+        Assert.Equal(3, untrusted.Exit);
+        Assert.Contains("result is not trustworthy", untrusted.Err, StringComparison.Ordinal);
+        Assert.Contains("baseline not written", untrusted.Err, StringComparison.Ordinal);
+        Assert.Equal("", untrusted.Out);
+        Assert.False(File.Exists(bad.At("known.json")));
+    }
+
+    /// <summary>
     /// 紀錄入口先寫同資料夾的暫存檔再換名：成功時 baseline 讀得回來，不可信時不寫，換名失敗時回 2 —— 三種都**不留暫存檔**。
     /// ⚠ 留下 `.xamla11y-*.tmp` 的話，下一次 `audit` 掃那個資料夾不會看到它（點開頭的跳過），使用者也不會 —— 只會越積越多。
     /// </summary>

@@ -80,9 +80,19 @@ internal static class RecordingCommand
             var why = Trust.Why(r, setup.Lang);
             var today = DateOnly.FromDateTime(DateTime.Now);
             var findings = r.Findings;
-            if (opts.WriteBaseline is not null && why is null)
+            if (opts.WriteBaseline is not null)
             {
+                // 跟 audit 同一套說法：不可信就不寫、exit 3、說「baseline not written」；寫了就說寫了幾筆、寫到哪。
+                // ⚠ 以前成功時一個字都不印，不可信時印了報告與理由、卻不說沒寫 —— CI 的下一步要用的檔不存在，沒人知道。
+                if (why is not null)
+                {
+                    stderr.WriteLine(Text.Safe(why));
+                    stderr.WriteLine("baseline not written");
+                    return 3;
+                }
                 Write(opts.WriteBaseline, Baseline.From(findings, today).ToJson());
+                stdout.WriteLine(setup.Lang.T($"wrote baseline with {findings.Count} known finding(s) → {Text.Safe(opts.WriteBaseline)}",
+                    $"寫好 baseline，記下 {findings.Count} 筆已知的 → {Text.Safe(opts.WriteBaseline)}"));
                 return 0;
             }
 

@@ -8,7 +8,7 @@ xamla11y recording samples/demo/recordings/normal.json samples/demo/recordings/e
 
 Use `--json <file>` for a report with stable rule slugs and evidence. The console also supports `--lang zh-Hant`. The three rules warn by default. `--fail-on warn` gates warnings and a verified activation failure. The `rules` map in `--config <file>` can override a rule's severity. Exit 3 takes precedence whenever evidence is incomplete, even if a rule found a problem in the available evidence. Exit 2 means the command, file or schema version could not be read.
 
-Use a dedicated baseline per entry. `--write-baseline <file>` records known findings. `--baseline <file> --prune-baseline` removes stale findings only for the recorded scenario and enabled rules. An untrustworthy run leaves the baseline intact. Recording findings use scenario and node identifiers and have no XAML source location.
+Use a dedicated baseline per entry. `--write-baseline <file>` records known findings. `--baseline <file> --prune-baseline` removes stale findings only for the recorded scenario and enabled rules. An untrustworthy run leaves the baseline intact: `--write-baseline` then prints the reason and `baseline not written` and exits 3; a written one says how many findings it recorded and where. Recording findings use scenario and node identifiers and have no XAML source location.
 
 ## Shared screen input, version 1
 

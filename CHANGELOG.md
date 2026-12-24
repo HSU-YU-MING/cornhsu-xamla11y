@@ -27,6 +27,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **後面沒有元素的 `xamla11y-ignore` 會警告**（父元素的最後一個子節點、後面只剩文字或註解、根元素之後）：它管不到任何東西，
   以前 `unusedIgnores` 與 `invalidIgnores` 兩邊都看不到它（元素刪掉了、註解留著的那一種）。現在列進 `invalidIgnores`，
   說「has no element after it」；退出碼不變。
+- `recording --write-baseline` 跟 `audit` 說同一套話：寫了就說「wrote baseline with N known finding(s) → 檔」；結果不可信時
+  stderr 說理由與「baseline not written」、stdout 不印報告、exit 3、不寫（以前成功時一個字都不印，不可信時印了報告卻不說沒寫）。
 - `xamla11y --screen … --help` 印說明、exit 0（以前是 exit 2「unknown argument: --help」），跟 `xamla11y recording --help` 一致。
 
 ## [0.6.0] - 2026-12-24
