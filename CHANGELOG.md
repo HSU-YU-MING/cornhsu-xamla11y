@@ -50,6 +50,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   發版步驟的順序沒動。
 - **連結的專案檔不讀**：判斷 .NET MAUI 專案有沒有把 Windows 當目標時，以前會跟著符號連結讀 `*.csproj`。PR 放一個連到 repo 外面、
   寫了 `-windows` 的連結，就能讓只出手機的專案拿 Windows 的量測算進分母（假綠燈），或指到 `/dev/zero`。現在跟 XAML 檔一樣，連結不讀。
+- **報告上的 commit：`.git` 檔指到的網路路徑，每一種寫法都不碰**。以前只擋開頭兩個分隔符（`\\server`、`//server`），
+  `gitdir: \??\UNC\server\share\x` 會過，然後替使用者連到那台伺服器（Windows 會送出帳號）。現在開頭是分隔符、第二個字是分隔符或 `?`
+  （`\\?\UNC\`、`\??\UNC\`、`\\.\`）一律不讀，組合之後的完整路徑也再看一次。這支讀進來的路徑只有這一處來自被掃的專案
+  （設定檔沒有路徑欄位，紀錄入口只開命令列給的檔）。
 - **一份 XAML 最多 8 MiB**：以前沒有上限，多大都整份讀進記憶體。超過的當成讀不懂的那一種（算進 `parseErrors`、說「larger than 8 MiB」），
   只有它的話 exit 3。公開語料 8,321 份裡最大的一份約 1 MiB（HandyControl 產生的 `Theme.xaml`），8 倍的餘裕；跟紀錄入口每份輸入的上限同一個數字。
 

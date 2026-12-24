@@ -73,9 +73,10 @@ public sealed record ReportInfo(string Name, DateOnly Date, string? Commit = nul
     /// <summary>gitdir、commondir 指到的資料夾。網路路徑、路上有連結的（跟出發點共同的那一段是使用者自己選的，不看）回空字串。</summary>
     internal static string Local(string from, string path)
     {
-        if (path.Length == 0 || path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal)) return "";
+        if (path.Length == 0 || IsNetworkOrDevice(path)) return "";
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(from, path)));
-        if (full.StartsWith(@"\\", StringComparison.Ordinal) && !from.StartsWith(@"\\", StringComparison.Ordinal)) return "";
+        // 組合之後再看一次：\/server 這種混著寫的，GetFullPath 之後才變成 \\server
+        if (IsNetworkOrDevice(full) && !IsNetworkOrDevice(from)) return "";
         // 從上往下看：上面的是連結，下面的就不能碰
         var parts = new Stack<DirectoryInfo>();
         for (var d = new DirectoryInfo(full); d is not null; d = d.Parent) parts.Push(d);
@@ -89,6 +90,15 @@ public sealed record ReportInfo(string Name, DateOnly Date, string? Commit = nul
             return child.StartsWith(p, StringComparison.OrdinalIgnoreCase) && (child.Length == p.Length || p.EndsWith(Path.DirectorySeparatorChar) || child[p.Length] == Path.DirectorySeparatorChar);
         }
     }
+
+    /// <summary>
+    /// 網路或裝置路徑：開頭是分隔符，第二個字也是分隔符或 `?`。`\\server\share`、`//server`，也包括
+    /// `\\?\UNC\server\share`、`\??\UNC\server\share`（NT 的物件路徑，.NET 原樣交給系統）與 `\\.\` 裝置路徑。
+    /// ⚠ 只看「開頭兩個都是分隔符」會被 `\??\UNC\…` 繞過去（第二個字是 ?），然後替使用者連到別人的伺服器、送出帳號。
+    /// 分隔符兩種都算（Windows 兩種都認）；在 Linux 上這樣擋只會多擋，不會漏。
+    /// </summary>
+    internal static bool IsNetworkOrDevice(string path) =>
+        path.Length >= 2 && (path[0] is '\\' or '/') && (path[1] is '\\' or '/' or '?');
 
     private static string? Read(string file)
     {
