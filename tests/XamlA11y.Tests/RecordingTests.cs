@@ -542,19 +542,26 @@ public sealed class RecordingTests
         using var f = Copies().Add("sub/keep.txt", "").Add("cfg.json", "{}");
         var inputs = Inputs(f);
         var before = inputs.Select(File.ReadAllBytes).ToArray();
-        var dotted = Path.Combine(f.Root, "sub", "..", "screen.json");
-        Assert.Equal(2, f.Run(["recording", .. inputs, "--json", dotted]).Exit);
-        Assert.Equal(2, f.Run(["recording", .. inputs, "--write-baseline", Path.Combine(f.Root, "sub", "..", "expectations.json")]).Exit);
-        Assert.Equal(2, f.Run(["recording", .. inputs, "--config", f.At("cfg.json"), "--json", f.At("cfg.json")]).Exit);
-        if (OperatingSystem.IsWindows())
-            Assert.Equal(2, f.Run(["recording", .. inputs, "--json", f.At("SCREEN.JSON")]).Exit);
-        Assert.Contains("an output path would overwrite a recording input", f.Run(["recording", .. inputs, "--json", dotted]).Err, StringComparison.Ordinal);
+        List<string[]> rows =
+        [
+            ["--json", Path.Combine(f.Root, "sub", "..", "screen.json")],
+            ["--write-baseline", Path.Combine(f.Root, "sub", "..", "expectations.json")],
+            ["--config", f.At("cfg.json"), "--json", f.At("cfg.json")],
+        ];
+        // 大小寫那一列只看退出碼會假綠：輸入檔開著，File.Move 蓋不過去也回 2（Access denied）。要看是不是被這道檢查擋的。
+        if (OperatingSystem.IsWindows()) rows.Add(["--json", f.At("SCREEN.JSON")]);
+        foreach (var row in rows)
+        {
+            var run = f.Run(["recording", .. inputs, .. row]);
+            Assert.Equal(2, run.Exit);
+            Assert.Contains("an output path would overwrite a recording input", run.Err, StringComparison.Ordinal);
+        }
         Assert.Equal(before, inputs.Select(File.ReadAllBytes).ToArray());
         Assert.Equal("{}", File.ReadAllText(f.At("cfg.json")));
     }
 
     /// <summary>
-    /// 紀錄入口先寫同資料夾的暫存檔再換名：成功時 baseline 讀得回來，失敗（不可信）時不寫、也**不留暫存檔**。
+    /// 紀錄入口先寫同資料夾的暫存檔再換名：成功時 baseline 讀得回來，不可信時不寫，換名失敗時回 2 —— 三種都**不留暫存檔**。
     /// ⚠ 留下 `.xamla11y-*.tmp` 的話，下一次 `audit` 掃那個資料夾不會看到它（點開頭的跳過），使用者也不會 —— 只會越積越多。
     /// </summary>
     [Fact]
@@ -571,5 +578,14 @@ public sealed class RecordingTests
         Assert.Contains("capture failure(s) — result is not trustworthy", run.Err, StringComparison.Ordinal);
         Assert.False(File.Exists(bad.At("known.json")));
         Assert.Empty(Directory.GetFiles(bad.Root, ".xamla11y-*.tmp"));
+
+        // 上面兩支都碰不到 finally 的清理（成功時暫存檔被搬走、不可信時根本沒寫）。
+        // 這一支真的寫了暫存檔、換名卻失敗：目的地是一個已經存在的資料夾。
+        using var blocked = Copies("unreachable").Add("known.json/keep.txt", "");
+        var failed = blocked.Run(["recording", .. Inputs(blocked), "--write-baseline", blocked.At("known.json")]);
+        Assert.Equal(2, failed.Exit);
+        Assert.NotEqual("", failed.Err);
+        Assert.True(Directory.Exists(blocked.At("known.json")));
+        Assert.Empty(Directory.GetFiles(blocked.Root, ".xamla11y-*.tmp"));
     }
 }

@@ -548,7 +548,7 @@ public sealed class CliTests
     [InlineData("--only looks at a part of the project; write or prune the baseline for all of it", "--only", "@M.xaml", "--write-baseline", "@w.json")]
     [InlineData("--only looks at a part of the project; write or prune the baseline for all of it", "--only", "@M.xaml", "--baseline", "@B", "--prune-baseline")]
     [InlineData("baseline not found: ", "--baseline", "@missing.json")]
-    [InlineData("--only ", "--only", "@Elsewhere")]
+    [InlineData(": no XAML file of ", "--only", "@Elsewhere")]
     public void Each_usage_error_names_its_own_reason(string message, params string[] flags)
     {
         using var p = new Folder().Add("M.xaml", Kit.Window("<Button Content=\"Save\"/>")).Add("Elsewhere/readme.txt", "")
@@ -617,26 +617,46 @@ public sealed class CliTests
     }
 
     /// <summary>
-    /// 每一份報告都寫在**同一次**判定上：主控台、JSON、Markdown、HTML、SARIF、MSBuild 講的退出碼與筆數一致。
+    /// 每一份報告都寫在**同一次**判定上：主控台、JSON、Markdown、HTML 講的退出碼（PASS／FAIL）一致，
+    /// 而且主控台、JSON、Markdown、HTML、SARIF、MSBuild 數出來的 fail／warn（Markdown、HTML、JSON 連 info）筆數一致。
+    /// 夾具是 2 fail、1 warn、1 info —— 只有 1 筆 fail 的話，某份報告只給第一筆也對得上。
+    /// MSBuild 只在 exit 3 才印退出碼（XA0003），那一支由 `ReportTests` 釘。
     /// ⚠ 這四件套最在意的是「說同一件事」—— 一份報告說 1 筆、另一份說 0 筆，看的人會挑他想信的那份。
     /// </summary>
     [Fact]
     public void Every_report_of_one_run_tells_the_same_story()
     {
-        using var p = Kit.Bad();
+        using var p = new Folder().Add("Main.xaml", Kit.Window($"<Button>{Kit.Icon}</Button><Button>{Kit.Icon}</Button><Button Content=\"x\" IsTabStop=\"False\"/><Button Content=\"×\"/>"));
         var run = p.Run("audit", p.Root, "--json", p.At("r.json"), "--md", p.At("r.md"), "--html", p.At("r.html"), "--sarif", p.At("r.sarif"), "--msbuild");
         Assert.Equal(1, run.Exit);
-        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.json")));
-        Assert.Equal(1, json.RootElement.GetProperty("exitCode").GetInt32());
-        var fails = json.RootElement.GetProperty("findings").EnumerateArray().Count(f => f.GetProperty("severity").GetString() == "fail");
-        Assert.True(fails > 0);
-        Assert.Equal(fails, json.RootElement.GetProperty("summary").GetProperty("severities").GetProperty("fail").GetInt32());
-        using var sarif = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.sarif")));
-        Assert.Equal(fails, sarif.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Count(r => r.GetProperty("level").GetString() == "error"));
-        Assert.Equal(fails, run.Out.Split('\n').Count(l => l.Contains(": error XA0001: ", StringComparison.Ordinal)));
-        Assert.Contains($"{fails} finding(s) at or above 'fail'", run.Err, StringComparison.Ordinal);
         foreach (var file in new[] { "r.json", "r.md", "r.html", "r.sarif" })
             Assert.Contains("wrote " + p.At(file), run.Out, StringComparison.Ordinal);
+
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.json")));
+        Assert.Equal(1, json.RootElement.GetProperty("exitCode").GetInt32());
+        int InJson(string severity) => json.RootElement.GetProperty("findings").EnumerateArray().Count(f => f.GetProperty("severity").GetString() == severity);
+        var (fails, warns, infos) = (InJson("fail"), InJson("warn"), InJson("info"));
+        Assert.Equal((2, 1, 1), (fails, warns, infos));
+        var severities = json.RootElement.GetProperty("summary").GetProperty("severities");
+        Assert.Equal((fails, warns, infos), (severities.GetProperty("fail").GetInt32(), severities.GetProperty("warn").GetInt32(), severities.GetProperty("info").GetInt32()));
+
+        using var sarif = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.sarif")));
+        int InSarif(string level) => sarif.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Count(r => r.GetProperty("level").GetString() == level);
+        Assert.Equal((fails, warns), (InSarif("error"), InSarif("warning")));
+
+        var lines = run.Out.Split('\n');
+        Assert.Equal(fails, lines.Count(l => l.Contains(": error XA0001: ", StringComparison.Ordinal)));
+        Assert.Equal(warns, lines.Count(l => l.Contains(": warning XA0002: ", StringComparison.Ordinal)));
+        Assert.Contains($"{fails} finding(s) at or above 'fail'", run.Err, StringComparison.Ordinal);
+
+        var md = File.ReadAllText(p.At("r.md"));
+        Assert.Contains($"❌ **FAIL** · **{fails} fail**, {warns} warn, {infos} info · ", md, StringComparison.Ordinal);
+        Assert.Contains($"### Fail ({fails})", md, StringComparison.Ordinal);
+        Assert.Contains($"### Warn ({warns})", md, StringComparison.Ordinal);
+
+        var html = File.ReadAllText(p.At("r.html"));
+        Assert.Contains("<p class=\"verdict v1\">FAIL</p>", html, StringComparison.Ordinal);
+        Assert.Contains($"{fails} fail, {warns} warn, {infos} info", html, StringComparison.Ordinal);
     }
 
     /// <summary>
