@@ -299,4 +299,43 @@ public sealed class BaselineTests
         Assert.Equal(before, File.ReadAllBytes(b));
         Assert.DoesNotContain("pruned", run.Out, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// audit 的輸出不能蓋掉自己的輸入：`--baseline`、設定檔（明給的、或根目錄那份預設的 —— 不存在也算），
+    /// 換一種寫法（`sub/..`）也一樣；兩個輸出指同一個檔也擋。每一列 exit 2、什麼都沒寫。
+    /// ⚠ 以前 `--baseline b.json --json b.json` 回 0，b.json 變成一份報告；下一次 `--baseline b.json` 就 exit 2。
+    /// </summary>
+    [Fact]
+    public void An_audit_output_that_is_one_of_its_inputs_is_refused()
+    {
+        using var p = Kit.Bad().Add("sub/keep.txt", "").Add("cfg.json", "{}");
+        var b = p.At("b.json");
+        Assert.Equal(0, p.Run("audit", p.Root, "--write-baseline", b).Exit);
+        var before = File.ReadAllBytes(b);
+        var config = p.At(A11yConfig.DefaultFileName);
+        foreach (var (args, message) in new (string[], string)[]
+        {
+            (["--baseline", b, "--json", b], "an output path would overwrite an audit input"),
+            (["--baseline", b, "--prune-baseline", "--md", Path.Combine(p.Root, "sub", "..", "b.json")], "an output path would overwrite an audit input"),
+            (["--md", config], "an output path would overwrite an audit input"),
+            (["--write-baseline", config], "an output path would overwrite an audit input"),
+            (["--config", p.At("cfg.json"), "--html", p.At("cfg.json")], "an output path would overwrite an audit input"),
+            (["--json", p.At("r.json"), "--sarif", p.At("r.json")], "two outputs would write the same file"),
+        })
+        {
+            var run = p.Run(["audit", p.Root, .. args]);
+            Assert.Equal(2, run.Exit);
+            Assert.Contains(message, run.Err, StringComparison.Ordinal);
+            Assert.Equal("", run.Out);
+        }
+        if (OperatingSystem.IsWindows())
+            Assert.Equal(2, p.Run("audit", p.Root, "--baseline", b, "--json", b.ToUpperInvariant()).Exit);
+        Assert.Equal(before, File.ReadAllBytes(b));
+        Assert.False(File.Exists(config));
+        Assert.False(File.Exists(p.At("r.json")));
+        Assert.Equal("{}", File.ReadAllText(p.At("cfg.json")));
+        // 撞不到的照常寫
+        Assert.Equal(0, p.Run("audit", p.Root, "--baseline", b, "--json", p.At("r.json")).Exit);
+        Assert.True(File.Exists(p.At("r.json")));
+    }
 }

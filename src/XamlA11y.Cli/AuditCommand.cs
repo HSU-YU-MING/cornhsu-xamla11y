@@ -25,6 +25,8 @@ internal static class AuditCommand
         if (opts.Only.Count > 0 && (opts.WriteBaseline is not null || opts.PruneBaseline)) { stderr.WriteLine("--only looks at a part of the project; write or prune the baseline for all of it"); return 2; }
         if (opts.Baseline is not null && !File.Exists(opts.Baseline)) { stderr.WriteLine($"baseline not found: {Text.Safe(opts.Baseline)}"); return 2; }
 
+        if (OverwritesItself(opts) is { } clash) { stderr.WriteLine(Text.Safe(clash)); return 2; }
+
         if (Setup.Load(opts, stderr) is not { } setup) return 2;
         var (_, scope, lang) = setup;
 
@@ -115,6 +117,35 @@ internal static class AuditCommand
             if (path is not null) stdout.WriteLine(lang.T("wrote ", "寫好 ") + Text.Safe(path));
         if (opts.MsBuild) stdout.Write(MsBuildReport.Create(reported, opts.Root, opts.FailOn, exit));
         return exit;
+    }
+
+    /// <summary>
+    /// 輸出路徑撞到自己的輸入（<c>--baseline</c>、設定檔），或兩個輸出撞同一個檔：回那一句話；沒撞回 null。
+    ///
+    /// ⚠ 以前 <c>audit . --baseline b.json --json b.json</c> exit 0，然後 b.json 變成一份報告，下一次 <c>--baseline b.json</c>
+    ///   就 exit 2「cannot read baseline」；<c>--md xamla11y.config.json</c> 把設定檔寫成 Markdown。紀錄入口早就擋
+    ///   （<c>RecordingCommand</c> 那一句），這裡照它：比完整路徑，Windows 不分大小寫。
+    /// ⚠ 預設的設定檔位置**不存在也算**：寫一份報告到那裡，下一次它就被當成設定檔讀。
+    /// ⚠ <c>--prune-baseline</c> 寫回 <c>--baseline</c> 是它本來的工作，不算撞。
+    /// </summary>
+    private static string? OverwritesItself(Options opts)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        try
+        {
+            var inputs = new[] { opts.Baseline, opts.Config ?? Path.Combine(opts.Root!, A11yConfig.DefaultFileName) }
+                .OfType<string>().Select(Path.GetFullPath).ToArray();
+            var outputs = new[] { opts.Json, opts.Sarif, opts.Md, opts.Html, opts.WriteBaseline }.OfType<string>().ToArray();
+            if (outputs.FirstOrDefault(o => inputs.Contains(Path.GetFullPath(o), comparer)) is { } hit)
+                return $"an output path would overwrite an audit input: {hit}";
+            if (outputs.GroupBy(Path.GetFullPath, comparer).FirstOrDefault(g => g.Count() > 1) is { } twice)
+                return $"two outputs would write the same file: {twice.First()}";
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return $"not a valid path: {ex.Message}";
+        }
+        return null;
     }
 
     /// <summary>baseline 蓋住的：還沒修的問題。</summary>

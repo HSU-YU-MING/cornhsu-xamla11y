@@ -9,6 +9,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **`-h`／`--help` 只在旗標的位置才算說明**：以前參數裡**任何位置**出現這兩個字（連某個旗標的值、`--` 之後的路徑都算）
   就印說明、exit 0、什麼都沒稽核 —— `audit . --exclude -h` 對一個有 fail 的專案回 0。現在 `--exclude -h` 是排除名字含 `-h` 的檔，
   `audit -- --help` 是稽核一個叫 `--help` 的資料夾，`--title --help` 是用法錯誤（exit 2，`--title needs a value`）。
+- **`audit` 的輸出路徑撞到自己的輸入就 exit 2**：`--json`／`--sarif`／`--md`／`--html`／`--write-baseline` 指到 `--baseline`、
+  `--config`、或根目錄那份 `xamla11y.config.json`（不存在也算 —— 寫在那裡的報告下一次會被當成設定檔讀），或兩個輸出指到同一個檔。
+  以前 `--baseline b.json --json b.json` 回 0、把 baseline 換成報告，下一次就 exit 2。紀錄入口本來就擋，現在兩個入口一樣。
 
 ### Fixed
 - `xamla11y --screen … --help` 印說明、exit 0（以前是 exit 2「unknown argument: --help」），跟 `xamla11y recording --help` 一致。
