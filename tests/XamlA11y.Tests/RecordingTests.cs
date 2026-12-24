@@ -540,6 +540,70 @@ public sealed class RecordingTests
     }
 
     /// <summary>
+    /// `--screen` 可以給好幾次（四件套一致：同一個情境的每個組合一份）：每一份各自判、各自印（前面標檔名），
+    /// 退出碼取最糟的（3 蓋過 1 蓋過 0）。只有一份時輸出跟以前一個字都不差。
+    /// ⚠ 0.6.0 第二個 `--screen` 是「--screen was given twice」、exit 2。
+    /// </summary>
+    [Fact]
+    public void Several_screens_are_judged_one_by_one_and_the_worst_exit_wins()
+    {
+        using var f = new Folder()
+            .Add("normal.json", File.ReadAllText(Kit.RecordingSample("normal")))
+            .Add("missing.json", File.ReadAllText(Kit.RecordingSample("missing-name")))
+            .Add("disabled.json", File.ReadAllText(Kit.RecordingSample("capture-disabled")))
+            .Add("fingerprint.json", File.ReadAllText(Kit.RecordingSample("expected-fingerprint")))
+            .Add("expectations.json", File.ReadAllText(Kit.RecordingSample("expectations")));
+        (int Exit, string Out, string Err) Screens(params string[] names) =>
+            f.Run([.. names.SelectMany(n => new[] { "--screen", f.At(n + ".json") }), "--expect-fingerprint", f.At("fingerprint.json"), "--expectations", f.At("expectations.json"), "--fail-on", "warn"]);
+
+        var one = Screens("missing");
+        var alone = f.Run("recording", f.At("missing.json"), f.At("fingerprint.json"), f.At("expectations.json"), "--fail-on", "warn");
+        Assert.Equal((alone.Exit, alone.Out, alone.Err), (one.Exit, one.Out, one.Err));
+        Assert.DoesNotContain("── ", one.Out, StringComparison.Ordinal);
+
+        var two = Screens("normal", "missing");
+        Assert.Equal(1, two.Exit);
+        Assert.Contains($"── {f.At("normal.json")}", two.Out, StringComparison.Ordinal);
+        Assert.Contains($"── {f.At("missing.json")}", two.Out, StringComparison.Ordinal);
+        Assert.Contains(alone.Out, two.Out, StringComparison.Ordinal);
+
+        var three = Screens("disabled", "missing", "normal");
+        Assert.Equal(3, three.Exit);
+        Assert.Contains($"{f.At("disabled.json")}: ", three.Err, StringComparison.Ordinal);
+        Assert.Equal(0, Screens("normal").Exit);
+    }
+
+    /// <summary>
+    /// 好幾份 `--screen` 時，形狀是「一份紀錄」的輸出不收：JSON 報告只有一組 scenario／fingerprint／decisions，
+    /// baseline 的鍵不帶組合（寫進去分不出是哪個主題的）。exit 2、什麼都不寫。同一份給兩次也是錯。
+    /// 第三份讀不懂是 exit 2，前兩份的報告不能已經印出去。不同資料夾又有一份放了設定檔時要 `--config` 講明。
+    /// </summary>
+    [Theory]
+    [InlineData("with more than one --screen only the console report", "--json", "@r.json")]
+    [InlineData("with more than one --screen only the console report", "--write-baseline", "@new.json")]
+    [InlineData("with more than one --screen only the console report", "--baseline", "@known.json", "--prune-baseline")]
+    [InlineData("the same --screen file was given twice", "--screen", "@a.json")]
+    [InlineData("expected a screen object", "--screen", "@broken.json")]
+    [InlineData("give --config <file> so every screen is judged with the same settings", "--screen", "@sub/b.json")]
+    public void Several_screens_refuse_what_holds_one_recording(string message, params string[] more)
+    {
+        var sample = File.ReadAllText(Kit.RecordingSample("normal"));
+        using var f = new Folder()
+            .Add("a.json", sample).Add("b.json", sample).Add("broken.json", "[]")
+            .Add("sub/b.json", sample).Add("sub/xamla11y.config.json", "{}")
+            .Add("fingerprint.json", File.ReadAllText(Kit.RecordingSample("expected-fingerprint")))
+            .Add("expectations.json", File.ReadAllText(Kit.RecordingSample("expectations")))
+            .Add("known.json", "{\"keyVersion\":1,\"generatedOn\":\"2026-01-01\",\"known\":[]}");
+        var before = Directory.GetFiles(f.Root, "*", SearchOption.AllDirectories).Length;
+        var run = f.Run(["--screen", f.At("a.json"), "--screen", f.At("b.json"), "--expect-fingerprint", f.At("fingerprint.json"),
+            "--expectations", f.At("expectations.json"), .. more.Select(a => a.StartsWith('@') ? f.At(a[1..]) : a)]);
+        Assert.Equal(2, run.Exit);
+        Assert.Contains(message, run.Err, StringComparison.Ordinal);
+        Assert.Equal("", run.Out);
+        Assert.Equal(before, Directory.GetFiles(f.Root, "*", SearchOption.AllDirectories).Length);
+    }
+
+    /// <summary>
     /// 每一份輸入最多 8 MiB：**剛好** 8 MiB 照讀（結果跟沒補空白的一模一樣），多一個位元組就是 exit 2。
     /// 三份輸入與 baseline 走的是同一個 Open，各試一次 —— 只對畫面檔做的上限，另外兩份照樣可以塞爆記憶體。
     /// </summary>

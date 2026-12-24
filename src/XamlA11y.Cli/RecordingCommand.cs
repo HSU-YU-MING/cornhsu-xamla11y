@@ -44,39 +44,63 @@ internal static class RecordingCommand
         if (opts.Given.FirstOrDefault(s => !Supported.Contains(s)) is { } unsupported)
             return Error($"{unsupported} is not supported by 'xamla11y recording'");
 
-        string screenPath, fingerprintPath, expectationsPath;
+        string[] screenPaths;
+        string fingerprintPath, expectationsPath;
         if (positional)
         {
             // 混用是用法錯誤，不是「旗標贏」或「位置參數贏」—— 讀錯一份畫面資料不會有人發現
-            if (new[] { opts.Screen, opts.ExpectFingerprint, opts.Expectations }.OfType<string>().Any())
+            if (opts.Screens.Count > 0 || opts.ExpectFingerprint is not null || opts.Expectations is not null)
                 return Error("give the three inputs either as positional arguments or as --screen/--expect-fingerprint/--expectations, not both");
-            (screenPath, fingerprintPath, expectationsPath) = (args[0], args[1], args[2]);
+            (screenPaths, fingerprintPath, expectationsPath) = ([args[0]], args[1], args[2]);
         }
         else
         {
-            if (opts.Screen is null || opts.ExpectFingerprint is null || opts.Expectations is null)
+            if (opts.Screens.Count == 0 || opts.ExpectFingerprint is null || opts.Expectations is null)
                 return Error("--screen needs --expect-fingerprint <file> and --expectations <file> as well");
-            (screenPath, fingerprintPath, expectationsPath) = (opts.Screen, opts.ExpectFingerprint, opts.Expectations);
+            (screenPaths, fingerprintPath, expectationsPath) = ([.. opts.Screens], opts.ExpectFingerprint, opts.Expectations);
         }
         if (opts.PruneBaseline && opts.Baseline is null) return Error("--prune-baseline needs --baseline <file>");
         if (opts.WriteBaseline is not null && (opts.Baseline is not null || opts.Json is not null))
             return Error("--write-baseline cannot be combined with --baseline or --json");
 
+        // ⚠ --screen 給好幾次（四件套一致：同一個情境的每個組合各一份）：每一份各自判，合起來回最糟的退出碼。
+        //   但 JSON 報告與 baseline 的形狀是「一份紀錄」：報告只有一組 scenario／fingerprint／decisions，
+        //   baseline 的鍵（recording:<情境>|規則|節點）不帶組合，寫進去就分不出是哪個主題的、修掉一個主題也刪不掉。
+        //   硬湊會讓 baseline 默默變成「任一組合有就算已知」，所以這幾個旗標跟多份畫面一起給是用法錯誤，不是猜一個意思。
+        //   （另外三支的 --screen 本來就只有主控台與退出碼。）--baseline 只讀、套到每一份都是同一個意思，照收。
+        var several = screenPaths.Length > 1;
+        if (several && (opts.Json is not null || opts.WriteBaseline is not null || opts.PruneBaseline))
+            return Error("with more than one --screen only the console report and the exit code are available: --json, --write-baseline and --prune-baseline hold one recording; run them one screen at a time");
+        if (screenPaths.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).Count() != screenPaths.Length)
+            return Error("the same --screen file was given twice");
+
         try
         {
-            var inputs = new[] { screenPath, fingerprintPath, expectationsPath, opts.Baseline, opts.Config }.OfType<string>().Select(Path.GetFullPath).ToArray();
+            var inputs = screenPaths.Concat(new[] { fingerprintPath, expectationsPath, opts.Baseline, opts.Config }.OfType<string>()).Select(Path.GetFullPath).ToArray();
             var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
             if (new[] { opts.Json, opts.WriteBaseline }.OfType<string>().Any(p => inputs.Contains(Path.GetFullPath(p), pathComparer))
-                || opts.PruneBaseline && inputs.Take(3).Contains(Path.GetFullPath(opts.Baseline!), pathComparer))
+                || opts.PruneBaseline && inputs.Take(screenPaths.Length + 2).Contains(Path.GetFullPath(opts.Baseline!), pathComparer))
                 return Error("an output path would overwrite a recording input");
 
-            opts.Root = Path.GetDirectoryName(Path.GetFullPath(screenPath));
+            // 設定檔在畫面檔的資料夾找（docs/four-tools.md）。好幾份畫面在不同資料夾、其中有一個放了設定檔時，
+            // 「用哪一份」沒有不讓人猜錯的答案 —— 要 --config 講明。
+            var folders = screenPaths.Select(p => Path.GetDirectoryName(Path.GetFullPath(p))!).Distinct(pathComparer).ToArray();
+            if (opts.Config is null && folders.Length > 1 && folders.Any(f => File.Exists(Path.Combine(f, A11yConfig.DefaultFileName))))
+                return Error($"the --screen files are in different folders and at least one has {A11yConfig.DefaultFileName}; give --config <file> so every screen is judged with the same settings");
+            opts.Root = folders[0];
             if (Setup.Load(opts, stderr) is not { } setup) return 2;
-            using var input = Open(screenPath);
-            using var fingerprint = Open(fingerprintPath);
-            using var expectations = Open(expectationsPath);
-            var r = Auditor.Run(ScreenRecording.Read(input), ScreenRecording.ReadFingerprint(fingerprint),
-                ScenarioExpectations.Read(expectations), setup.Audit);
+            ScreenFingerprint expected;
+            ScenarioExpectations scenario;
+            using (var fingerprint = Open(fingerprintPath)) expected = ScreenRecording.ReadFingerprint(fingerprint);
+            using (var expectations = Open(expectationsPath)) scenario = ScenarioExpectations.Read(expectations);
+            // 全部讀完、判完才印：第三份讀不懂是 exit 2，前兩份的報告不能已經印出去
+            var results = new List<RecordingResult>();
+            foreach (var screenPath in screenPaths)
+            {
+                using var input = Open(screenPath);
+                results.Add(Auditor.Run(ScreenRecording.Read(input), expected, scenario, setup.Audit));
+            }
+            var r = results[0];
             var why = Trust.Why(r, setup.Lang);
             var today = DateOnly.FromDateTime(DateTime.Now);
             var findings = r.Findings;
@@ -114,14 +138,28 @@ internal static class RecordingCommand
                 }
             }
 
-            var gated = findings.Any(f => f.Severity >= opts.FailOn && !known.Contains(f.BaselineKey))
-                || opts.FailOn == Severity.Warn && r.Decisions.Any(d => d.Stage == "activation");
-            var exit = why is not null ? 3 : gated ? 1 : 0;
-            RecordingReport.Print(stdout, r, known, setup.Lang);
-            if (why is not null) stderr.WriteLine(why);
-            if (opts.Json is not null)
-                Write(opts.Json, RecordingReport.Create(r, known, Program.Version(), exit, Trust.Why(r, Lang.En)));
-            return exit;
+            var worst = 0;
+            for (var i = 0; i < results.Count; i++)
+            {
+                var one = results[i];
+                var oneWhy = Trust.Why(one, setup.Lang);
+                var gated = one.Findings.Any(f => f.Severity >= opts.FailOn && !known.Contains(f.BaselineKey))
+                    || opts.FailOn == Severity.Warn && one.Decisions.Any(d => d.Stage == "activation");
+                var exit = oneWhy is not null ? 3 : gated ? 1 : 0;
+                // 只有一份時輸出跟以前一個字都不差；好幾份時每一份前面標是哪個檔
+                if (several)
+                {
+                    if (i > 0) stdout.WriteLine();
+                    stdout.WriteLine($"── {Text.Safe(screenPaths[i])}");
+                }
+                RecordingReport.Print(stdout, one, known, setup.Lang);
+                if (oneWhy is not null) stderr.WriteLine(several ? $"{Text.Safe(screenPaths[i])}: {oneWhy}" : oneWhy);
+                if (opts.Json is not null)
+                    Write(opts.Json, RecordingReport.Create(one, known, Program.Version(), exit, Trust.Why(one, Lang.En)));
+                // 最糟的：不可信（3）蓋過擋下（1）蓋過通過（0）
+                worst = Math.Max(worst, exit);
+            }
+            return worst;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or NotSupportedException)
         {

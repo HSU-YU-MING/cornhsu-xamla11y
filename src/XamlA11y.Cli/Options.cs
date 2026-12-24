@@ -13,7 +13,10 @@ internal sealed class Options
     /// （<c>RecordingCommand.Supported</c> 的白名單把別的指令擋掉），所以
     /// <c>audit --screen x</c> 照舊是用法錯誤，不是默默忽略。
     /// </summary>
-    public string? Screen, ExpectFingerprint, Expectations;
+    public string? ExpectFingerprint, Expectations;
+
+    /// <summary><c>--screen</c> 可以給好幾次（同一個情境的不同組合，例如每個主題一份），各自判、合起來回最糟的退出碼。</summary>
+    public readonly List<string> Screens = [];
     public Severity FailOn = Severity.Fail;
     public double MinCoverage = 60;
     public bool MsBuild, PruneBaseline, Write, Guess;
@@ -77,7 +80,7 @@ internal sealed class Options
                 continue;
             }
 
-            if (!o.Given.Add(a) && a is not ("--exclude" or "--only")) return (o, $"{a} was given twice");
+            if (!o.Given.Add(a) && a is not ("--exclude" or "--only" or "--screen")) return (o, $"{a} was given twice");
             string? value = null;
             if (TakesValue(a))
             {
@@ -109,7 +112,7 @@ internal sealed class Options
                 case "--exclude": o.Exclude.Add(value!); break;
                 case "--only": o.Only.Add(value!); break;
                 case "--title": o.Title = value; break;
-                case "--screen": o.Screen = value; break;
+                case "--screen": o.Screens.Add(value!); break;
                 case "--expect-fingerprint": o.ExpectFingerprint = value; break;
                 case "--expectations": o.Expectations = value; break;
                 case "--prune-baseline": o.PruneBaseline = true; break;

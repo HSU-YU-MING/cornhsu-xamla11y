@@ -40,7 +40,8 @@ internal static class Usage
           xamla11y recording <screen.json> <expected-fingerprint.json> <expectations.json> [--json <report>]
                                             audit an existing keyboard recording and its accessibility tree
           xamla11y --screen <screen.json> --expect-fingerprint <fp.json> --expectations <e.json>
-                                            the same thing, in the spelling all four tools share
+                                            the same thing, in the spelling all four tools share; --screen can be
+                                            given more than once (console and exit code only, the worst one wins)
           xamla11y rules [--lang zh-Hant]    what it looks for, why, and how to fix it
                                             (also as a flag: xamla11y --rules, to match the other three tools)
           xamla11y --version

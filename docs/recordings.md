@@ -6,6 +6,16 @@ The `recording` command reads an exported trace and its accessibility tree. It d
 xamla11y recording samples/demo/recordings/normal.json samples/demo/recordings/expected-fingerprint.json samples/demo/recordings/expectations.json
 ```
 
+The same three inputs can be given as flags, the spelling all four XAML tools share:
+
+```sh
+xamla11y --screen samples/demo/recordings/normal.json --expect-fingerprint samples/demo/recordings/expected-fingerprint.json --expectations samples/demo/recordings/expectations.json
+```
+
+The two spellings cannot be mixed (exit 2). `--screen` can be given more than once, one file per combination of the same scenario (a theme, a language): each screen is judged on its own against the same fingerprint and expectations, printed under its file name, and the run exits with the worst result (3 over 1 over 0). With more than one screen only the console report and the exit code are available: `--json`, `--write-baseline` and `--prune-baseline` hold one recording, so they are refused (exit 2); `--baseline` applies to every screen.
+
+The config file (`xamla11y.config.json`) is looked up in **the screen file's folder**, not the current folder, unless `--config <file>` names one. When several screens sit in different folders and any of them has a config file, give `--config` (otherwise exit 2), so every screen is judged with the same settings.
+
 Use `--json <file>` for a report with stable rule slugs and evidence. The console also supports `--lang zh-Hant`. The three rules warn by default. `--fail-on warn` gates warnings and a verified activation failure. The `rules` map in `--config <file>` can override a rule's severity. Exit 3 takes precedence whenever evidence is incomplete, even if a rule found a problem in the available evidence. Exit 2 means the command, file or schema version could not be read.
 
 Use a dedicated baseline per entry. `--write-baseline <file>` records known findings. `--baseline <file> --prune-baseline` removes stale findings only for the recorded scenario and enabled rules. An untrustworthy run leaves the baseline intact: `--write-baseline` then prints the reason and `baseline not written` and exits 3; a written one says how many findings it recorded and where. Recording findings use scenario and node identifiers and have no XAML source location.

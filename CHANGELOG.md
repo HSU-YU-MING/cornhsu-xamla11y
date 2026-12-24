@@ -31,6 +31,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **後面沒有元素的 `xamla11y-ignore` 會警告**（父元素的最後一個子節點、後面只剩文字或註解、根元素之後）：它管不到任何東西，
   以前 `unusedIgnores` 與 `invalidIgnores` 兩邊都看不到它（元素刪掉了、註解留著的那一種）。現在列進 `invalidIgnores`，
   說「has no element after it」；退出碼不變。
+- **`--screen` 可以給好幾次**（四件套一致：同一個情境的每個組合一份）：每一份各自判、各自印（前面標檔名），退出碼取最糟的。
+  以前第二個 `--screen` 是「--screen was given twice」、exit 2。好幾份時 `--json`、`--write-baseline`、`--prune-baseline` 是用法錯誤
+  （報告與 baseline 的形狀是一份紀錄；baseline 的鍵不帶組合），`--baseline` 照收；不同資料夾、其中有設定檔時要給 `--config`。
+  只有一份時輸出一個字都沒變。`docs/recordings.md` 補上旗標寫法、設定檔在畫面檔的資料夾找。
 - `recording --write-baseline` 跟 `audit` 說同一套話：寫了就說「wrote baseline with N known finding(s) → 檔」；結果不可信時
   stderr 說理由與「baseline not written」、stdout 不印報告、exit 3、不寫（以前成功時一個字都不印，不可信時印了報告卻不說沒寫）。
 - `xamla11y --screen … --help` 印說明、exit 0（以前是 exit 2「unknown argument: --help」），跟 `xamla11y recording --help` 一致。
