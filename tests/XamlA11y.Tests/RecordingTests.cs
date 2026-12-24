@@ -428,4 +428,164 @@ public sealed class RecordingTests
         using var input = File.OpenRead(Kit.RecordingSample("expected-fingerprint"));
         return ScreenRecording.ReadFingerprint(input);
     }
+
+    /// <summary>
+    /// 三份 demo 輸入複製進暫存資料夾。⚠ 下面幾條測的是「會不會寫到不該寫的地方」：
+    /// 那一道萬一壞掉，被覆寫的要是複本，不是 repo 裡的樣本。
+    /// </summary>
+    private static Folder Copies(string sample = "normal") => new Folder()
+        .Add("screen.json", File.ReadAllText(Kit.RecordingSample(sample)))
+        .Add("fingerprint.json", File.ReadAllText(Kit.RecordingSample("expected-fingerprint")))
+        .Add("expectations.json", File.ReadAllText(Kit.RecordingSample("expectations")));
+
+    private static string[] Inputs(Folder f) => [f.At("screen.json"), f.At("fingerprint.json"), f.At("expectations.json")];
+
+    /// <summary>
+    /// 紀錄入口不收的旗標：exit 2、點名那一個旗標、stdout 是空的 —— 兩種寫法都是。
+    /// ⚠ 默默忽略比報錯糟：`--md r.md` 被吞掉的話，使用者以為有一份報告，其實什麼都沒寫；
+    /// `--min-coverage` 被吞掉的話，以為設了門檻，其實沒有。以前沒有一條測試釘著這份白名單。
+    /// </summary>
+    [Theory]
+    [InlineData("--md", "@r.md")]
+    [InlineData("--html", "@r.html")]
+    [InlineData("--sarif", "@r.sarif")]
+    [InlineData("--msbuild")]
+    [InlineData("--min-coverage", "50")]
+    [InlineData("--only", "@screen.json")]
+    [InlineData("--exclude", "x")]
+    [InlineData("--title", "t")]
+    [InlineData("--write")]
+    [InlineData("--guess")]
+    public void Flags_the_recording_does_not_take_are_refused_by_name(params string[] flag)
+    {
+        using var f = Copies();
+        var inputs = Inputs(f);
+        string[] given = [.. flag.Select(a => a.StartsWith('@') ? f.At(a[1..]) : a)];
+        var positional = f.Run(["recording", .. inputs, .. given]);
+        var flagged = f.Run(["--screen", inputs[0], "--expect-fingerprint", inputs[1], "--expectations", inputs[2], .. given]);
+        foreach (var run in new[] { positional, flagged })
+        {
+            Assert.Equal(2, run.Exit);
+            Assert.Contains($"{flag[0]} is not supported by 'xamla11y recording'", run.Err, StringComparison.Ordinal);
+            Assert.Equal("", run.Out);
+        }
+        Assert.Equal(3, Directory.GetFiles(f.Root).Length);
+    }
+
+    /// <summary>`--write-baseline` 只寫 baseline：跟 `--baseline`、`--json` 一起給是用法錯誤，什麼檔都不寫。</summary>
+    [Theory]
+    [InlineData("--baseline")]
+    [InlineData("--json")]
+    public void Writing_a_baseline_cannot_be_combined_with_reading_one_or_a_report(string other)
+    {
+        using var f = Copies().Add("known.json", "{\"keyVersion\":1,\"generatedOn\":\"2026-01-01\",\"known\":[]}");
+        var run = f.Run(["recording", .. Inputs(f), "--write-baseline", f.At("new.json"), other, f.At("known.json")]);
+        Assert.Equal(2, run.Exit);
+        Assert.Contains("--write-baseline cannot be combined with --baseline or --json", run.Err, StringComparison.Ordinal);
+        Assert.False(File.Exists(f.At("new.json")));
+    }
+
+    /// <summary>位置參數少一個、多一個，與旗標寫法後面多一個：各有各的一句話。</summary>
+    [Theory]
+    [InlineData("recording needs a screen file, an expected fingerprint file, and a scenario expectations file", "recording", "S", "F")]
+    [InlineData("recording needs a screen file, an expected fingerprint file, and a scenario expectations file", "recording", "S", "F", "--json", "r.json")]
+    [InlineData("unexpected positional argument after the scenario expectations file", "recording", "S", "F", "E", "extra")]
+    [InlineData("unexpected positional argument: extra -- with --screen the three inputs are flags", "--screen", "S", "--expect-fingerprint", "F", "--expectations", "E", "extra")]
+    [InlineData("unexpected positional argument: extra -- with --screen the three inputs are flags", "recording", "--screen", "S", "--expect-fingerprint", "F", "--expectations", "E", "extra")]
+    public void Recording_arity_mistakes_say_which(string message, params string[] args)
+    {
+        using var f = Copies();
+        var map = new Dictionary<string, string> { ["S"] = f.At("screen.json"), ["F"] = f.At("fingerprint.json"), ["E"] = f.At("expectations.json") };
+        var run = f.Run([.. args.Select(a => map.GetValueOrDefault(a, a))]);
+        Assert.Equal(2, run.Exit);
+        Assert.Contains(message, run.Err, StringComparison.Ordinal);
+        Assert.Equal("", run.Out);
+    }
+
+    /// <summary>
+    /// 每一份輸入最多 8 MiB：**剛好** 8 MiB 照讀（結果跟沒補空白的一模一樣），多一個位元組就是 exit 2。
+    /// 三份輸入與 baseline 走的是同一個 Open，各試一次 —— 只對畫面檔做的上限，另外兩份照樣可以塞爆記憶體。
+    /// </summary>
+    [Theory]
+    [InlineData("screen.json")]
+    [InlineData("fingerprint.json")]
+    [InlineData("expectations.json")]
+    [InlineData("known.json")]
+    public void Each_recording_input_is_capped_at_exactly_8_MiB(string which)
+    {
+        const int cap = 8 * 1024 * 1024;
+        using var f = Copies().Add("known.json", "{\"keyVersion\":1,\"generatedOn\":\"2026-01-01\",\"known\":[]}");
+        string[] args = ["recording", .. Inputs(f), "--baseline", f.At("known.json")];
+        var plain = f.Run(args);
+        Assert.Equal(0, plain.Exit);
+
+        var bytes = File.ReadAllBytes(f.At(which));
+        File.WriteAllBytes(f.At(which), [.. bytes, .. Enumerable.Repeat((byte)' ', cap - bytes.Length)]);
+        var atCap = f.Run(args);
+        Assert.Equal(0, atCap.Exit);
+        Assert.Equal(plain.Out, atCap.Out);
+
+        File.WriteAllBytes(f.At(which), [.. bytes, .. Enumerable.Repeat((byte)' ', cap - bytes.Length + 1)]);
+        var over = f.Run(args);
+        Assert.Equal(2, over.Exit);
+        Assert.Contains("recording inputs must be at most 8 MiB each", over.Err, StringComparison.Ordinal);
+        Assert.Equal("", over.Out);
+    }
+
+    /// <summary>
+    /// 輸出路徑換一種寫法指到輸入檔（`sub/../`、Windows 上大小寫不同）也要擋：比的是完整路徑，不是字串。
+    /// 現有那一條（`Scenario_mismatch_is_an_input_error_and_the_policy_file_is_protected`）只用一模一樣的字串。
+    /// </summary>
+    [Fact]
+    public void An_output_that_reaches_an_input_by_another_spelling_is_refused()
+    {
+        using var f = Copies().Add("sub/keep.txt", "").Add("cfg.json", "{}");
+        var inputs = Inputs(f);
+        var before = inputs.Select(File.ReadAllBytes).ToArray();
+        List<string[]> rows =
+        [
+            ["--json", Path.Combine(f.Root, "sub", "..", "screen.json")],
+            ["--write-baseline", Path.Combine(f.Root, "sub", "..", "expectations.json")],
+            ["--config", f.At("cfg.json"), "--json", f.At("cfg.json")],
+        ];
+        // 大小寫那一列只看退出碼會假綠：輸入檔開著，File.Move 蓋不過去也回 2（Access denied）。要看是不是被這道檢查擋的。
+        if (OperatingSystem.IsWindows()) rows.Add(["--json", f.At("SCREEN.JSON")]);
+        foreach (var row in rows)
+        {
+            var run = f.Run(["recording", .. inputs, .. row]);
+            Assert.Equal(2, run.Exit);
+            Assert.Contains("an output path would overwrite a recording input", run.Err, StringComparison.Ordinal);
+        }
+        Assert.Equal(before, inputs.Select(File.ReadAllBytes).ToArray());
+        Assert.Equal("{}", File.ReadAllText(f.At("cfg.json")));
+    }
+
+    /// <summary>
+    /// 紀錄入口先寫同資料夾的暫存檔再換名：成功時 baseline 讀得回來，不可信時不寫，換名失敗時回 2 —— 三種都**不留暫存檔**。
+    /// ⚠ 留下 `.xamla11y-*.tmp` 的話，下一次 `audit` 掃那個資料夾不會看到它（點開頭的跳過），使用者也不會 —— 只會越積越多。
+    /// </summary>
+    [Fact]
+    public void Writing_a_recording_baseline_leaves_no_temporary_file()
+    {
+        using var good = Copies("unreachable");
+        Assert.Equal(0, good.Run(["recording", .. Inputs(good), "--write-baseline", good.At("known.json")]).Exit);
+        Assert.Single(Baseline.Parse(File.ReadAllText(good.At("known.json"))).Known);
+        Assert.Empty(Directory.GetFiles(good.Root, ".xamla11y-*.tmp"));
+
+        using var bad = Copies("capture-disabled");
+        var run = bad.Run(["recording", .. Inputs(bad), "--write-baseline", bad.At("known.json")]);
+        Assert.Equal(3, run.Exit);
+        Assert.Contains("capture failure(s) — result is not trustworthy", run.Err, StringComparison.Ordinal);
+        Assert.False(File.Exists(bad.At("known.json")));
+        Assert.Empty(Directory.GetFiles(bad.Root, ".xamla11y-*.tmp"));
+
+        // 上面兩支都碰不到 finally 的清理（成功時暫存檔被搬走、不可信時根本沒寫）。
+        // 這一支真的寫了暫存檔、換名卻失敗：目的地是一個已經存在的資料夾。
+        using var blocked = Copies("unreachable").Add("known.json/keep.txt", "");
+        var failed = blocked.Run(["recording", .. Inputs(blocked), "--write-baseline", blocked.At("known.json")]);
+        Assert.Equal(2, failed.Exit);
+        Assert.NotEqual("", failed.Err);
+        Assert.True(Directory.Exists(blocked.At("known.json")));
+        Assert.Empty(Directory.GetFiles(blocked.Root, ".xamla11y-*.tmp"));
+    }
 }
