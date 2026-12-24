@@ -37,7 +37,7 @@ Six Avalonia projects were added later (for the prefixed-root dialect fix), but 
 against a real WPF window**. Raising the number means re-running the oracle, not editing the text.
 
 The recorded answers of WPF and of NVDA ship with the tests (`tests/XamlA11y.Tests/uia-facts.json`, `nvda-facts.json`, `nvda-walk-facts.json`), so
-CI on Linux checks the same facts. "NVDA says" in the reports is only written for what was run. Narrator was run only on the Avalonia probes and is not quoted in the reports; JAWS was not run. Details: [WPF實測.md](WPF實測.md) (Chinese).
+CI on Linux checks the same facts. "NVDA says" in the reports is only written for what was run. Narrator was run only on the Avalonia probes; the reports have no "Narrator says" line (only the Avalonia Expander message mentions what it speaks); JAWS was not run. Details: [WPF實測.md](WPF實測.md) (Chinese).
 
 ## How much it sees
 

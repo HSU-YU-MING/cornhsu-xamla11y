@@ -202,7 +202,7 @@ Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）上 MAUI 走的是別
   錄下來的答案跟著測試走，每次改動 CI 都比一遍。
 - **看到多少會講。** *可解析率* = 該有答案的元素裡，真的判得出來的比例。低於 `--min-coverage`（60）是 exit 3「結果不可信」，不是 0。
   55 個公開專案與 3 個 App 不設定直接跑，41 個在 85% 以上；沒人說過的控制項庫是「不知道」，用 [`treatAs`](docs/config-schema.md) 宣告。
-- **報告上的「NVDA 會念」只寫跑過的。** 朗讀程式（Narrator）只對 Avalonia 的探針跑過，報告上不引用；JAWS 沒跑過。
+- **報告上的「NVDA 會念」只寫跑過的。** 朗讀程式（Narrator）只對 Avalonia 的探針跑過，報告上沒有「Narrator 會念」這一行（只有 Avalonia 的 Expander 那一則訊息提到它念什麼）；JAWS 沒跑過。
 
 每個專案的數字：[docs/驗證.md](docs/驗證.md)。
 

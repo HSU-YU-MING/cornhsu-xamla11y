@@ -148,7 +148,7 @@ audit 直接覆寫輸出檔；recording 先寫同資料夾的 `.xamla11y-<guid>.
 4. 讀不懂的比例超過 `--min-coverage` 容許的。
 5. 每一種都關掉了。
 6. 沒有互動元件（候選 0）。
-7. `--min-coverage` > 0、而一個都判不出來。
+7. `--min-coverage` > 0、一處都沒判定（`Judged == 0`），而且有卡住的（`Blocked > 0`；全部都是「不判」的話落到下一條）。
 8. 可解析率低於 `--min-coverage`。
 
 紀錄入口：有採集失敗，或一處都沒判定。`--write-baseline` 在不可信時不寫檔（audit 印 `baseline not written`；recording 不印這一句，只回 3）。
@@ -158,7 +158,7 @@ audit 直接覆寫輸出檔；recording 先寫同資料夾的 `.xamla11y-<guid>.
 讀（全部從根往下，跳過 `.` 開頭、`bin`、`obj`、`node_modules`、含 `.nupkg` 的 `packages` 資料夾、所有符號連結）：
 - `*.xaml`、`*.axaml`；同名的 `.xaml.cs`／`.xaml.vb`（code-behind）；所有 `*.cs`（2 MB 以上跳過，`.vb` 的類別繼承不跟）。
 - `*.resw`（WinUI 的 `x:Uid`），歸屬看往上最近的 `.csproj`／`.vbproj`／`.vcxproj`。
-- `*.csproj`、`*.vbproj`、`*.props`、`*.targets`、`packages.config`（套件版本）；**根的上層資料夾**的 `Directory.Packages.props`、`Directory.Build.props`。
+- `*.csproj`、`*.vbproj`、`*.props`、`*.targets`、`packages.config`（套件版本）；**根往上每一層資料夾**的 `Directory.Packages.props`、`Directory.Build.props`。
 - MAUI 檔往上最近的專案檔的 `TargetFramework(s)`。
 - `xamla11y.config.json`（或 `--config`）、`--baseline`。
 - `.git`（根與它的每一層上層：`HEAD`、`commondir`、loose ref、`packed-refs` 小於 20 MB；網路路徑與連結不碰）—— 只在要寫 `--json`／`--html` 時。

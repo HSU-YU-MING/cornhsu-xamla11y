@@ -267,7 +267,7 @@ every MAUI finding says *on Windows*.
   (60) the run exits 3, *not trustworthy*, rather than 0. Of 55 public projects and 3 apps, 41 are above 85% without
   any configuration; controls of a library nobody has told it about stay unknown until you declare them with
   [`treatAs`](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/config-schema.md).
-- **"NVDA says" is only written for what was run.** Narrator was run only on the Avalonia probes and is not quoted in the reports; JAWS was not run.
+- **"NVDA says" is only written for what was run.** Narrator was run only on the Avalonia probes; the reports have no "Narrator says" line (only the Avalonia Expander message mentions what it speaks); JAWS was not run.
 
 The numbers, project by project: [docs/verification.md](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/verification.md).
 
