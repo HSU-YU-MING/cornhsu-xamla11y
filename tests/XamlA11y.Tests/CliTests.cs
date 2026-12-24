@@ -452,4 +452,205 @@ public sealed class CliTests
         foreach (var c in ran)
             Assert.Contains(Name(c), runningLine, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// 說明的每一種寫法印**同一份**、回 0、stderr 是空的。
+    /// ⚠ 以前只有 `audit --help` 有一條測試；`-h` 這個別名、`help`、其他三個指令後面的 `-h`
+    /// 一條都沒有 —— 拿掉任何一個都不會有測試紅。
+    /// </summary>
+    [Theory]
+    [InlineData("-h")]
+    [InlineData("help")]
+    [InlineData("audit", "-h")]
+    [InlineData("walk", "-h")]
+    [InlineData("fix", "-h")]
+    [InlineData("recording", "-h")]
+    [InlineData("recording", "--help")]
+    public void Every_spelling_of_help_prints_the_same_usage_and_exits_0(params string[] args)
+    {
+        using var p = new Folder();
+        var help = p.Run("--help");
+        var run = p.Run(args);
+        Assert.Equal(0, run.Exit);
+        Assert.Equal(help.Out, run.Out);
+        Assert.Contains("usage:", run.Out, StringComparison.Ordinal);
+        Assert.Equal("", run.Err);
+    }
+
+    /// <summary>
+    /// 沒有參數也印用法，但那是**用法錯誤**：exit 2，不是 0。
+    /// CI 裡少展開一個變數（`xamla11y $ARGS` 而 `$ARGS` 是空的）不能變成綠燈。
+    /// </summary>
+    [Fact]
+    public void No_arguments_print_the_usage_but_exit_2()
+    {
+        using var p = new Folder();
+        var run = p.Run();
+        Assert.Equal(2, run.Exit);
+        Assert.Equal(p.Run("--help").Out, run.Out);
+    }
+
+    /// <summary>
+    /// `--version` 印一行、回 0，而且是 `Program.Version()` 那個字串：
+    /// 建置中繼資料（`+` 後面的 commit）要拿掉 —— JSON 的 `toolVersion` 與 SARIF 的 `version` 也是讀它。
+    /// </summary>
+    [Fact]
+    public void The_version_is_one_line_without_build_metadata()
+    {
+        using var p = new Folder();
+        var run = p.Run("--version");
+        Assert.Equal(0, run.Exit);
+        Assert.Equal(XamlA11y.Cli.Program.Version() + Environment.NewLine, run.Out);
+        Assert.DoesNotContain("+", run.Out, StringComparison.Ordinal);
+        Assert.Matches(@"^\d+\.\d+\.\d+", run.Out);
+        Assert.Equal("", run.Err);
+    }
+
+    /// <summary>不認得的指令、而且不是資料夾：指去 --help，stdout 是空的（不要把用法塞進管線）。</summary>
+    [Fact]
+    public void An_unknown_command_that_is_not_a_folder_points_at_the_help()
+    {
+        using var p = new Folder();
+        var run = p.Run("audti-" + Guid.NewGuid().ToString("N"));
+        Assert.Equal(2, run.Exit);
+        Assert.Equal("", run.Out);
+        Assert.Contains("unknown command: audti-", run.Err, StringComparison.Ordinal);
+        Assert.Contains("run 'xamla11y --help' for usage", run.Err, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ⚠ `Usage_errors_exit_2` 只比退出碼：每一列都可能是因為**別的原因**回 2（例如路徑打錯、
+    /// 檔案不在），而它照樣是綠的 —— 那條測試的某一道檢查被拿掉，它也不會紅。
+    /// 這裡每一列連原因一起釘：exit 2 要是因為那一個字，而且什麼檔都沒寫。
+    /// `@x` 換成暫存資料夾裡的 x；`@B` 是一份存在的 baseline。
+    /// </summary>
+    [Theory]
+    [InlineData("--json needs a value", "--json")]
+    [InlineData("--json needs a value", "--json", "")]
+    [InlineData("--json needs a value", "--json", "--md", "@m.md")]
+    [InlineData("--json was given twice", "--json", "@a.json", "--json", "@b.json")]
+    [InlineData("--msbuild was given twice", "--msbuild", "--msbuild")]
+    [InlineData("unexpected extra argument: extra", "extra")]
+    [InlineData("unknown argument: --nope", "--nope")]
+    [InlineData("unknown argument: -x", "-x")]
+    [InlineData("--fail-on takes 'fail' or 'warn'", "--fail-on", "Warn")]
+    [InlineData("--fail-on takes 'fail' or 'warn'", "--fail-on", "info")]
+    [InlineData("--min-coverage takes a number between 0 and 100", "--min-coverage", "-1")]
+    [InlineData("--min-coverage takes a number between 0 and 100", "--min-coverage", "100.01")]
+    [InlineData("--min-coverage takes a number between 0 and 100", "--min-coverage", "Infinity")]
+    [InlineData("--min-coverage takes a number between 0 and 100", "--min-coverage", "1,5")]
+    [InlineData("--min-coverage takes a number between 0 and 100", "--min-coverage", "50%")]
+    [InlineData("--write and --guess belong to 'xamla11y fix'", "--write")]
+    [InlineData("--write and --guess belong to 'xamla11y fix'", "--guess")]
+    [InlineData("--baseline and --write-baseline cannot be combined", "--baseline", "@B", "--write-baseline", "@w.json")]
+    [InlineData("--write-baseline only writes the baseline; run again for the reports", "--write-baseline", "@w.json", "--msbuild")]
+    [InlineData("--write-baseline only writes the baseline; run again for the reports", "--write-baseline", "@w.json", "--sarif", "@s.sarif")]
+    [InlineData("--only looks at a part of the project; write or prune the baseline for all of it", "--only", "@M.xaml", "--write-baseline", "@w.json")]
+    [InlineData("--only looks at a part of the project; write or prune the baseline for all of it", "--only", "@M.xaml", "--baseline", "@B", "--prune-baseline")]
+    [InlineData("baseline not found: ", "--baseline", "@missing.json")]
+    [InlineData("--only ", "--only", "@Elsewhere")]
+    public void Each_usage_error_names_its_own_reason(string message, params string[] flags)
+    {
+        using var p = new Folder().Add("M.xaml", Kit.Window("<Button Content=\"Save\"/>")).Add("Elsewhere/readme.txt", "")
+            .Add("B", "{\"keyVersion\":1,\"generatedOn\":\"2026-01-01\",\"known\":[]}");
+        var before = Directory.GetFiles(p.Root, "*", SearchOption.AllDirectories).Length;
+        var run = p.Run(["audit", p.Root, .. flags.Select(f => f.StartsWith('@') ? p.At(f[1..]) : f)]);
+        Assert.Equal(2, run.Exit);
+        Assert.Contains(message, run.Err, StringComparison.Ordinal);
+        Assert.Equal("", run.Out);
+        Assert.Equal(before, Directory.GetFiles(p.Root, "*", SearchOption.AllDirectories).Length);
+    }
+
+    /// <summary>
+    /// 範圍的兩端與不變文化的寫法都收：0 與 100 是合法的（不是「大於 0」），`1e2`、`.5` 也是數字。
+    /// 釘這一條是因為上面那一組只看得到「拒收」那一邊 —— 把 `&lt;=` 改成 `&lt;` 只會讓這一條紅。
+    /// </summary>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("100")]
+    [InlineData("1e2")]
+    [InlineData(".5")]
+    [InlineData("99.999")]
+    public void The_coverage_flag_takes_both_ends_of_its_range(string value)
+    {
+        using var p = Kit.Good();
+        var run = p.Run("audit", p.Root, "--min-coverage", value);
+        Assert.Equal(0, run.Exit);
+        Assert.Equal("", run.Err);
+    }
+
+    /// <summary>
+    /// `--exclude` 與 `--only` 是唯二可以給兩次的旗標；同一個檔 `--only` 兩次不會被數成兩個。
+    /// </summary>
+    [Fact]
+    public void Exclude_and_only_can_repeat_and_a_repeated_only_counts_once()
+    {
+        using var p = new Folder().Add("A.xaml", Kit.Window($"<Button>{Kit.Icon}</Button>")).Add("B.xaml", Kit.Window("<Button Content=\"Save\"/>"));
+        var twice = p.Run("audit", p.Root, "--only", p.At("A.xaml"), "--only", p.At("A.xaml"), "--json", p.At("r.json"));
+        Assert.Equal(1, twice.Exit);
+        using (var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.json"))))
+            Assert.Equal(1, json.RootElement.GetProperty("findings").GetArrayLength());
+        Assert.Equal(3, p.Run("audit", p.Root, "--exclude", "A.xaml", "--exclude", "B.xaml").Exit);
+        Assert.Equal(0, p.Run("audit", p.Root, "--exclude", "A.xaml", "--exclude", "A.xaml").Exit);
+    }
+
+    /// <summary>
+    /// 「第一次跑？」那句的門檻：擋下的 ≥ 10 筆才講，9 筆不講；已經給了 --baseline 就不講（他已經在用了）。
+    /// 而且整句釘住、兩種語言都釘 —— 以前只查 stderr 裡有沒有「--write-baseline」這個字。
+    /// </summary>
+    [Theory]
+    [InlineData(9, false, false)]
+    [InlineData(10, true, false)]
+    [InlineData(12, false, true)]
+    public void The_first_run_hint_starts_at_ten_blocking_findings(int count, bool hinted, bool withBaseline)
+    {
+        using var p = new Folder().Add("Main.xaml", Kit.Window(string.Concat(Enumerable.Repeat("<TextBox/>", count))))
+            .Add("b.json", "{\"keyVersion\":1,\"generatedOn\":\"2026-01-01\",\"known\":[]}");
+        string[] baseline = withBaseline ? ["--baseline", p.At("b.json")] : [];
+        var en = p.Run(["audit", p.Root, .. baseline]);
+        var zh = p.Run(["audit", p.Root, "--lang", "zh-Hant", .. baseline]);
+        Assert.Equal(1, en.Exit);
+        Assert.Equal(1, zh.Exit);
+        Assert.Contains($"{count} finding(s) at or above 'fail'", en.Err, StringComparison.Ordinal);
+        Assert.Equal(hinted, en.Err.Contains("first run on this project? record these as known with --write-baseline <file>, then run with --baseline <file> to fail only on new ones", StringComparison.Ordinal));
+        Assert.Equal(hinted, zh.Err.Contains("第一次在這個專案跑？用 --write-baseline <檔> 記成已知", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 每一份報告都寫在**同一次**判定上：主控台、JSON、Markdown、HTML、SARIF、MSBuild 講的退出碼與筆數一致。
+    /// ⚠ 這四件套最在意的是「說同一件事」—— 一份報告說 1 筆、另一份說 0 筆，看的人會挑他想信的那份。
+    /// </summary>
+    [Fact]
+    public void Every_report_of_one_run_tells_the_same_story()
+    {
+        using var p = Kit.Bad();
+        var run = p.Run("audit", p.Root, "--json", p.At("r.json"), "--md", p.At("r.md"), "--html", p.At("r.html"), "--sarif", p.At("r.sarif"), "--msbuild");
+        Assert.Equal(1, run.Exit);
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.json")));
+        Assert.Equal(1, json.RootElement.GetProperty("exitCode").GetInt32());
+        var fails = json.RootElement.GetProperty("findings").EnumerateArray().Count(f => f.GetProperty("severity").GetString() == "fail");
+        Assert.True(fails > 0);
+        Assert.Equal(fails, json.RootElement.GetProperty("summary").GetProperty("severities").GetProperty("fail").GetInt32());
+        using var sarif = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p.At("r.sarif")));
+        Assert.Equal(fails, sarif.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Count(r => r.GetProperty("level").GetString() == "error"));
+        Assert.Equal(fails, run.Out.Split('\n').Count(l => l.Contains(": error XA0001: ", StringComparison.Ordinal)));
+        Assert.Contains($"{fails} finding(s) at or above 'fail'", run.Err, StringComparison.Ordinal);
+        foreach (var file in new[] { "r.json", "r.md", "r.html", "r.sarif" })
+            Assert.Contains("wrote " + p.At(file), run.Out, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 輸出檔的資料夾不存在：exit 2、說寫不進去，而且**不替使用者建資料夾**
+    /// （Git Bash 的 /tmp/x 會在磁碟根目錄建出一整棵樹，XamlFit 坑 46）。
+    /// </summary>
+    [Fact]
+    public void An_output_in_a_missing_folder_is_an_error_and_no_folder_is_made()
+    {
+        using var p = Kit.Good();
+        var target = p.At(Path.Combine("no", "such", "r.json"));
+        var run = p.Run("audit", p.Root, "--json", target);
+        Assert.Equal(2, run.Exit);
+        Assert.Contains("cannot write " + target, run.Err, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(p.At("no")));
+    }
 }
