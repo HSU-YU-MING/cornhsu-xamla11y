@@ -195,6 +195,26 @@ public sealed class FixTests
         Assert.Equal(0, good.Run("fix", good.Root).Exit);
     }
 
+    /// <summary>
+    /// fix 只改 WPF 的檔。WinUI 的頁跟 WPF 用同一個預設命名空間 URI，以前寫了 WPF 形狀的 `ToolTip`、`Label` 就會被提議接上
+    /// WPF 的修法（兩處）—— 修法只對 WPF 驗過。同一段放進 WPF 的視窗照樣兩處，證明擋的是框架，不是寫法。
+    /// </summary>
+    [Fact]
+    public void Fix_changes_wpf_files_only()
+    {
+        const string body = "<Button ToolTip=\"Delete\"><Image/></Button><Label Content=\"Name\" Target=\"{Binding ElementName=u}\"/><TextBox x:Name=\"u\"/>";
+        // ⚠ 不能用 Kit.Ns：它帶 clr-namespace，兩種記號都有又沒有鄰居時照預設當 WPF（坑 106）
+        const string ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:l=\"using:A\"";
+        using var winUi = new Folder().Add("Page.xaml", $"<Page {ns}><StackPanel>{body}</StackPanel></Page>");
+        Assert.Single(winUi.Audit().NamesOnly);
+        var run = winUi.Run("fix", winUi.Root);
+        Assert.Equal(0, run.Exit);
+        Assert.Contains("0 change(s) in 0 file(s)", run.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("  left for a person: 0", run.Out, StringComparison.Ordinal);
+        using var wpf = Kit.Files(body);
+        Assert.Contains("2 change(s) in 1 file(s)", wpf.Run("fix", wpf.Root).Out, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("--json", "x.json")]
     [InlineData("--baseline", "x.json")]

@@ -29,13 +29,14 @@ internal static class Usage
     private const int MauiProbes = 130;
 
     public static void Print(TextWriter o) => o.WriteLine("""
-        xamla11y — static accessibility audit for WPF XAML
+        xamla11y — static accessibility audit for XAML: WPF, WinUI/UWP, Avalonia and .NET MAUI
 
         usage:
-          xamla11y audit <folder | .csproj | .sln | .xaml> [options]
-          xamla11y fix <folder | .csproj | .sln | .xaml> [--write] [--guess]
+          xamla11y audit <folder | .csproj | .vbproj | .sln | .slnx | .xaml | .axaml> [options]
+          xamla11y fix <folder | .csproj | .vbproj | .sln | .slnx | .xaml> [--write] [--guess]
                                              name what already has a label, a text or a ToolTip; shows the changes, --write makes them
-          xamla11y walk <file.xaml>          where Tab stops in this file, in order, and what a screen reader says there
+                                             (WPF files only)
+          xamla11y walk <file.xaml>          where Tab stops in this WPF file, in order, and what a screen reader says there
           xamla11y recording <screen.json> <expected-fingerprint.json> <expectations.json> [--json <report>]
                                             audit an existing keyboard recording and its accessibility tree
           xamla11y --screen <screen.json> --expect-fingerprint <fp.json> --expectations <e.json>
@@ -70,7 +71,9 @@ internal static class Usage
         exit codes:
           0 pass   1 findings at or above --fail-on   2 usage, config or input error   3 result not trustworthy
 
-        Only WPF XAML is checked. Suppress one element with a comment right before it (the reason is required):
+        audit reads WPF, WinUI/UWP, Avalonia and .NET MAUI (measured on Windows) files; which rule groups run on
+        which framework, and why: xamla11y rules. walk and fix read WPF files only.
+        Suppress one element with a comment right before it (the reason is required):
           <!-- xamla11y-ignore: decorative, the row itself is the control -->
         """);
 

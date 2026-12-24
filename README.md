@@ -143,12 +143,15 @@ It connects what is already there: the `Label` that points at the field (`Labele
 `ToolTip`. Only attributes are added; formatting, encoding and line ends stay. Every change is audited again in memory first, and one that does not
 help, or causes something else, is dropped. What it is not sure of it leaves alone: a text that code or a trigger changes, two texts, a sentence, a shortcut.
 `--guess` also takes the text in front of a field and bound texts: read the diff.
+`fix` changes **WPF files only**; on WinUI, Avalonia and .NET MAUI files it makes no change, and those findings stay in
+"left for a person". When it reads no XAML at all, or none it can parse, it exits 3 with the same reason `audit` gives.
 
 ## Walking a window
 
 `xamla11y walk Views/Main.xaml` lists where Tab stops, in order: the line, the name, what NVDA reads, what is wrong there, and
 where Tab goes in and does not come out. The order was compared with real WPF windows, case by case. What templates, code and data add
-is not in it; what depends on them is marked `?`.
+is not in it; what depends on them is marked `?`. `walk` reads **WPF files only**: a WinUI, Avalonia or .NET MAUI file gives
+exit 2 (`not WPF`).
 
 ## Which frameworks it reads
 

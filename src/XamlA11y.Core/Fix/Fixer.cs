@@ -53,7 +53,11 @@ public static partial class Fixer
             var untouched = new SortedSet<string>(StringComparer.Ordinal);
             var edits = new List<FixEdit>();
             var planner = new Planner(project, options, guess);
-            foreach (var j in before.Judgements.Where(j => j.Verdict == Verdict.Finding && j.Kind is not null && (only is null || only.Contains(j.File))))
+            // ⚠ 只改 WPF 的檔（project.Docs）。WinUI 的檔跟 WPF 用同一個預設命名空間 URI，所以下面那道「預設命名空間是 WPF」
+            //   擋不住它：一個 WinUI 頁上寫了 WPF 形狀的 ToolTip、Label，就會被提議接上 WPF 的修法。修法只對 WPF 驗過（坑 67），
+            //   在沒驗過的框架上「接錯比沒名稱糟」，所以整個不碰；那些 finding 照樣算進「剩下要人改的」。
+            var wpf = project.Docs.Select(d => d.File).ToHashSet(StringComparer.Ordinal);
+            foreach (var j in before.Judgements.Where(j => j.Verdict == Verdict.Finding && j.Kind is not null && wpf.Contains(j.File) && (only is null || only.Contains(j.File))))
             {
                 if (skip.Contains((j.File, j.Line, j.Element.Name.LocalName)) || untouched.Contains(j.File)) continue;
                 if (planner.Suggest(j) is not { } s) continue;
