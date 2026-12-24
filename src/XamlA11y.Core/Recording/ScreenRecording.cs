@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using XamlA11y.Core.Analysis;
 
 namespace XamlA11y.Core.Recording;
 
@@ -50,18 +51,51 @@ public sealed record OperationWait(string State, string Condition, double? Elaps
 
 public sealed record RecordedOperation(string State, RecordedStep[] Steps, OperationWait Wait);
 
+/// <summary>
+/// 情境清單（XamlAudit 的 schemas/scenario.schema.json）。四件套的共同決定：
+/// <c>scenarioFormatVersion</c> 沒有或不是 1、<c>requiredControls</c> 沒有、<c>requiredRules.XamlA11y</c> 點名這一版沒有的規則 → exit 2；
+/// <c>requiredRules</c> 裡別支工具的欄位、<c>controls</c> 底下只有別支工具欄位的項目都不管（一份表要四支共用）。
+/// </summary>
 public sealed record ScenarioExpectations(string Scenario, string[] RequiredControls)
 {
+    /// <summary><c>requiredRules.XamlA11y</c>：這個情境要有判定的規則（沒寫是空的）。</summary>
+    [JsonIgnore] public IReadOnlyList<string> RequiredRules { get; init; } = [];
+
     public static ScenarioExpectations Read(Stream input)
     {
         using var document = ScreenSchema.Parse(input);
         var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty("scenario", out var scenario) || !ScreenSchema.MatchesDefinition("nodeId", scenario)
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("expected a scenario object");
+        // ⚠ 版本從第一版就是必填：讀不懂的版本要拒絕，不能當成看得懂的那一版讀錯。1.0 也算 1（JSON 的數字沒有整數型別）。
+        if (!root.TryGetProperty("scenarioFormatVersion", out var version))
+            throw new InvalidDataException("missing scenarioFormatVersion (this version reads 1)");
+        if (version.ValueKind != JsonValueKind.Number || version.GetDouble() != 1)
+            throw new InvalidDataException($"unsupported scenarioFormatVersion {version.GetRawText()} (this version reads 1)");
+        if (!root.TryGetProperty("scenario", out var scenario) || !ScreenSchema.MatchesDefinition("nodeId", scenario)
             || !root.TryGetProperty("requiredControls", out var controls) || controls.ValueKind != JsonValueKind.Array
             || controls.EnumerateArray().Any(id => !ScreenSchema.MatchesDefinition("nodeId", id)))
             throw new InvalidDataException("expected a scenario and a requiredControls array of control IDs");
-        return root.Deserialize<ScenarioExpectations>(ScreenSchema.Json)!;
+        string[] rules = [];
+        if (root.TryGetProperty("requiredRules", out var required))
+        {
+            if (required.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("requiredRules must be an object with one rule list per tool");
+            if (required.TryGetProperty("XamlA11y", out var ours))
+            {
+                if (ours.ValueKind != JsonValueKind.Array || ours.GetArrayLength() == 0
+                    || ours.EnumerateArray().Any(r => r.ValueKind != JsonValueKind.String))
+                    throw new InvalidDataException("requiredRules.XamlA11y must be a non-empty array of rule names");
+                rules = [.. ours.EnumerateArray().Select(r => r.GetString()!)];
+                // 只有紀錄入口的三種規則有判定；靜態的規則（missing-name 之類）在這個入口不跑，點名它跟點名不存在的規則一樣是錯。
+                var known = Kinds.Recorded.Select(k => k.Slug).ToHashSet(StringComparer.Ordinal);
+                var unknown = rules.Where(r => !known.Contains(r)).Distinct(StringComparer.Ordinal).ToArray();
+                if (unknown.Length > 0)
+                    throw new InvalidDataException($"requiredRules.XamlA11y names a rule this version does not have: {string.Join(", ", unknown)} "
+                        + $"(the recording rules are {string.Join(", ", known.Order(StringComparer.Ordinal))})");
+            }
+        }
+        return root.Deserialize<ScenarioExpectations>(ScreenSchema.Json)! with { RequiredRules = rules };
     }
 }
 

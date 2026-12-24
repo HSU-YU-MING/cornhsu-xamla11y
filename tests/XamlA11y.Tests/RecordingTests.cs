@@ -351,10 +351,10 @@ public sealed class RecordingTests
         using var folder = new Folder();
         var screen = Shared("operation-complete");
         var fingerprint = Shared("expected-fingerprint");
-        folder.Add("scenario.json", """{"scenario":"other","requiredControls":["save"]}""");
+        folder.Add("scenario.json", """{"scenarioFormatVersion":1,"scenario":"other","requiredControls":["save"]}""");
         var expectations = folder.At("scenario.json");
         Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations).Exit);
-        folder.Add("scenario.json", """{"scenario":"preferences","requiredControls":["save"]}""");
+        folder.Add("scenario.json", """{"scenarioFormatVersion":1,"scenario":"preferences","requiredControls":["save"]}""");
         var before = File.ReadAllBytes(expectations);
         Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations, "--json", expectations).Exit);
         Assert.Equal(2, folder.Run("recording", screen, fingerprint, expectations, "--baseline", expectations, "--prune-baseline").Exit);
@@ -375,6 +375,43 @@ public sealed class RecordingTests
         Assert.Equal(0, RunShared(folder, screen));
         inputs[0]!["path"] = "Other.xaml";
         Assert.Equal(3, RunShared(folder, screen));
+    }
+
+    /// <summary>
+    /// 情境清單：四件套的共同決定。版本沒有、不是 1、或 <c>requiredControls</c> 沒有 → exit 2；
+    /// <c>requiredRules.XamlA11y</c> 點名這一版沒有的規則（含靜態規則，那些在紀錄入口不跑）→ exit 2，訊息點名那一條；
+    /// 別支工具的欄位、<c>controls</c> 底下只有別支工具欄位的項目都不是錯。
+    /// ⚠ 0.6.0 這三件都不看：版本 2 照讀、<c>requiredRules.XamlA11y: ["made-up"]</c> 照樣 exit 0。
+    /// 從共用樣本（XamlAudit 那一份的複本，帶 <c>requiredRules</c> 與 <c>controls</c>）改一處。
+    /// </summary>
+    [Theory]
+    [InlineData("""{"remove":"scenarioFormatVersion"}""", 2, "missing scenarioFormatVersion")]
+    [InlineData("""{"set":"scenarioFormatVersion","to":2}""", 2, "unsupported scenarioFormatVersion 2")]
+    [InlineData("""{"set":"scenarioFormatVersion","to":"1"}""", 2, "unsupported scenarioFormatVersion \"1\"")]
+    [InlineData("""{"set":"scenarioFormatVersion","to":1.0}""", 0, null)]
+    [InlineData("""{"remove":"requiredControls"}""", 2, "requiredControls")]
+    [InlineData("""{"rules":["recorded-missing-name","made-up"]}""", 2, "names a rule this version does not have: made-up")]
+    [InlineData("""{"rules":["missing-name"]}""", 2, "names a rule this version does not have: missing-name")]
+    [InlineData("""{"rules":[]}""", 2, "non-empty array")]
+    [InlineData("""{"rules":["task-node-unreachable"]}""", 0, null)]
+    [InlineData("""{"other":["anything-at-all"]}""", 0, null)]
+    [InlineData("""{"control":{"textContrast":"required"}}""", 0, null)]
+    [InlineData("{}", 0, null)]
+    public void The_scenario_list_is_read_the_way_all_four_tools_read_it(string change, int exit, string? message)
+    {
+        using var folder = new Folder();
+        var expectations = ReadJson(Shared("expectations"));
+        var c = JsonNode.Parse(change)!.AsObject();
+        if (c["remove"] is { } remove) expectations.Remove((string)remove!);
+        if (c["set"] is { } set) expectations[(string)set!] = c["to"]!.DeepClone();
+        if (c["rules"] is { } rules) expectations["requiredRules"]!["XamlA11y"] = rules.DeepClone();
+        if (c["other"] is { } other) expectations["requiredRules"]!["XamlFit"] = other.DeepClone();
+        if (c["control"] is { } control) expectations["controls"]!["someone-elses"] = control.DeepClone();
+        folder.Add("expectations.json", expectations.ToJsonString());
+        var run = folder.Run("recording", Shared("operation-complete"), Shared("expected-fingerprint"), folder.At("expectations.json"));
+        Assert.Equal(exit, run.Exit);
+        if (message is not null) Assert.Contains(message, run.Err, StringComparison.Ordinal);
+        if (exit == 2) Assert.Equal("", run.Out);
     }
 
     private static string Shared(string name) =>

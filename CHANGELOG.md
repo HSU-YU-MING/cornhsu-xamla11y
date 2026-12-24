@@ -15,6 +15,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **`fix` 一個 XAML 都沒讀到、或讀到的全都讀不懂時 exit 3**，理由跟 `audit` 同一句（`no .xaml or .axaml files found`／
   `no XAML file could be parsed — result is not trustworthy`）。以前印「0 change(s)… left for a person: 0 finding(s)」、exit 0，
   像是查過了、沒事。讀得到任何一份就照舊（沒東西可改還是 exit 0）。
+- **`recording` 的情境清單照四件套的共同規則讀**（XamlAudit 的 `scenario.schema.json`）：`scenarioFormatVersion` 沒有或不是 1 → exit 2
+  （以前不看，版本 2 照讀）；`requiredRules.XamlA11y` 點名這一版沒有的規則 → exit 2，訊息點名是哪一條（以前不看，`["made-up"]` 照樣 exit 0）。
+  能點名的只有紀錄入口的三條（`recorded-missing-name`、`task-node-unreachable`、`dialog-focus-not-restored`），靜態規則在這個入口不跑，點名也是 exit 2。
+  別支工具的 `requiredRules` 與 `controls` 欄位不看。**升級要做的事：情境清單加一行 `"scenarioFormatVersion": 1`**（demo 那份已經加了）。
 
 ### Fixed
 - `--help` 不再說「Only WPF XAML is checked」：`audit` 讀 WPF、WinUI／UWP、Avalonia、.NET MAUI（同一支的 `rules` 一直是這樣說的），

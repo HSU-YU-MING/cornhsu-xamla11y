@@ -1,4 +1,5 @@
 {
+  "scenarioFormatVersion": 1,
   "scenario": "settings-dialog",
   "requiredControls": [
     "primary"
