@@ -48,6 +48,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **release.yml 從 tag 來的版本號經由 `env:` 進 shell**：以前直接寫在三個 `run:` 裡（`${{ steps.version.outputs.version }}`），
   tag 名可以帶 `;`、`$(`、反引號，推那樣一個 tag 就是在拿得到 NuGet OIDC 的 job 裡執行指令。NuGet 的臨時金鑰也改走 `env:`。
   發版步驟的順序沒動。
+- **連結的專案檔不讀**：判斷 .NET MAUI 專案有沒有把 Windows 當目標時，以前會跟著符號連結讀 `*.csproj`。PR 放一個連到 repo 外面、
+  寫了 `-windows` 的連結，就能讓只出手機的專案拿 Windows 的量測算進分母（假綠燈），或指到 `/dev/zero`。現在跟 XAML 檔一樣，連結不讀。
 
 ## [0.6.0] - 2026-12-24
 

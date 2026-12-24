@@ -419,6 +419,26 @@ public class MauiNameTests
         + "<TargetFrameworks Condition=\"$([MSBuild]::IsOSPlatform('windows'))\">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks><UseMaui>true</UseMaui></PropertyGroup></Project>";
     private const string MauiPhoneProject = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks><UseMaui>true</UseMaui></PropertyGroup></Project>";
 
+    /// <summary>
+    /// 連結的專案檔不算：只出手機的專案旁邊放一個連到 repo 外面、寫了 <c>-windows</c> 的 <c>Win.csproj</c>，
+    /// 不能讓那六頁算進分母（假綠燈，跟上面那一條同一個形狀）。⚠ 0.6.0 跟著連結讀，回 exit 0。
+    /// 這台機器建不了符號連結（Windows 沒開開發人員模式）時明講略過，不算通過（CI 的兩種 runner 都建得了）。
+    /// </summary>
+    [SymlinkFact]
+    public void A_linked_project_file_does_not_make_a_maui_project_target_windows()
+    {
+        using var outside = new Folder().Add("Win.csproj", MauiTemplateProject);
+        using var phone = MauiProject(MauiPhoneProject);
+        File.CreateSymbolicLink(phone.At("App/Win.csproj"), outside.At("Win.csproj"));
+        var r = phone.Audit();
+        Assert.Empty(r.MauiMeasured);
+        Assert.Equal(3, phone.Run("audit", phone.Root).Exit);
+        // 同一份檔案真的放在那裡（不是連結）就算 —— 擋的是連結，不是那份內容
+        using var real = MauiProject(MauiPhoneProject);
+        real.Add("App/Win.csproj", MauiTemplateProject);
+        Assert.Equal(0, real.Run("audit", real.Root).Exit);
+    }
+
     private static Folder MauiProject(string? project, string body = "<Button Text=\"Save\"/>", string dir = "App/")
     {
         var f = new Folder();

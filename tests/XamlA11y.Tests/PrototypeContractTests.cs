@@ -57,3 +57,27 @@ public class PublicDocsTests
         Assert.DoesNotContain("nuget-packages", releasing, StringComparison.Ordinal);
     }
 }
+
+/// <summary>這台機器建不了符號連結（Windows 沒開開發人員模式、不是系統管理員）就略過並寫明原因，不讓測試默默 return 算通過。</summary>
+internal sealed class SymlinkFactAttribute : FactAttribute
+{
+    private static readonly string? Why = Probe();
+
+    public SymlinkFactAttribute()
+    {
+        if (Why is not null) Skip = "cannot create a symbolic link on this machine (" + Why + "); not checked here";
+    }
+
+    private static string? Probe()
+    {
+        var dir = Directory.CreateTempSubdirectory("xamla11y-link-probe-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "a"), "");
+            File.CreateSymbolicLink(Path.Combine(dir.FullName, "b"), Path.Combine(dir.FullName, "a"));
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message.ReplaceLineEndings(" "); }
+        finally { try { dir.Delete(true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    }
+}

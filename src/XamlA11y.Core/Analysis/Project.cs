@@ -886,6 +886,9 @@ public sealed partial class Project
             foreach (var ext in (ReadOnlySpan<string>)["*.csproj", "*.vbproj", "*.vcxproj"])
                 foreach (var project in Directory.EnumerateFiles(full, ext, SearchOption.TopDirectoryOnly))
                 {
+                    // ⚠ 連結的專案檔不讀（跟 XAML 一樣）：PR 可以放一個 App.csproj -> repo 外面、寫了 -windows 的檔，
+                    //   讓一個只出手機的專案拿 Windows 的量測算進分母；或指到 /dev/zero。
+                    if (XamlFiles.IsFileLink(project)) continue;
                     XDocument doc;
                     try { doc = SafeXml.Load(project); }
                     catch (Exception) { continue; }
