@@ -99,7 +99,7 @@ public class MauiShellTests
     private static string Verdicts(AuditResult r) =>
         string.Join(",", r.Judgements.Where(j => j.Check == Checks.ControlNames).Select(j => j.Verdict.ToString()));
 
-    private static string Reason(AuditResult r) => Assert.Single(r.Judgements, j => j.Check == Checks.ControlNames).Reason;
+    private static string Reason(AuditResult r) => Assert.Single(r.Judgements, j => j.Check == Checks.ControlNames).Reason ?? "";
 
     private static string Message(AuditResult r) => Assert.Single(r.Findings).Message;
 
