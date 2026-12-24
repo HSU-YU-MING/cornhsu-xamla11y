@@ -38,3 +38,22 @@ public class PrototypeContractTests
         Assert.All(options, o => Assert.Contains($"[{o}]", usage, StringComparison.Ordinal));
     }
 }
+
+/// <summary>公開的文件不帶維護者本機的東西。</summary>
+public class PublicDocsTests
+{
+    /// <summary>
+    /// repo 根目錄與 docs/ 底下的 Markdown 不能有磁碟機路徑（<c>D:\…</c>）—— 那是某一台機器上的位置，別人打不開，
+    /// 而且洩漏維護者的資料夾結構。⚠ 0.6.0 的 RELEASING.md 寫著維護者的本機路徑與兩個私人 skill 的名字。
+    /// </summary>
+    [Fact]
+    public void No_public_document_names_a_local_drive_path()
+    {
+        var root = ActionContractTests.RepoRoot();
+        var files = Directory.GetFiles(root, "*.md").Concat(Directory.GetFiles(Path.Combine(root, "docs"), "*.md"));
+        Assert.All(files, f => Assert.DoesNotMatch(@"(?<![A-Za-z])[A-Za-z]:\\[^\s`]", File.ReadAllText(f)));
+        var releasing = File.ReadAllText(Path.Combine(root, "RELEASING.md"));
+        Assert.DoesNotContain("portfolio-release-update", releasing, StringComparison.Ordinal);
+        Assert.DoesNotContain("nuget-packages", releasing, StringComparison.Ordinal);
+    }
+}
