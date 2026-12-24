@@ -50,6 +50,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   發版步驟的順序沒動。
 - **連結的專案檔不讀**：判斷 .NET MAUI 專案有沒有把 Windows 當目標時，以前會跟著符號連結讀 `*.csproj`。PR 放一個連到 repo 外面、
   寫了 `-windows` 的連結，就能讓只出手機的專案拿 Windows 的量測算進分母（假綠燈），或指到 `/dev/zero`。現在跟 XAML 檔一樣，連結不讀。
+- **一份 XAML 最多 8 MiB**：以前沒有上限，多大都整份讀進記憶體。超過的當成讀不懂的那一種（算進 `parseErrors`、說「larger than 8 MiB」），
+  只有它的話 exit 3。公開語料 8,321 份裡最大的一份約 1 MiB（HandyControl 產生的 `Theme.xaml`），8 倍的餘裕；跟紀錄入口每份輸入的上限同一個數字。
 
 ## [0.6.0] - 2026-12-24
 

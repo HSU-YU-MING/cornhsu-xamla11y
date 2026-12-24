@@ -9,6 +9,16 @@ public static class SafeXml
     /// <summary>超過這個深度當成解析錯誤：十萬層巢狀的檔案會讓整條 CI 卡到逾時。</summary>
     public const int MaxDepth = 512;
 
+    /// <summary>
+    /// 超過這個大小當成解析錯誤（讀不懂的那一種，會算進 parseErrors、結果可能 exit 3），不載入。
+    /// 為什麼是 8 MiB：公開語料 55 個專案、8,321 份 .xaml／.axaml（2026-12-24 量）最大的一份是 HandyControl 產生的
+    /// <c>Themes/Theme.xaml</c>，1,047,962 位元組（約 1 MiB），其次是 FluentAvalonia 的 <c>Fluentv2.axaml</c> 約 0.55 MiB。
+    /// 8 倍的餘裕留給更大的產生出來的資源字典；跟紀錄入口每份輸入的上限同一個數字。
+    /// ⚠ 以前沒有上限：一份幾 GB 的檔（PR 放的、或連到 /dev/zero 之外的大檔）會整份讀進記憶體，XDocument 又是原文的好幾倍。
+    ///   深度上限擋不了它 —— 一層的大檔一樣大。
+    /// </summary>
+    public const long MaxBytes = 8 * 1024 * 1024;
+
     /// <summary>宣告 gb2312、windows-1252 的檔案（wpfsamples 就有）：.NET 預設不認這些編碼。</summary>
     static SafeXml() => System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
@@ -21,6 +31,7 @@ public static class SafeXml
     /// <remarks>開檔案流，不要把路徑交給 XmlReader：它會當成 URI 解（<c>A%41.xaml</c> 讀成 <c>AA.xaml</c>）。</remarks>
     public static XDocument Load(string path)
     {
+        if (new FileInfo(path).Length > MaxBytes) throw TooLarge();
         using (var s = File.OpenRead(path))
         using (var probe = XmlReader.Create(s, Settings())) CheckDepth(probe);
         using var stream = File.OpenRead(path);
@@ -30,6 +41,7 @@ public static class SafeXml
 
     public static XDocument Parse(string xml)
     {
+        if (xml.Length > MaxBytes) throw TooLarge();
         using (var probe = XmlReader.Create(new StringReader(xml), Settings())) CheckDepth(probe);
         using var reader = XmlReader.Create(new StringReader(xml), Settings());
         return Normalize(XDocument.Load(reader, LoadOptions.SetLineInfo));
@@ -63,6 +75,8 @@ public static class SafeXml
                 foreach (var alias in aliases) a.Value = a.Value.Replace("{" + alias + ":", "{x:", StringComparison.Ordinal);
         return doc;
     }
+
+    private static XmlException TooLarge() => new($"the file is larger than {MaxBytes / 1024 / 1024} MiB, so it was not read");
 
     private static void CheckDepth(XmlReader probe)
     {
