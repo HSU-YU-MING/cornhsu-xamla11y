@@ -109,14 +109,9 @@ public sealed class RecordingTests
     /// ⚠ 表裡的欄位名是**規則**（會報出來的那個名字），這支工具內部分的是**檢查**，兩套名字不一樣，
     ///   所以下面要有一張對照。不寫對照而去改其中一邊的名字，就會讓共用樣本對不上別支工具。
     /// </summary>
+    /// ⚠ 樣本清單從表來，不是寫死在這裡：以前是七行 InlineData，上游表多一個樣本這裡照樣全綠 —— 那一份從來沒對過。
     [Theory]
-    [InlineData("pass")]
-    [InlineData("violation")]
-    [InlineData("missing")]
-    [InlineData("colours-measured")]
-    [InlineData("colours-only")]
-    [InlineData("operation-complete")]
-    [InlineData("operation-interrupted")]
+    [MemberData(nameof(SharedSamples))]
     public void Every_shared_sample_matches_the_tables_verdict_for_each_rule(string sample)
     {
         (string Column, string Check)[] rules =
@@ -412,6 +407,32 @@ public sealed class RecordingTests
         Assert.Equal(exit, run.Exit);
         if (message is not null) Assert.Contains(message, run.Err, StringComparison.Ordinal);
         if (exit == 2) Assert.Equal("", run.Out);
+    }
+
+    /// <summary>共用表（expectations.json 的 <c>samples</c>）列的每一個樣本。</summary>
+    public static TheoryData<string> SharedSamples()
+    {
+        var data = new TheoryData<string>();
+        foreach (var (file, _) in ReadJson(Shared("expectations"))["samples"]!.AsObject())
+            data.Add(file[..^".json".Length]);
+        return data;
+    }
+
+    /// <summary>
+    /// 表與資料夾兩邊對得上：資料夾裡每一份畫面樣本表裡都有一列、表裡每一列都有那一份檔，而且每一列都有這支工具的三個欄位。
+    /// 不然「每個樣本都照表判」就只是「表裡有的照表判」，新樣本可以整份沒人對。
+    /// </summary>
+    [Fact]
+    public void The_shared_table_names_every_sample_and_every_sample_exists()
+    {
+        var folder = Path.GetDirectoryName(Shared("expectations"))!;
+        var files = Directory.GetFiles(folder, "*.json").Select(Path.GetFileName)
+            .Where(n => n is not ("expectations.json" or "expected-fingerprint.json")).Order(StringComparer.Ordinal).ToArray();
+        var table = ReadJson(Shared("expectations"))["samples"]!.AsObject();
+        Assert.Equal(files, table.Select(r => r.Key).Order(StringComparer.Ordinal).ToArray());
+        foreach (var (file, row) in table)
+            foreach (var column in Kinds.Recorded.Select(k => k.Slug))
+                Assert.True(row![column] is not null, $"{file} 那一列沒有 {column}");
     }
 
     private static string Shared(string name) =>
