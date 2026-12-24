@@ -82,12 +82,23 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # 版本號每次 run 都不一樣：同一個版本號第二次 pack，install 會拿快取裡的舊檔
+      # ⚠ 本機來源寫進**使用者層級**的 NuGet 設定（絕對路徑），不寫進 workspace：Action 刻意在 $RUNNER_TEMP 底下的空資料夾裝工具，
+      #   不讀 workspace 的 nuget.config（那是被稽核的 repo，PR 改得到）。
+      #   反過來，workspace 放一份 <clear/> 加一個不存在的來源：Action 要是讀了它，下面每一次呼叫都裝不起來、
+      #   「The gate failed and the reports were written」那一步就紅（它比對報告裡的 toolVersion）。
       - name: Pack this commit's CLI into a local feed
         id: pack
         run: |
           v="0.0.0-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
           dotnet pack src/XamlA11y.Cli/XamlA11y.Cli.csproj -c Release -o ci-feed -p:Version="$v"
-          printf '<configuration><packageSources><add key="ci" value="ci-feed" /></packageSources></configuration>\n' > nuget.config
+          feed="$(pwd -W 2>/dev/null || pwd)/ci-feed"
+          if [ -n "${APPDATA:-}" ]; then cfg="$APPDATA/NuGet/NuGet.Config"; else cfg="$HOME/.nuget/NuGet/NuGet.Config"; fi
+          if [ ! -f "$cfg" ]; then
+            mkdir -p "$(dirname "$cfg")"
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<configuration><packageSources><add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" /></packageSources></configuration>\n' > "$cfg"
+          fi
+          dotnet nuget add source "$feed" --name ci --configfile "$cfg"
+          printf '<configuration><packageSources><clear /><add key="nowhere" value="https://nowhere.invalid/v3/index.json" /></packageSources></configuration>\n' > nuget.config
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       # comment 用預設的 true：這個 workflow 只有 contents: read，PR 上那一步會 403 —— 它是 continue-on-error，
@@ -135,15 +146,24 @@ jobs:
           test "$OUTCOME" = failure || { echo "expected the second call to fail the gate, got $OUTCOME"; exit 1; }
           test -s "$RUNNER_TEMP/xamla11y-report.json" || { echo "no JSON report from the second call"; exit 1; }
 
+      # 要證明擋下來的是 Action 自己的驗證（Validate inputs，exit 2），不是後面哪一步剛好失敗：
+      # 先把上一次呼叫裝的工具與報告清掉 —— 驗證過了的話，Install 會重新建出工具資料夾、Run audit 會寫報告。
+      - name: Clear the tool and the reports before the bad call
+        run: rm -rf -- "$RUNNER_TEMP/xamla11y-tool" "$RUNNER_TEMP/xamla11y-report.json" "$RUNNER_TEMP/xamla11y-report.md"
       - name: A bad input is refused
         id: bad
         continue-on-error: true
         uses: ./
         with:
           root: samples/demo
+          version: ${{ steps.pack.outputs.version }}
           fail-on: Warn
           upload-report: false
-      - name: The bad input failed the step
+      - name: The bad input was refused before anything was installed
         env:
           OUTCOME: ${{ steps.bad.outcome }}
-        run: test "$OUTCOME" = failure || { echo "expected fail-on Warn to be refused, got $OUTCOME"; exit 1; }
+        run: |
+          test "$OUTCOME" = failure || { echo "expected fail-on Warn to be refused, got $OUTCOME"; exit 1; }
+          test ! -e "$RUNNER_TEMP/xamla11y-tool" || { echo "the tool was installed: the refusal did not come from Validate inputs"; exit 1; }
+          test ! -e "$RUNNER_TEMP/xamla11y-report.json" || { echo "the audit ran: the refusal did not come from Validate inputs"; exit 1; }
+          echo "ok: refused by Validate inputs, nothing installed, no report"

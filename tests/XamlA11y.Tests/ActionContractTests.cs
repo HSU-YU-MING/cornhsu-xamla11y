@@ -81,16 +81,45 @@ public class ActionContractTests
         Assert.Contains("default: 'xamla11y-report'", yaml);
     }
 
-    /// <summary>三件套的 repo 在旁邊時（維護者的機器）：真的比它們的 inputs，抓漂移。</summary>
-    [Theory]
-    [InlineData("XamlContrast")]
-    [InlineData("XamlKeys")]
-    [InlineData("XamlFit")]
-    public void The_sister_repositories_still_have_the_shared_inputs(string repo)
+    /// <summary>
+    /// 三件套的 repo 在旁邊時（維護者的機器）：真的比它們的 inputs，抓漂移。
+    /// ⚠ 不在旁邊（CI 只 checkout 這一個 repo）就是**略過、說為什麼**，不是默默 return 算通過 ——
+    ///   以前 CI 上這三條每次都是綠的，看起來像比過了，其實一次都沒比。
+    /// </summary>
+    [SisterRepoFact("XamlContrast")]
+    public void XamlContrast_still_has_the_shared_inputs() => SisterHasTheSharedInputs("XamlContrast");
+
+    [SisterRepoFact("XamlKeys")]
+    public void XamlKeys_still_has_the_shared_inputs() => SisterHasTheSharedInputs("XamlKeys");
+
+    [SisterRepoFact("XamlFit")]
+    public void XamlFit_still_has_the_shared_inputs() => SisterHasTheSharedInputs("XamlFit");
+
+    internal static string SisterAction(string repo) => Path.Combine(RepoRoot(), "..", repo, "action.yml");
+
+    private static void SisterHasTheSharedInputs(string repo) =>
+        Assert.Empty(Shared.Except(Declared(File.ReadAllText(SisterAction(repo)).Replace("\r\n", "\n"))));
+
+    /// <summary>
+    /// 工具在 $RUNNER_TEMP 底下的空資料夾裡裝，不在 workspace 裡：dotnet tool install 讀目前資料夾往上每一層的 nuget.config，
+    /// 而 workspace 是被稽核的 repo，PR 帶進來的 nuget.config 可以換掉套件來源。⚠ 0.6.0 在 workspace 裡裝。
+    /// CI 那邊反過來守：本機來源寫進使用者層級的設定，workspace 放一份 &lt;clear/&gt; 加不存在的來源。
+    /// </summary>
+    [Fact]
+    public void The_tool_is_installed_outside_the_workspace()
     {
-        var path = Path.Combine(RepoRoot(), "..", repo, "action.yml");
-        if (!File.Exists(path)) return;
-        Assert.Empty(Shared.Except(Declared(File.ReadAllText(path).Replace("\r\n", "\n"))));
+        var yaml = Read("action.yml");
+        var install = yaml[yaml.IndexOf("- name: Install XamlA11y", StringComparison.Ordinal)..yaml.IndexOf("- name: Run audit", StringComparison.Ordinal)];
+        var cd = install.IndexOf("cd -- \"$cwd\"", StringComparison.Ordinal);
+        Assert.True(cd > 0, "the install step does not change into its own folder");
+        Assert.Contains("cwd=\"$RUNNER_TEMP/", install, StringComparison.Ordinal);
+        Assert.True(cd < install.IndexOf("dotnet tool install --tool-path", StringComparison.Ordinal), "dotnet tool install runs before the cd");
+        Assert.DoesNotContain("working-directory:", install, StringComparison.Ordinal);
+
+        var ci = Read(".github/workflows/ci.yml");
+        Assert.Contains("dotnet nuget add source \"$feed\" --name ci --configfile \"$cfg\"", ci, StringComparison.Ordinal);
+        Assert.Contains("<clear /><add key=\"nowhere\" value=\"https://nowhere.invalid/v3/index.json\" />", ci, StringComparison.Ordinal);
+        Assert.DoesNotContain("value=\"ci-feed\"", ci, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -98,5 +127,15 @@ public class ActionContractTests
     {
         Assert.Contains("<Version>0.0.0-dev</Version>", Read("src/XamlA11y.Cli/XamlA11y.Cli.csproj"));
         Assert.Contains("-p:Version=${{ steps.version.outputs.version }}", Read(".github/workflows/release.yml"));
+    }
+}
+
+/// <summary>旁邊沒有那個姊妹 repo（CI）就略過並寫明原因，不讓一條沒比的測試算成通過。</summary>
+internal sealed class SisterRepoFactAttribute : FactAttribute
+{
+    public SisterRepoFactAttribute(string repo)
+    {
+        if (!File.Exists(ActionContractTests.SisterAction(repo)))
+            Skip = $"{repo} is not checked out next to this repository (only on a maintainer's machine); its action.yml was not compared";
     }
 }

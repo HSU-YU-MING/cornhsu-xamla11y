@@ -39,6 +39,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   stderr 說理由與「baseline not written」、stdout 不印報告、exit 3、不寫（以前成功時一個字都不印，不可信時印了報告卻不說沒寫）。
 - `xamla11y --screen … --help` 印說明、exit 0（以前是 exit 2「unknown argument: --help」），跟 `xamla11y recording --help` 一致。
 
+### Security
+- **GitHub Action 在 `$RUNNER_TEMP` 底下的空資料夾裡裝工具**，不在 workspace 裡：`dotnet tool install` 會讀目前資料夾往上每一層的
+  `nuget.config`，而 workspace 是被稽核的 repo —— PR 帶進來的一份 `nuget.config` 可以把 `Cornhsu.XamlA11y` 換成別的來源的同名套件。
+  現在只讀使用者層級與機器層級的 NuGet 設定。**用自己的私有來源裝這支工具的人**要把來源寫進使用者層級的設定
+  （`dotnet nuget add source … --configfile ~/.nuget/NuGet/NuGet.Config`），寫在 repo 裡的不再生效。
+  CI 的本機來源改寫進使用者層級，workspace 另放一份 `<clear/>` 加不存在來源的 `nuget.config`，Action 讀了它就裝不起來。
+
 ## [0.6.0] - 2026-12-24
 
 ### Upgrading

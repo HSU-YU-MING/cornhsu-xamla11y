@@ -134,6 +134,12 @@ runs:
         #   - Windows runner 上 $HOME 是 Git Bash 的路徑，寫進 GITHUB_PATH 不可靠 —— RUNNER_TEMP 是 runner 自己的格式。
         dir="$RUNNER_TEMP/xamla11y-tool"
         rm -rf -- "$dir"
+        # ⚠ 在 $RUNNER_TEMP 底下一個空資料夾裡裝，不在 workspace 裡：dotnet tool install 會讀目前資料夾往上每一層的
+        #   nuget.config，而 workspace 是被稽核的 repo（PR 改得到）。一份 PR 帶進來的 nuget.config 可以把
+        #   Cornhsu.XamlA11y 換成別的來源的同名套件，然後它就在這個 job 的權限下執行。$RUNNER_TEMP 的上層不是 workspace。
+        #   只剩使用者層級的設定（~/.nuget/NuGet/NuGet.Config、%APPDATA%\NuGet\NuGet.Config）與機器層級的會被讀到。
+        cwd="$RUNNER_TEMP/xamla11y-install"
+        rm -rf -- "$cwd" && mkdir -p -- "$cwd" && cd -- "$cwd"
         if [ -n "$XA_VERSION" ]; then
           dotnet tool install --tool-path "$dir" Cornhsu.XamlA11y --version "$XA_VERSION"
         else
