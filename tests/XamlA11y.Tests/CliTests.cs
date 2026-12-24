@@ -466,6 +466,11 @@ public sealed class CliTests
     [InlineData("fix", "-h")]
     [InlineData("recording", "-h")]
     [InlineData("recording", "--help")]
+    [InlineData("recording", "s.json", "f.json", "e.json", "--help")]
+    // 四支共用的旗標寫法也要認說明（以前是 exit 2「unknown argument: --help」，跟 recording --help 不一致）
+    [InlineData("--screen", "s.json", "--expect-fingerprint", "f.json", "--expectations", "e.json", "--help")]
+    [InlineData("--screen", "s.json", "-h")]
+    [InlineData("audit", "--exclude", "x", "--help")]
     public void Every_spelling_of_help_prints_the_same_usage_and_exits_0(params string[] args)
     {
         using var p = new Folder();
@@ -475,6 +480,29 @@ public sealed class CliTests
         Assert.Equal(help.Out, run.Out);
         Assert.Contains("usage:", run.Out, StringComparison.Ordinal);
         Assert.Equal("", run.Err);
+    }
+
+    /// <summary>
+    /// `-h`／`--help` 是**某個旗標的值**、或在 `--` 後面（那裡一律是路徑）的時候，不是在要說明。
+    /// ⚠ 以前任何位置出現都印說明、exit 0、什麼都沒稽核：`audit . --exclude -h` 對一個有 fail 的專案回 0 —— 假綠燈。
+    /// 每一列都在一個會 exit 1 的專案上跑，所以「印了說明、回 0」一定是錯的那一種。
+    /// </summary>
+    [Theory]
+    [InlineData(1, "audit", "ROOT", "--exclude", "-h")]
+    [InlineData(1, "audit", "ROOT", "--title", "-h")]
+    [InlineData(2, "audit", "ROOT", "--title", "--help")]       // 要值的旗標後面接旗標：needs a value，不是說明
+    [InlineData(2, "audit", "--", "--help")]                     // -- 之後是路徑：叫 --help 的資料夾不存在
+    [InlineData(2, "audit", "--", "-h")]
+    [InlineData(2, "fix", "--", "--help")]
+    [InlineData(2, "walk", "--", "-h")]
+    [InlineData(2, "recording", "S", "S", "S", "--config", "-h")] // config 檔叫 -h，找不到
+    [InlineData(2, "--screen", "-h", "--expect-fingerprint", "S", "--expectations", "S")]
+    public void Help_in_a_value_or_after_the_separator_does_not_skip_the_run(int exit, params string[] args)
+    {
+        using var p = Kit.Bad();
+        var run = p.Run([.. args.Select(a => a switch { "ROOT" => p.Root, "S" => p.At("Main.xaml"), _ => a })]);
+        Assert.Equal(exit, run.Exit);
+        Assert.DoesNotContain("usage:", run.Out, StringComparison.Ordinal);
     }
 
     /// <summary>
