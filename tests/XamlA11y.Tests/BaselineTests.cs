@@ -253,4 +253,50 @@ public sealed class BaselineTests
         new Baseline { Known = ["odd"] }.Prune([], DateOnly.MinValue, (kind, file, element) => { seen.Add((kind, file, element)); return false; });
         Assert.Equal([("missing-name", "a|b\\c.xaml", "Button"), ("input-no-name", "d.xaml", "TextBox"), ("odd", "", "")], seen);
     }
+
+    /// <summary>
+    /// `audit --write-baseline` 成功時說寫了幾筆、寫到哪（兩種語言），檔案是第 1 版的鍵、日期是 yyyy-MM-dd；
+    /// 不可信時 stderr 說原因**與「baseline not written」**、stdout 是空的、檔案不存在。
+    /// ⚠ 以前只釘退出碼與檔案在不在：那句「沒寫」被拿掉，使用者只看到 exit 3，
+    /// 不會知道 CI 下一步要用的那個檔根本不存在。
+    /// </summary>
+    [Fact]
+    public void Writing_an_audit_baseline_says_what_it_did()
+    {
+        using var p = Kit.Bad();
+        var b = p.At("b.json");
+        var run = p.Run("audit", p.Root, "--write-baseline", b);
+        Assert.Equal(0, run.Exit);
+        var written = Baseline.Parse(File.ReadAllText(b));
+        Assert.Equal(1, written.KeyVersion);
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2}$", written.GeneratedOn);
+        Assert.NotEmpty(written.Known);
+        Assert.Contains($"wrote baseline with {written.Known.Count} known finding(s) → {b}", run.Out, StringComparison.Ordinal);
+        Assert.Contains($"寫好 baseline，記下 {written.Known.Count} 筆已知的 → {b}", p.Run("audit", p.Root, "--write-baseline", b, "--lang", "zh-Hant").Out, StringComparison.Ordinal);
+
+        using var empty = new Folder().Add("Main.xaml", Kit.Window("<TextBlock Text=\"x\"/>"));
+        var none = empty.Run("audit", empty.Root, "--write-baseline", empty.At("b.json"));
+        Assert.Equal(3, none.Exit);
+        Assert.Contains("no interactive elements found", none.Err, StringComparison.Ordinal);
+        Assert.Contains("baseline not written", none.Err, StringComparison.Ordinal);
+        Assert.Equal("", none.Out);
+        Assert.False(File.Exists(empty.At("b.json")));
+    }
+
+    /// <summary>
+    /// 一份所有已知都還在的 baseline：`--prune-baseline` 一筆都不拿、**檔案一個位元組都不動**（連日期都不改），
+    /// 而且不印「pruned 0 entries」那種像是做了事的句子。
+    /// </summary>
+    [Fact]
+    public void Pruning_a_baseline_with_nothing_stale_leaves_the_file_alone()
+    {
+        using var p = Kit.Bad();
+        var b = p.At("b.json");
+        p.Run("audit", p.Root, "--write-baseline", b);
+        var before = File.ReadAllBytes(b);
+        var run = p.Run("audit", p.Root, "--baseline", b, "--prune-baseline");
+        Assert.Equal(0, run.Exit);
+        Assert.Equal(before, File.ReadAllBytes(b));
+        Assert.DoesNotContain("pruned", run.Out, StringComparison.Ordinal);
+    }
 }

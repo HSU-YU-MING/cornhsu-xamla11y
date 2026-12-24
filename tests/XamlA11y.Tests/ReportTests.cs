@@ -144,4 +144,44 @@ public sealed class ReportTests
         Assert.Contains("nothing was run", File.ReadAllText(p.At("r.md")));
         Assert.DoesNotContain("EAA compliant", output);
     }
+
+    /// <summary>
+    /// 中文資料夾、中文檔名、中文的 x:Name、emoji 的內容與標題：每一份報告原樣帶著（UTF-8、沒有 BOM），
+    /// SARIF 的 uri 逐段百分比編碼，baseline 寫了再讀回來對得上。
+    /// ⚠ 這幾支工具的使用者很多是中文路徑：字碼頁（Big5）、BOM、跳脫錯一個，
+    /// baseline 就會變成「每一筆都是新的」、或 SARIF 上傳之後一筆都對不到檔案。
+    /// </summary>
+    [Fact]
+    public void Chinese_paths_and_emoji_survive_every_report_and_the_baseline()
+    {
+        using var p = new Folder().Add("畫面/主視窗.xaml", Kit.Window($"<Button x:Name=\"存檔\">{Kit.Icon}</Button><TextBox x:Name=\"名稱\"/><Button Content=\"💾\"/><Button Content=\"💾 儲存\"/>"));
+        var b = p.At("基準.json");
+        Assert.Equal(0, p.Run("audit", p.Root, "--write-baseline", b).Exit);
+        Assert.Equal(["input-no-name|畫面/主視窗.xaml|TextBox|名稱", "missing-name|畫面/主視窗.xaml|Button|存檔", "symbol-name|畫面/主視窗.xaml|Button|Content=💾"],
+            Baseline.Parse(File.ReadAllText(b)).Known.Order(StringComparer.Ordinal));
+        Assert.Equal(0, p.Run("audit", p.Root, "--baseline", b).Exit);
+
+        var run = p.Run("audit", p.Root, "--json", p.At("報告.json"), "--sarif", p.At("報告.sarif"), "--md", p.At("報告.md"), "--html", p.At("報告.html"), "--title", "無障礙 🧪");
+        Assert.Equal(1, run.Exit);
+        Assert.Contains("畫面/主視窗.xaml:1", run.Out, StringComparison.Ordinal);
+        Assert.Contains("is named only by the symbol \"💾\"", run.Out, StringComparison.Ordinal);
+        foreach (var file in new[] { "基準.json", "報告.json", "報告.sarif", "報告.md", "報告.html" })
+            Assert.False(File.ReadAllBytes(p.At(file)).AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]), $"{file} 開頭有 BOM");
+
+        using var json = JsonDocument.Parse(File.ReadAllText(p.At("報告.json")));
+        Assert.Equal("無障礙 🧪", json.RootElement.GetProperty("project").GetString());
+        var findings = json.RootElement.GetProperty("findings").EnumerateArray().ToList();
+        Assert.All(findings, f => Assert.Equal("畫面/主視窗.xaml", f.GetProperty("file").GetString()));
+        Assert.Contains(findings, f => f.GetProperty("identity").GetString() == "存檔");
+
+        using var sarif = JsonDocument.Parse(File.ReadAllText(p.At("報告.sarif")));
+        var uris = sarif.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray()
+            .Select(r => r.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("artifactLocation").GetProperty("uri").GetString()).Distinct().ToList();
+        Assert.Equal([Uri.EscapeDataString("畫面") + "/" + Uri.EscapeDataString("主視窗.xaml")], uris);
+
+        Assert.Contains("主視窗.xaml", File.ReadAllText(p.At("報告.md")), StringComparison.Ordinal);
+        // HTML 把代理對寫成數字實體（WebUtility.HtmlEncode），中文原樣：解回來要是同一串字
+        Assert.Contains("<title>無障礙 ", File.ReadAllText(p.At("報告.html")), StringComparison.Ordinal);
+        Assert.Contains("無障礙 🧪", System.Net.WebUtility.HtmlDecode(File.ReadAllText(p.At("報告.html"))), StringComparison.Ordinal);
+    }
 }
