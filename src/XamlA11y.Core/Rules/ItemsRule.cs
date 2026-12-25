@@ -78,7 +78,7 @@ internal static class ItemsRule
                 return true;
             }
             // 觸發器裡才設的：某些狀態有名稱
-            maybe |= chain.Styles.Any(s => s.Triggers.SelectMany(t => t.Descendants()).Any(x => x.Name.LocalName == "Setter" && (string?)x.Attribute("Property") is { } p && StyleIndex.NormalizeProperty(p) == "AutomationProperties.Name"));
+            maybe |= chain.Styles.Any(s => s.TriggerProperties.Contains("AutomationProperties.Name"));
             if (chain.Unknown is not null && chain.Styles.Count == 0 && styles.LocalValue(e, "ItemContainerStyle").IsUnreadable) maybe = true;
         }
         return maybe ? false : null;

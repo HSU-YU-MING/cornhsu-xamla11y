@@ -48,10 +48,27 @@ public sealed class A11yConfig
         public override string ToString() => $"{Field}: {Message}";
     }
 
+    /// <summary>設定檔最多讀這麼多位元組。真的設定檔幾百位元組；超過就是不對的東西（或連到 /dev/zero 這種讀不完的）。</summary>
+    public const int MaxBytes = 1024 * 1024;
+
+    /// <remarks>
+    /// ⚠ 讀的量有上限，而且不信 <c>FileInfo.Length</c>（裝置檔、管線的長度是 0）：最多讀 <see cref="MaxBytes"/> + 1 個位元組，讀到了就不收。
+    ///   以前是 <c>File.ReadAllText</c>，PR 放一個連到 /dev/zero 的設定檔就讀不完（自動安全審查抓到的）。
+    ///   位元組順序記號照 <c>ReadAllText</c> 那樣認（UTF-8 預設）。
+    /// </remarks>
     public static (A11yConfig? Config, IReadOnlyList<Problem> Problems) Load(string path)
     {
         string text;
-        try { text = File.ReadAllText(path); }
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var buffer = new byte[MaxBytes + 1];
+            var read = 0;
+            for (int n; read < buffer.Length && (n = stream.Read(buffer, read, buffer.Length - read)) > 0;) read += n;
+            if (read > MaxBytes) return (null, [new Problem(path, $"is larger than {MaxBytes / 1024 / 1024} MiB, so it was not read")]);
+            using var reader = new StreamReader(new MemoryStream(buffer, 0, read), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            text = reader.ReadToEnd();
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (null, [new Problem(path, $"cannot be read: {ex.Message}")]); }
         return Parse(text, path);
     }

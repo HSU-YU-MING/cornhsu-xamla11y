@@ -366,11 +366,48 @@ internal static class MauiNameRule
         var ext = Markup.ExtensionName(markup);
         if (ext is not ("StaticResource" or "DynamicResource")) return null;
         var key = Markup.ExtensionBody(markup).Trim();
+        if (e.Document is not { } doc) return null;
+        var index = ResourceIndex.Of(doc);
         foreach (var a in e.AncestorsAndSelf())
-            foreach (var res in a.Elements().Where(c => c.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
-                foreach (var d in res.DescendantsAndSelf().Where(d => (string?)d.Attribute(XKey) == key))
-                    return d.Name == Maui + "DataTemplate" ? d : null;
+            if (index.Owners.TryGetValue(a, out var lists))
+                foreach (var res in lists)
+                    if (index.FirstByKey(res).TryGetValue(key, out var d))
+                        return d.Name == Maui + "DataTemplate" ? d : null;
         return null;
+    }
+
+    /// <summary>
+    /// 每份文件一張：哪些元素有 <c>*.Resources</c> 子元素（照順序）、每一個 Resources 底下每個 x:Key 第一次出現的元素（用到才建）。
+    /// 答案跟「往上每一層把子元素與 Resources 整棵掃一遍」逐字相同。
+    /// ⚠ 以前每個 CollectionView 找不到鍵就把每一層的子元素與每份 Resources 整棵掃到底：元素數 × 頁面大小（自動安全審查抓到的）。
+    /// </summary>
+    private sealed class ResourceIndex
+    {
+        public readonly Dictionary<XElement, List<XElement>> Owners = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<XElement, Dictionary<string, XElement>> _keys = new(ReferenceEqualityComparer.Instance);
+
+        public static ResourceIndex Of(XDocument doc)
+        {
+            if (doc.Annotation<ResourceIndex>() is { } known) return known;
+            var index = new ResourceIndex();
+            foreach (var res in doc.Descendants().Where(c => c.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
+            {
+                if (res.Parent is not { } owner) continue;
+                if (!index.Owners.TryGetValue(owner, out var list)) index.Owners[owner] = list = [];
+                list.Add(res);
+            }
+            doc.AddAnnotation(index);
+            return index;
+        }
+
+        public Dictionary<string, XElement> FirstByKey(XElement res)
+        {
+            if (_keys.TryGetValue(res, out var known)) return known;
+            var keys = new Dictionary<string, XElement>(StringComparer.Ordinal);
+            foreach (var d in res.DescendantsAndSelf())
+                if ((string?)d.Attribute(XKey) is { } k) keys.TryAdd(k, d);
+            return _keys[res] = keys;
+        }
     }
 
     // ── 名稱以外那七組共用的讀法 ──
@@ -500,7 +537,7 @@ internal static class MauiNameRule
 
     /// <summary>&lt;Button.Text&gt; 這種屬性元素（附加屬性 &lt;SemanticProperties.Description&gt; 也認）。</summary>
     private static XElement? Prop(XElement e, string property) =>
-        e.Elements().FirstOrDefault(c => c.Name.LocalName == (property.Contains('.') ? property : e.Name.LocalName + "." + property));
+        Markup.PropertyChildren(e).FirstOrDefault(c => c.Name.LocalName == (property.Contains('.') ? property : e.Name.LocalName + "." + property));
 
     // ── 報告 ──
 
@@ -547,8 +584,30 @@ internal static class MauiNameRule
         private readonly Dictionary<string, List<Scoped>> _keyed = new(StringComparer.Ordinal);
         private readonly Project _project;
 
-        /// <summary>Owner 不是 null：只管它底下；是 null：管 Project 那個專案（null = 找不到專案檔，當成整個掃描範圍）。</summary>
-        private readonly record struct Scoped(XElement Style, XElement? Owner, string? Project);
+        /// <summary>
+        /// 整個專案的樣式查詢加起來最多走這麼多步（一步 = 看一份樣式、或掃一個鍵的一份候選）。用完之後一律回保守的答案
+        /// （<see cref="Why"/> 回擋著、<see cref="MaySet"/> 回「可能」）—— 多算只會多擋。
+        /// ⚠ 自動安全審查抓到的：一份 8 MiB 的資源字典放幾十萬份同型別的隱含樣式、另一頁放幾十萬顆 Button，
+        ///   每一顆都把每一份樣式問一遍（元素數 × 樣式數）；BasedOn 兩層各 k 份也是每次 k²。真實專案離這個數字很遠。
+        /// </summary>
+        internal const long MaxWork = 20_000_000;
+        private long _work;
+
+        /// <summary>Owner 不是 null：只管它底下；是 null：管 Project 那個專案（null = 找不到專案檔，當成整個掃描範圍）。Index：在清單裡的位置。</summary>
+        private readonly record struct Scoped(XElement Style, XElement? Owner, string? Project, int Index);
+
+        /// <summary>某個型別的隱含樣式，照範圍分好：頁面的照主人、共用的照專案。</summary>
+        private sealed class Implicit
+        {
+            public readonly Dictionary<XElement, List<Scoped>> ByOwner = new(ReferenceEqualityComparer.Instance);
+            public readonly List<Scoped> Shared = [];
+            public readonly Dictionary<string, List<Scoped>> SharedByProject = new(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private readonly Dictionary<string, Implicit> _implicitIndex = new(StringComparer.Ordinal);
+        private readonly Dictionary<(XElement, string), bool> _ownSets = [];
+        private readonly Dictionary<(List<Scoped>, string), (bool AnyOwn, List<Scoped> Based)> _groups = [];
+        private readonly Dictionary<XDocument, string?> _projectOfDoc = new(ReferenceEqualityComparer.Instance);
 
         public static Styles Of(Project p) => Cache.GetValue(p, x => new Styles(x));
 
@@ -565,31 +624,75 @@ internal static class MauiNameRule
                     if (s.Parent?.Name.LocalName.EndsWith(".Style", StringComparison.Ordinal) == true) continue;
                     // 頁面裡的：管 Resources 的主人底下；不在任何 Resources 裡的（少見）管整頁
                     var owner = shared ? null : s.Ancestors().FirstOrDefault(a => a.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal))?.Parent ?? doc.Root;
-                    var scoped = new Scoped(s, owner, project);
                     var key = (string?)s.Attribute(XKey);
-                    if (key is not null) Add(_keyed, key, scoped);
-                    else if (TargetOf(s) is { } t) Add(_implicit, t, scoped);
+                    if (key is not null) Add(_keyed, key, s, owner, project);
+                    else if (TargetOf(s) is { } t) Add(_implicit, t, s, owner, project);
                 }
+            }
+            foreach (var (type, list) in _implicit)
+            {
+                var index = new Implicit();
+                foreach (var s in list)
+                {
+                    if (s.Owner is { } owner)
+                    {
+                        if (!index.ByOwner.TryGetValue(owner, out var mine)) index.ByOwner[owner] = mine = [];
+                        mine.Add(s);
+                    }
+                    else index.Shared.Add(s);
+                }
+                _implicitIndex[type] = index;
             }
         }
 
-        private static void Add(Dictionary<string, List<Scoped>> d, string k, Scoped s)
+        private static void Add(Dictionary<string, List<Scoped>> d, string k, XElement style, XElement? owner, string? project)
         {
             if (!d.TryGetValue(k, out var l)) d[k] = l = [];
-            l.Add(s);
+            l.Add(new Scoped(style, owner, project, l.Count));
         }
+
+        private string? ProjectOf(XElement e) =>
+            e.Document is not { } doc ? _project.Resw.ProjectOf(StyleIndex.FileOf(e))
+            : _projectOfDoc.TryGetValue(doc, out var known) ? known
+            : _projectOfDoc[doc] = _project.Resw.ProjectOf(StyleIndex.FileOf(e));
 
         private bool Reaches(Scoped s, XElement e) =>
             s.Owner is { } owner
                 ? e.AncestorsAndSelf().Contains(owner)
-                : s.Project is null || string.Equals(s.Project, _project.Resw.ProjectOf(StyleIndex.FileOf(e)), StringComparison.OrdinalIgnoreCase);
+                : s.Project is null || string.Equals(s.Project, ProjectOf(e), StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>具名的：同範圍找得到就用那些，找不到退回整個掃描範圍（多算只會多擋）。</summary>
-        private List<XElement>? Keyed(string key, XElement e)
+        /// <summary>步數用完了：丟出去，由 <see cref="Why"/>／<see cref="MaySet"/> 接住回保守的答案。</summary>
+        private sealed class OutOfWork : Exception;
+
+        private void Spend(long steps)
         {
-            if (!_keyed.TryGetValue(key, out var all)) return null;
-            var near = all.Where(s => Reaches(s, e)).ToList();
-            return [.. (near.Count > 0 ? near : all).Select(s => s.Style)];
+            _work += steps;
+            if (_work > MaxWork) throw new OutOfWork();
+        }
+
+        /// <summary>一次 Why／MaySet 共用的東西：走過的樣式、查過的鍵、整個展開完（而且是 false）的 BasedOn 鍵。</summary>
+        private sealed class Call(XElement e, IReadOnlySet<string> properties)
+        {
+            public readonly XElement Element = e;
+            public readonly IReadOnlySet<string> Properties = properties;
+            public readonly string PropertiesKey = string.Join('\u0001', properties.Order(StringComparer.Ordinal));
+            public readonly HashSet<XElement> Seen = new(ReferenceEqualityComparer.Instance);
+            public readonly Dictionary<string, List<XElement>?> Keyed = new(StringComparer.Ordinal);
+            public readonly HashSet<string> Expanded = new(StringComparer.Ordinal);
+        }
+
+        /// <summary>具名的：同範圍找得到就用那些，找不到退回整個掃描範圍（多算只會多擋）。同一次查詢裡每個鍵只算一次。</summary>
+        private List<XElement>? Keyed(string key, Call call)
+        {
+            if (call.Keyed.TryGetValue(key, out var known)) return known;
+            List<XElement>? found = null;
+            if (_keyed.TryGetValue(key, out var all))
+            {
+                Spend(all.Count);
+                var near = all.Where(s => Reaches(s, call.Element)).ToList();
+                found = [.. (near.Count > 0 ? near : all).Select(s => s.Style)];
+            }
+            return call.Keyed[key] = found;
         }
 
         private static string? TargetOf(XElement s)
@@ -601,48 +704,126 @@ internal static class MauiNameRule
             return colon >= 0 ? t[(colon + 1)..].Trim() : t.Trim();
         }
 
-        /// <summary>擋著的理由；樣式不碰名稱相關的屬性回 null。</summary>
         /// <summary>可能設這幾個屬性之一嗎：自己的 &lt;X.Style&gt;、隱含的、具名的（含 BasedOn）；具名的找不到、標記不是資源 → 當成可能（多算只會少判）。</summary>
         public bool MaySet(XElement e, IReadOnlySet<string> properties)
         {
-            var seen = new HashSet<XElement>(ReferenceEqualityComparer.Instance);
-            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, e, 0, seen, properties);
-            if (_implicit.TryGetValue(e.Name.LocalName, out var imp) && imp.Any(s => Reaches(s, e) && Sets(s.Style, e, 0, seen, properties))) return true;
-            var style = (string?)e.Attribute("Style");
-            if (style is null) return false;
-            if (Markup.ExtensionName(style) is not ("StaticResource" or "DynamicResource")) return true;
-            if (Keyed(Markup.ExtensionBody(style).Trim(), e) is not { } found) return true;
-            return found.Any(s => Sets(s, e, 0, seen, properties));
+            try { return Answer(new Call(e, properties)) is not Outcome.None; }
+            catch (OutOfWork) { return true; }
         }
 
         public string? Why(XElement e)
         {
-            // 一次 Why 共用一份「走過的樣式」：同一個鍵可以有好幾份，只限深度的話是 k^10（坑 25 的形狀）
-            var seen = new HashSet<XElement>(ReferenceEqualityComparer.Instance);
-            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, e, 0, seen, MauiNames.NameProperties) ? StyleHint : null;
-            if (_implicit.TryGetValue(e.Name.LocalName, out var imp) && imp.Any(s => Reaches(s, e) && Sets(s.Style, e, 0, seen, MauiNames.NameProperties))) return StyleHint;
-            var style = (string?)e.Attribute("Style");
-            if (style is null) return null;
-            if (Markup.ExtensionName(style) is not ("StaticResource" or "DynamicResource")) return OutsideStyleHint;
-            var key = Markup.ExtensionBody(style).Trim();
-            if (Keyed(key, e) is not { } found) return OutsideStyleHint;
-            return found.Any(s => Sets(s, e, 0, seen, MauiNames.NameProperties)) ? StyleHint : null;
+            try
+            {
+                return Answer(new Call(e, MauiNames.NameProperties)) switch
+                {
+                    Outcome.Sets => StyleHint,
+                    Outcome.Outside => OutsideStyleHint,
+                    _ => null,
+                };
+            }
+            catch (OutOfWork) { return StyleHint; }
         }
 
-        /// <summary>走過的不再走：它要嘛回了 false，要嘛整個 Why 已經因為 true 結束了。</summary>
-        private bool Sets(XElement s, XElement e, int depth, HashSet<XElement> seen, IReadOnlySet<string> properties)
+        private enum Outcome { None, Sets, Outside }
+
+        /// <summary>
+        /// Why 與 MaySet 共用的那一段。⚠ 一次查詢共用一份「走過的樣式」：同一個鍵可以有好幾份，只限深度的話是 k^10（坑 25 的形狀）。
+        /// </summary>
+        private Outcome Answer(Call call)
+        {
+            var e = call.Element;
+            if (Prop(e, "Style")?.Elements(Maui + "Style").FirstOrDefault() is { } own) return Sets(own, 0, call) ? Outcome.Sets : Outcome.None;
+            if (ImplicitSets(call)) return Outcome.Sets;
+            var style = (string?)e.Attribute("Style");
+            if (style is null) return Outcome.None;
+            if (Markup.ExtensionName(style) is not ("StaticResource" or "DynamicResource")) return Outcome.Outside;
+            if (Keyed(Markup.ExtensionBody(style).Trim(), call) is not { } found) return Outcome.Outside;
+            foreach (var s in found)
+                if (Sets(s, 0, call)) return Outcome.Sets;
+            return Outcome.None;
+        }
+
+        /// <summary>
+        /// 套得到這個元素的隱含樣式裡，有沒有一份（或它 BasedOn 的）設了那幾個屬性。答案跟「照清單順序一份一份問」逐字相同：
+        /// 沒有 BasedOn 的那幾份只看自己的 Setter（答案不看元素、不看走過哪些），所以每一群只算一次「有沒有一份設了」；
+        /// 有 BasedOn 的照原本的順序一份一份走。
+        /// ⚠ 以前每個元素都把整個專案這個型別的每一份隱含樣式問一遍：元素數 × 樣式數（自動安全審查抓到的）。
+        /// </summary>
+        private bool ImplicitSets(Call call)
+        {
+            var e = call.Element;
+            if (!_implicitIndex.TryGetValue(e.Name.LocalName, out var index)) return false;
+            var groups = new List<List<Scoped>>();
+            foreach (var a in e.AncestorsAndSelf())
+                if (index.ByOwner.TryGetValue(a, out var mine)) groups.Add(mine);
+            if (index.Shared.Count > 0)
+            {
+                var project = ProjectOf(e);
+                var projectKey = project ?? "\0";
+                if (!index.SharedByProject.TryGetValue(projectKey, out var reaching))
+                    index.SharedByProject[projectKey] = reaching =
+                        [.. index.Shared.Where(s => s.Project is null || string.Equals(s.Project, project, StringComparison.OrdinalIgnoreCase))];
+                groups.Add(reaching);
+            }
+            var based = new List<Scoped>();
+            foreach (var g in groups)
+            {
+                var (anyOwn, gBased) = Group(g, call);
+                if (anyOwn) return true;
+                based.AddRange(gBased);
+            }
+            based.Sort((x, y) => x.Index.CompareTo(y.Index));
+            foreach (var s in based)
+                if (Sets(s.Style, 0, call)) return true;
+            return false;
+        }
+
+        private (bool AnyOwn, List<Scoped> Based) Group(List<Scoped> group, Call call)
+        {
+            if (_groups.TryGetValue((group, call.PropertiesKey), out var known)) return known;
+            Spend(group.Count);
+            var anyOwn = false;
+            var based = new List<Scoped>();
+            foreach (var s in group)
+            {
+                if (s.Style.Attribute("BasedOn") is not null) based.Add(s);
+                else if (OwnSets(s.Style, call)) anyOwn = true;
+            }
+            return _groups[(group, call.PropertiesKey)] = (anyOwn, based);
+        }
+
+        /// <summary>這份樣式自己的 Setter（觸發器、視覺狀態裡的也算：執行時會換掉那段字）有沒有設那幾個屬性之一。每份樣式、每組屬性只掃一次。</summary>
+        private bool OwnSets(XElement s, Call call)
+        {
+            if (_ownSets.TryGetValue((s, call.PropertiesKey), out var known)) return known;
+            var sets = false;
+            foreach (var setter in s.Descendants(Maui + "Setter"))
+                if ((string?)setter.Attribute("Property") is { } prop && call.Properties.Contains(prop.Trim())) { sets = true; break; }
+            return _ownSets[(s, call.PropertiesKey)] = sets;
+        }
+
+        /// <summary>
+        /// 走過的不再走：它要嘛回了 false，要嘛整個 Why 已經因為 true 結束了。
+        /// 同一個 BasedOn 鍵整個展開完（而且是 false）之後再遇到，它的每一份都已經走過：答案只剩「深度超過上限就是 true」那一條，
+        /// 所以直接算，不再把那 k 份一份一份問（以前兩層各 k 份是 k²，自動安全審查抓到的）。
+        /// </summary>
+        private bool Sets(XElement s, int depth, Call call)
         {
             if (depth > 10) return true;
-            if (!seen.Add(s)) return false;
-            // 觸發器、視覺狀態裡的 Setter 也算（執行時會換掉那段字）
-            foreach (var setter in s.Descendants(Maui + "Setter"))
-                if ((string?)setter.Attribute("Property") is { } prop && properties.Contains(prop.Trim())) return true;
+            if (!call.Seen.Add(s)) return false;
+            Spend(1);
+            if (OwnSets(s, call)) return true;
             if ((string?)s.Attribute("BasedOn") is { } basedOn)
             {
                 if (Markup.ExtensionName(basedOn) is not ("StaticResource" or "DynamicResource")) return true;
                 var key = Markup.ExtensionBody(basedOn).Trim();
-                if (Keyed(key, e) is not { } parents) return true;
-                return parents.Any(p => Sets(p, e, depth + 1, seen, properties));
+                if (Keyed(key, call) is not { } parents) return true;
+                if (call.Expanded.Contains(key)) return parents.Count > 0 && depth + 1 > 10;
+                Spend(parents.Count);
+                foreach (var p in parents)
+                    if (Sets(p, depth + 1, call)) return true;
+                call.Expanded.Add(key);
             }
             return false;
         }

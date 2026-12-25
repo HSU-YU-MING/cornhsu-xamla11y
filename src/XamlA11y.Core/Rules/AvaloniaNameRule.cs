@@ -526,7 +526,7 @@ internal static class AvaloniaNameRule
     }
 
     private static XElement? Prop(XElement el, string property) =>
-        el.Elements().FirstOrDefault(c => c.Name.LocalName == $"{el.Name.LocalName}.{property}");
+        Markup.PropertyChildren(el).FirstOrDefault(c => c.Name.LocalName == $"{el.Name.LocalName}.{property}");
 
     // ── LabeledBy：量過 {Binding #X} 與 ElementName=X，被指的是 TextBlock 或 Label ──
 
@@ -534,7 +534,7 @@ internal static class AvaloniaNameRule
     {
         var name = TargetName(labeled);
         if (name is null) return Seek.Stop(LabeledByLostHint);
-        var target = doc.Descendants().FirstOrDefault(d => Markup.NameOf(d) == name);
+        var target = Names.Of(doc).First.GetValueOrDefault(name);
         if (target is null || target.Name.Namespace != Ava) return Seek.Stop(LabeledByLostHint);
         return target.Name.LocalName switch
         {
@@ -542,6 +542,29 @@ internal static class AvaloniaNameRule
             "Label" => PlainContent(target) is { Why: ContentElementHint } ? Seek.Stop(LabeledByKindHint) : PlainContent(target),
             _ => Seek.Stop(LabeledByKindHint),
         };
+    }
+
+    /// <summary>
+    /// 每份文件一張：每個名字第一個元素（文件順序）、所有 <c>&lt;Label Target=…&gt;</c> 指到的名字。
+    /// ⚠ 以前每個 LabeledBy、每個沒名稱的具名元素都把整份文件掃一遍：二次方（自動安全審查抓到的）。WPF 那支早就是一張表（<see cref="NameResolver"/>）。
+    /// </summary>
+    private sealed class Names
+    {
+        public readonly Dictionary<string, XElement> First = new(StringComparer.Ordinal);
+        public readonly HashSet<string> LabelTargets = new(StringComparer.Ordinal);
+
+        public static Names Of(XDocument doc)
+        {
+            if (doc.Annotation<Names>() is { } known) return known;
+            var names = new Names();
+            foreach (var d in doc.Descendants())
+            {
+                if (Markup.NameOf(d) is { } n) names.First.TryAdd(n, d);
+                if (d.Name.LocalName == "Label" && (string?)d.Attribute("Target") is { } t && TargetName(t) is { } target) names.LabelTargets.Add(target);
+            }
+            doc.AddAnnotation(names);
+            return names;
+        }
     }
 
     /// <summary><c>{Binding #X}</c>、<c>{Binding ElementName=X}</c>、<c>{x:Reference X}</c> 指的元素名稱。</summary>
@@ -565,7 +588,7 @@ internal static class AvaloniaNameRule
     {
         var name = Markup.NameOf(e);
         var why =
-            name is not null && doc.Descendants().Any(d => d.Name.LocalName == "Label" && (string?)d.Attribute("Target") is { } t && TargetName(t) == name)
+            name is not null && Names.Of(doc).LabelTargets.Contains(name)
                 ? LabelTargetHint
             : (e.Attribute("PlaceholderText") is not null || e.Attribute("Watermark") is not null) && hint == NoTextHint
                 ? PlaceholderHint
@@ -732,13 +755,101 @@ internal static class AvaloniaNameRule
         public List<(XElement Setter, XElement Owner, bool Certain)> AdornersFor(XElement e)
         {
             var found = new List<(XElement, XElement, bool)>();
-            foreach (var (alternatives, setter, owner) in _adorners)
+            _adornerSelectors ??= new Selectors(this, _adorners.Select(a => a.Alternatives));
+            foreach (var hit in _adornerSelectors.Hits(e))
             {
-                var hits = alternatives.Where(a => Matches(a, e)).ToList();
-                if (hits.Count == 0) continue;
-                found.Add((setter, owner, owner.Name == Ava + "Style" && hits.Any(PlainType) && Applies(owner, e)));
+                var (_, setter, owner) = _adorners[hit.Entry];
+                // ⚠ 比對的步數用完時「選得到」只是保守的猜測，不能當成一定套得到
+                found.Add((setter, owner, !hit.Guessed && owner.Name == Ava + "Style" && hit.AnyPlain && Applies(owner, e)));
             }
             return found;
+        }
+
+        /// <summary>
+        /// 整個專案的選擇器比對加起來最多看這麼多字。用完之後，型別對得上（或不限型別）的選項一律當成選得到 ——
+        /// 跟 <see cref="AnyElement"/> 同一個方向：擋著比漏看安全。
+        /// ⚠ 自動安全審查抓到的：展開的總字數有上限（<see cref="MaxTotalCharacters"/>），比對沒有 ——
+        ///   每個元素都把幾百萬字的選項全部比一遍（元素數 × 選項字數）。現在照型別分好、同一種元素（型別、Classes、名字）只比一次，
+        ///   真實專案離這個數字很遠。
+        /// </summary>
+        internal const long MaxMatchCharacters = 100_000_000;
+        private long _matchSpent;
+        private Selectors? _styleSelectors, _adornerSelectors, _focusSelectors;
+
+        /// <summary>
+        /// 一組樣式的選擇器，照「最後一段的型別」分好；同一種元素的答案記住。答案跟每一份逐一 <see cref="Matches"/> 逐字相同
+        /// （型別對不上的 <see cref="Matches"/> 本來就回 false，含 <c>/template/</c> 的回 false、含 <c>:is(</c> 的回 true）。
+        /// </summary>
+        private sealed class Selectors
+        {
+            private readonly Scope _scope;
+            private readonly Dictionary<string, List<(int Entry, string Alternative, bool Plain)>> _typed = new(StringComparer.Ordinal);
+            private readonly List<(int Entry, string Alternative, bool Plain)> _untyped = [];
+            private readonly List<(int Entry, bool Plain)> _always = [];
+            private readonly bool _usesName;
+            private readonly Dictionary<string, Hit[]> _memo = new(StringComparer.Ordinal);
+
+            public readonly record struct Hit(int Entry, bool AnyPlain, bool Guessed);
+
+            public Selectors(Scope scope, IEnumerable<string[]> entries)
+            {
+                _scope = scope;
+                var i = 0;
+                foreach (var alternatives in entries)
+                {
+                    foreach (var a in alternatives)
+                    {
+                        if (a.Contains("/template/", StringComparison.Ordinal)) continue;            // 選的是範本裡的零件：Matches 回 false
+                        var plain = PlainType(a);
+                        if (a.Contains(":is(", StringComparison.Ordinal)) { _always.Add((i, plain)); continue; }
+                        if (a.Contains('#')) _usesName = true;
+                        var type = TypeOf(a);
+                        if (type.Length == 0) _untyped.Add((i, a, plain));
+                        else
+                        {
+                            if (!_typed.TryGetValue(type, out var list)) _typed[type] = list = [];
+                            list.Add((i, a, plain));
+                        }
+                    }
+                    i++;
+                }
+            }
+
+            /// <summary>跟 <see cref="Matches"/> 同一段：最後一段開頭的型別名（去掉 <c>ns|</c>）；空的是不限型別。</summary>
+            private static string TypeOf(string alternative)
+            {
+                var last = alternative.Split([' ', '>'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+                var i = 0;
+                while (i < last.Length && (char.IsLetterOrDigit(last[i]) || last[i] is '_' or '|')) i++;
+                var type = last[..i];
+                if (type.Contains('|')) type = type[(type.IndexOf('|') + 1)..];
+                return type;
+            }
+
+            /// <summary>選得到 e 的那幾份（照原本的順序），每份記「選到的選項裡有沒有單純型別的」。</summary>
+            public Hit[] Hits(XElement e)
+            {
+                var local = e.Name.LocalName;
+                var classAttrs = string.Join(' ', e.Attributes().Select(a => a.Name.LocalName).Where(n => n.StartsWith("Classes.", StringComparison.Ordinal)));
+                var signature = string.Join('\u0001', local, (string?)e.Attribute("Classes") ?? "\u0002", classAttrs, _usesName ? Markup.NameOf(e) ?? "\u0002" : "");
+                if (_memo.TryGetValue(signature, out var known)) return known;
+
+                var hits = new SortedDictionary<int, (bool AnyPlain, bool Guessed)>();
+                foreach (var (entry, plain) in _always) Add(entry, plain, false);
+                var candidates = _typed.TryGetValue(local, out var typed) ? _untyped.Concat(typed) : _untyped;
+                foreach (var (entry, alternative, plain) in candidates)
+                {
+                    if (_scope._matchSpent > MaxMatchCharacters) { Add(entry, plain, true); continue; }
+                    _scope._matchSpent += alternative.Length;
+                    if (Matches(alternative, e)) Add(entry, plain, false);
+                }
+                return _memo[signature] = [.. hits.Select(h => new Hit(h.Key, h.Value.AnyPlain, h.Value.Guessed))];
+
+                void Add(int entry, bool plain, bool guessed)
+                {
+                    hits[entry] = hits.TryGetValue(entry, out var was) ? (was.AnyPlain || plain, was.Guessed || guessed) : (plain, guessed);
+                }
+            }
         }
 
         private static bool PlainType(string alternative) =>
@@ -752,12 +863,22 @@ internal static class AvaloniaNameRule
         /// 專案裡有 <c>:focus</c>／<c>:focus-visible</c>／<c>:focus-within</c> 的樣式選得到它（<c>/template/</c> 之前那一段選它就算）——
         /// 那份樣式可能自己畫焦點（Fc_FocusVisibleStyle 量到看得見）。
         /// </summary>
-        public bool FocusStyleMayApply(XElement e) =>
-            _focusStyles.Any(alternatives => alternatives.Any(a =>
+        public bool FocusStyleMayApply(XElement e)
+        {
+            _focusSelectors ??= new Selectors(this, _focusStyles.Select(alternatives => alternatives.Select(a =>
             {
                 var cut = a.IndexOf("/template/", StringComparison.Ordinal);
-                return Matches(cut < 0 ? a : a[..cut].Trim(), e);
-            }));
+                return cut < 0 ? a : a[..cut].Trim();
+            }).ToArray()));
+            return _focusSelectors.Hits(e).Length > 0;
+        }
+
+        /// <summary>選得到 e 的那幾份樣式（照原本的順序）。</summary>
+        private IEnumerable<(string[] Alternatives, HashSet<string> Sets)> StylesMatching(XElement e)
+        {
+            _styleSelectors ??= new Selectors(this, _styles.Select(s => s.Alternatives));
+            return _styleSelectors.Hits(e).Select(h => _styles[h.Entry]);
+        }
 
         /// <summary>這份樣式設的屬性；一個名稱相關的都沒有就回 null（那份樣式跟這條規則無關）。</summary>
         private static HashSet<string>? SetsOf(XElement styleOrTheme)
@@ -845,9 +966,8 @@ internal static class AvaloniaNameRule
         /// </summary>
         public bool StyleMaySet(XElement e, string property)
         {
-            foreach (var (alternatives, sets) in _styles)
+            foreach (var (_, sets) in StylesMatching(e))
             {
-                if (!alternatives.Any(a => Matches(a, e))) continue;
                 if (sets.Contains(property)) return true;
                 if (property is "MinWidth" or "MinHeight" && (sets.Contains("Template") || sets.Contains("Theme"))) return true;
             }
@@ -878,7 +998,7 @@ internal static class AvaloniaNameRule
 
         /// <summary>專案的樣式可能把這個元素藏起來、停用、調成透明嗎（名稱一樣那一組用）。</summary>
         public bool StyleMayHide(XElement e) =>
-            _styles.Any(s => s.Sets.Overlaps(VaryProps) && s.Alternatives.Any(a => Matches(a, e)));
+            StylesMatching(e).Any(s => s.Sets.Overlaps(VaryProps));
 
         public string? DensityReason(string file)
         {
@@ -902,9 +1022,8 @@ internal static class AvaloniaNameRule
 
         public bool StyleMayChange(XElement e)
         {
-            foreach (var (alternatives, sets) in _styles)
+            foreach (var (_, sets) in StylesMatching(e))
             {
-                if (!alternatives.Any(a => Matches(a, e))) continue;
                 foreach (var p in sets)
                 {
                     if (!NameProps.Contains(p)) continue;

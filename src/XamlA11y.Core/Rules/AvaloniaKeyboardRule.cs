@@ -190,19 +190,23 @@ internal static class AvaloniaKeyboardRule
         && (t.Parent?.Name.LocalName.EndsWith(".ItemTemplate", StringComparison.Ordinal) == true || t.Attribute(Markup.XKey) is not null
             || t.Attributes().Any(a => a.Name.LocalName == "DataType"));
 
-    /// <summary>同一份檔案裡鍵盤到得了的控制項（或 KeyBinding）做同一件事：Click／Command 一樣。</summary>
-    private static bool SameAction(XElement e, string action)
-    {
-        var a = Squash(action);
-        return e.Document!.Root!.Descendants().Any(d => d != e
-            && (d.Name.Namespace == Ava && IsRealControl(d.Name.LocalName) && (Same(d, "Click") || Same(d, "Command"))
-                && !IsFalse((string?)d.Attribute("IsTabStop")) && !IsFalse((string?)d.Attribute("Focusable"))
-                || d.Name.LocalName == "KeyBinding" && Same(d, "Command")));
+    private sealed class KeyboardActions : ActionIndex;
 
-        bool Same(XElement d, string attr) => (string?)d.Attribute(attr) is { } v && Squash(v) == a;
-    }
-
-    private static string Squash(string v) => string.Concat(v.Where(c => !char.IsWhiteSpace(c)));
+    /// <summary>
+    /// 同一份檔案裡鍵盤到得了的控制項（或 KeyBinding）做同一件事：Click／Command 一樣。
+    /// 每份文件只建一次表（<see cref="ActionIndex"/>）：以前每個候選都把整份文件掃一遍，是二次方。
+    /// </summary>
+    private static bool SameAction(XElement e, string action) =>
+        ActionIndex.Of<KeyboardActions>(e.Document!, static (index, d) =>
+        {
+            if (d.Name.Namespace == Ava && IsRealControl(d.Name.LocalName)
+                && !IsFalse((string?)d.Attribute("IsTabStop")) && !IsFalse((string?)d.Attribute("Focusable")))
+            {
+                index.AddValue(d, (string?)d.Attribute("Click"));
+                index.AddValue(d, (string?)d.Attribute("Command"));
+            }
+            if (d.Name.LocalName == "KeyBinding") index.AddValue(d, (string?)d.Attribute("Command"));
+        }).OtherThan(e, action);
 
     private static bool IsFalse(string? v) => string.Equals(v?.Trim(), "False", StringComparison.OrdinalIgnoreCase);
 

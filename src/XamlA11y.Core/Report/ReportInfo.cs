@@ -22,7 +22,23 @@ public sealed record ReportInfo(string Name, DateOnly Date, string? Commit = nul
     /// 掃的可能是別人給的資料夾：網路路徑不碰（會替他連線、送出帳號），連結一律不跟（符號連結可以指到網路或外面），
     /// ref 只認 refs/ 底下的名字，只讀一小段。
     /// </summary>
-    private static string? CommitOf(string folder)
+    private static string? CommitOf(string folder) => HeadLine(folder) is { } line ? Short(line) : null;
+
+    /// <summary>
+    /// 跟報告上那個 commit 同一條路讀（只讀 .git 裡的檔案，不執行 git、不碰網路路徑、不跟連結），回完整的 SHA（40 或 64 個十六進位字）。
+    /// 讀不到、或讀到的不是完整的 SHA 回 null。
+    /// ⚠ 給 <c>uiaoracle export-screen</c> 用：它以前自己跑 <c>git -C &lt;別人的資料夾&gt; rev-parse HEAD</c>，而 git 會照著那個資料夾的
+    ///   <c>.git</c> 檔、<c>commondir</c>、<c>core.worktree</c> 去看一個網路路徑 —— 替使用者連線、送出帳號（自動安全審查抓到的）。
+    /// </summary>
+    public static string? FullCommitOf(string folder)
+    {
+        if (HeadLine(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder))) is not { } line) return null;
+        var sha = line.Split(' ', 2)[0].Trim();
+        return sha.Length is 40 or 64 && sha.All(char.IsAsciiHexDigit) ? sha.ToLowerInvariant() : null;
+    }
+
+    /// <summary>HEAD 指到的那一行：分離的 HEAD 是 SHA 本身，分支是 loose ref 的內容或 packed-refs 的那一行（SHA 在最前面）。</summary>
+    private static string? HeadLine(string folder)
     {
         try
         {
@@ -39,15 +55,15 @@ public sealed record ReportInfo(string Name, DateOnly Date, string? Commit = nul
                 }
                 if (!Directory.Exists(git)) continue;
                 if (Inside(git, "HEAD") is not { } headFile || Read(headFile) is not { } head) return null;
-                if (!head.StartsWith("ref: ", StringComparison.Ordinal)) return Short(head);
+                if (!head.StartsWith("ref: ", StringComparison.Ordinal)) return head;
                 var name = head["ref: ".Length..].Trim();
                 if (!name.StartsWith("refs/", StringComparison.Ordinal) || name.Contains("..", StringComparison.Ordinal) || !name.All(c => char.IsLetterOrDigit(c) || c is '/' or '-' or '_' or '.' or '+' or '#')) return null;
                 // worktree 的分支在主要的那一份裡
                 var common = Inside(git, "commondir") is { } file && Read(file) is { } path ? Local(git, path) : git;
                 foreach (var at in ((string[])[git, common]).Where(x => x.Length > 0))
                 {
-                    if (Inside(at, name) is { } loose) return Read(loose) is { } sha ? Short(sha) : null;
-                    if (Inside(at, "packed-refs") is { } packed && new FileInfo(packed).Length < 20_000_000 && File.ReadLines(packed).FirstOrDefault(l => l.EndsWith(" " + name, StringComparison.Ordinal)) is { } line) return Short(line);
+                    if (Inside(at, name) is { } loose) return Read(loose);
+                    if (Inside(at, "packed-refs") is { } packed && new FileInfo(packed).Length < 20_000_000 && File.ReadLines(packed).FirstOrDefault(l => l.EndsWith(" " + name, StringComparison.Ordinal)) is { } line) return line;
                 }
                 return null;
             }

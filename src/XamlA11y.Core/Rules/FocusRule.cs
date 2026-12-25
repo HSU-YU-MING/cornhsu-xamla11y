@@ -67,7 +67,17 @@ internal static class FocusRule
             }
 
         var chains = styles.ToDictionary(s => s, s => ctx.Project.Styles.ChainsOfStyle(s));
-        foreach (var s in styles) CheckStyle(ctx, s, styles, chains, usedKeys, users);
+        // 反過來的索引：樣式 → 哪些樣式（照 styles 的順序）的哪一條鏈含它。以前每一份拿掉焦點框的樣式都把全部樣式的全部鏈掃一遍，
+        // 是 樣式 × 樣式（自動安全審查抓到的）；答案一樣，只是先建好
+        var containing = new Dictionary<StyleRecord, List<(StyleRecord Style, StyleChain Chain)>>(ReferenceEqualityComparer.Instance);
+        foreach (var d in styles)
+            foreach (var c in chains[d])
+                foreach (var st in c.Styles.Distinct())
+                {
+                    if (!containing.TryGetValue(st, out var list)) containing[st] = list = [];
+                    list.Add((d, c));
+                }
+        foreach (var s in styles) CheckStyle(ctx, s, chains, containing, usedKeys, users);
 
         foreach (var doc in ctx.Project.Docs)
             foreach (var e in doc.Root.DescendantsAndSelf())
@@ -80,7 +90,8 @@ internal static class FocusRule
 
     // ───────────────────────── 樣式 ─────────────────────────
 
-    private static void CheckStyle(Context ctx, StyleRecord s, List<StyleRecord> all, Dictionary<StyleRecord, IReadOnlyList<StyleChain>> chains,
+    private static void CheckStyle(Context ctx, StyleRecord s, Dictionary<StyleRecord, IReadOnlyList<StyleChain>> chains,
+        Dictionary<StyleRecord, List<(StyleRecord Style, StyleChain Chain)>> containing,
         Dictionary<string, (int All, int InTemplates)> usedKeys, Dictionary<StyleRecord, List<(XElement Element, StyleChain Chain)>> users)
     {
         if (!s.Setters.TryGetValue("FocusVisualStyle", out var setter)) return;
@@ -88,11 +99,13 @@ internal static class FocusRule
         if (!removed) { ctx.Pass(Checks.Focus, setter); return; }
 
         bool Applied(StyleRecord r, bool hasDerived) => r.Key is null || usedKeys.ContainsKey(r.Key) || !hasDerived;
-        var derived = all.Where(d => d != s && chains[d].Any(c => c.Styles.Contains(s) && c.Setter("FocusVisualStyle") == setter)).ToList();
+        // 以前是 all.Where(d => d != s && chains[d].Any(c => c.Styles.Contains(s) && …))：同一件事，從反過來的索引讀
+        bool HasDerived(StyleRecord r) => containing.TryGetValue(r, out var those) && those.Any(x => x.Style != r);
+        var derived = (containing.GetValueOrDefault(s) ?? []).Where(x => x.Style != s && x.Chain.Setter("FocusVisualStyle") == setter).Select(x => x.Style).Distinct().ToList();
         var leaves = new List<StyleRecord>();
         // 有任何樣式以它為底（就算那個樣式把焦點框加回來了）而沒有人直接用它：只是基底，不單獨判
-        if (Applied(s, all.Any(d => d != s && chains[d].Any(c => c.Styles.Contains(s))))) leaves.Add(s);
-        leaves.AddRange(derived.Where(d => Applied(d, all.Any(x => x != d && chains[x].Any(c => c.Styles.Contains(d))))));
+        if (Applied(s, HasDerived(s))) leaves.Add(s);
+        leaves.AddRange(derived.Where(d => Applied(d, HasDerived(d))));
 
         string? unknown = null, skipped = null;
         var passed = false;
@@ -160,7 +173,7 @@ internal static class FocusRule
         if (!Eligible.Contains(control) && !ShowsByItself.Contains(control)) return (Seen.Skip, $"not a control the keyboard goes to, or a base type ({control})");
 
         // 觸發器會關掉焦點（DataGrid 裡的 CheckBox：不在編輯時不能聚焦，看得到的是儲存格）
-        if (chain.Styles.Any(x => x.Triggers.SelectMany(t => t.Descendants()).Any(d => d.Name.LocalName == "Setter" && (string?)d.Attribute("Property") is "Focusable" or "IsTabStop")))
+        if (chain.Styles.Any(x => x.TriggerRawProperties.Contains("Focusable") || x.TriggerRawProperties.Contains("IsTabStop")))
             return (Seen.Unknown, "a trigger changes whether it can take focus");
 
         var (seen, why) = ShowsFocus(ctx, chain, element, control, file);

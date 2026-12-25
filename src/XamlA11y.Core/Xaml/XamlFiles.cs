@@ -71,9 +71,38 @@ public static class SafeXml
             }
 
         if (aliases.Count > 0)
-            foreach (var a in doc.Root.DescendantsAndSelf().SelectMany(e => e.Attributes()).Where(a => !a.IsNamespaceDeclaration && a.Value.Contains('{', StringComparison.Ordinal)))
-                foreach (var alias in aliases) a.Value = a.Value.Replace("{" + alias + ":", "{x:", StringComparison.Ordinal);
+            foreach (var a in doc.Root.DescendantsAndSelf().SelectMany(e => e.Attributes()).Where(a => !a.IsNamespaceDeclaration && a.Value.Contains('{', StringComparison.Ordinal)).ToList())
+                if (RewriteAliases(a.Value, aliases) is { } rewritten) a.Value = rewritten;
         return doc;
+    }
+
+    /// <summary>
+    /// 屬性值裡每一個 <c>{別名:</c> 換成 <c>{x:</c>；沒有要換的回 null（不去碰 <c>a.Value</c>）。
+    /// ⚠ 以前是每一個別名各 Replace 一次、而且不管有沒有換都寫回去：別名 × 含 <c>{</c> 的屬性 × 深度（寫值會往上通知每一層祖先），
+    ///   一份塞了幾千個別名的檔就能讓 CI 卡好幾個小時（自動安全審查抓到的）。現在每個值走一趟：
+    ///   在 <c>{</c> 後面讀到 <c>:</c> 為止（最多讀最長的別名那麼長），那一段是別名就換。
+    ///   答案跟以前一樣：別名不含 <c>:</c>、<c>{</c>，換上去的 <c>x</c> 不是別名，所以換完不會生出新的可換的地方，順序也無關。
+    /// </summary>
+    private static string? RewriteAliases(string value, HashSet<string> aliases)
+    {
+        var longest = 0;
+        foreach (var alias in aliases) longest = Math.Max(longest, alias.Length);
+        System.Text.StringBuilder? sb = null;
+        var copied = 0;
+        for (var i = value.IndexOf('{'); i >= 0 && i < value.Length; i = value.IndexOf('{', i + 1))
+        {
+            var limit = Math.Min(value.Length, i + 2 + longest);
+            var colon = value.IndexOf(':', i + 1, limit - (i + 1));
+            if (colon < 0) continue;
+            var prefix = value[(i + 1)..colon];
+            if (!aliases.Contains(prefix)) continue;
+            sb ??= new System.Text.StringBuilder(value.Length);
+            sb.Append(value, copied, i + 1 - copied).Append('x');
+            copied = colon;
+        }
+        if (sb is null) return null;
+        sb.Append(value, copied, value.Length - copied);
+        return sb.ToString();
     }
 
     private static XmlException TooLarge() => new($"the file is larger than {MaxBytes / 1024 / 1024} MiB, so it was not read");

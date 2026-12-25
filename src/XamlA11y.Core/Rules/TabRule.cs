@@ -75,9 +75,28 @@ internal static class TabRule
         return Marks(text);
     }
 
+    /// <remarks>
+    /// 每份文件只掃一次：收「有存取鍵的 Label 指著的名字」（<see cref="AccessKeyTargets"/>）。以前每一個停不到的具名控制項都把整份文件掃一遍，
+    /// 是 控制項 × 文件大小（自動安全審查抓到的）。樹在載入之後不再改。
+    /// </remarks>
     private static bool LabelHasAccessKey(XElement e) =>
-        Markup.NameOf(e) is { Length: > 0 } name && e.Document!.Root!.Descendants().Any(d =>
-            d.Name.LocalName == "Label" && Markup.ReferencedElement((string?)d.Attribute("Target")) == name && Marks((string?)d.Attribute("Content") ?? Markup.OwnText(d)));
+        Markup.NameOf(e) is { Length: > 0 } name && AccessKeyTargets.Of(e.Document!).Names.Contains(name);
+
+    private sealed class AccessKeyTargets
+    {
+        public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
+
+        public static AccessKeyTargets Of(XDocument doc)
+        {
+            if (doc.Annotation<AccessKeyTargets>() is { } known) return known;
+            var found = new AccessKeyTargets();
+            foreach (var d in doc.Root!.Descendants())
+                if (d.Name.LocalName == "Label" && Markup.ReferencedElement((string?)d.Attribute("Target")) is { } target && Marks((string?)d.Attribute("Content") ?? Markup.OwnText(d)))
+                    found.Names.Add(target);
+            doc.AddAnnotation(found);
+            return found;
+        }
+    }
 
     private static bool HasBuiltInGesture(string command)
     {

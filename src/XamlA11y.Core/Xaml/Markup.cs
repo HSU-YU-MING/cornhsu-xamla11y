@@ -89,12 +89,76 @@ public static class Markup
     }
 
     /// <summary>{Binding …, ElementName=x} 或 {x:Reference x} 的 x。</summary>
-    public static string? ReferencedElement(string? markup) => ExtensionName(markup) switch
+    /// <remarks>
+    /// <c>{Binding Source={Binding Source=…}}</c> 最多跟 <see cref="MaxReferenceDepth"/> 層，再深回 null（不知道指誰）。
+    /// ⚠ 以前是遞迴、沒有上限，每一層還把剩下的字串整段解析兩次：一個屬性值巢狀幾十萬層就是堆疊溢位或二次方
+    ///   （自動安全審查抓到的；SafeXml 只限元素的深度，不限一個屬性值裡標記延伸的深度）。真實的 XAML 頂多一兩層。
+    /// </remarks>
+    public static string? ReferencedElement(string? markup)
     {
-        "Binding" => Argument(markup!, "ElementName") ?? (Argument(markup!, "Source") is { } s ? ReferencedElement(s) : null),
-        "x:Reference" => Arguments(markup!).FirstOrDefault(a => a.Key is "" or "Name").Value,
-        _ => null,
-    };
+        for (var level = 0; level < MaxReferenceDepth; level++)
+        {
+            switch (ExtensionName(markup))
+            {
+                case "Binding":
+                    var args = Arguments(markup!);
+                    if (args.FirstOrDefault(a => a.Key == "ElementName") is { Key: "ElementName" } element) return element.Value;
+                    if (args.FirstOrDefault(a => a.Key == "Source") is not { Key: "Source" } source) return null;
+                    markup = source.Value;
+                    continue;
+                case "x:Reference":
+                    return Arguments(markup!).FirstOrDefault(a => a.Key is "" or "Name").Value;
+                default:
+                    return null;
+            }
+        }
+        return null;
+    }
+
+    /// <summary><see cref="ReferencedElement"/> 最多跟幾層 <c>Source={Binding …}</c>。</summary>
+    public const int MaxReferenceDepth = 8;
+
+    /// <summary>
+    /// 每份文件一張「名字 → 指著它的元素」：<c>TargetName</c>、<c>Storyboard.TargetName</c>（值就是名字），
+    /// <c>Storyboard.Target</c>、<c>TargetObject</c>、<c>Target</c>（<see cref="ReferencedElement"/> 指的名字）。
+    /// 照根元素底下的文件順序，一個元素對同一個名字只記一次。<see cref="Targeted"/> 是另一種問法：
+    /// 沒有命名空間的 <c>TargetName</c> 屬性、或任何 <c>Storyboard.TargetName</c> 屬性的值。
+    /// ⚠ 以前每個停用或藏起來的具名元素、每個標籤裡的字都把整份文件掃一遍（自動安全審查抓到的二次方）。
+    ///   樹在載入之後就不再改，所以建一次就好（跟 <c>NameResolver</c> 的名字表同一個理由）。
+    /// </summary>
+    public sealed class Aims
+    {
+        private readonly Dictionary<string, List<XElement>> _at = new(StringComparer.Ordinal);
+
+        public HashSet<string> Targeted { get; } = new(StringComparer.Ordinal);
+
+        public static Aims Of(XDocument doc)
+        {
+            if (doc.Annotation<Aims>() is { } known) return known;
+            var aims = new Aims();
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var d in doc.Root?.Descendants() ?? [])
+            {
+                names.Clear();
+                foreach (var a in d.Attributes())
+                {
+                    if (a.Name.LocalName is "TargetName" or "Storyboard.TargetName") names.Add(a.Value);
+                    else if (a.Name.LocalName is "Storyboard.Target" or "TargetObject" or "Target" && ReferencedElement(a.Value) is { } referenced) names.Add(referenced);
+                    if (a.Name.LocalName == "Storyboard.TargetName") aims.Targeted.Add(a.Value);
+                }
+                if ((string?)d.Attribute("TargetName") is { } plain) aims.Targeted.Add(plain);
+                foreach (var n in names)
+                {
+                    if (!aims._at.TryGetValue(n, out var list)) aims._at[n] = list = [];
+                    list.Add(d);
+                }
+            }
+            doc.AddAnnotation(aims);
+            return aims;
+        }
+
+        public IReadOnlyList<XElement> At(string name) => _at.TryGetValue(name, out var list) ? list : [];
+    }
 
     /// <summary>綁到自己（RelativeSource Self）的屬性名；不是的話回 null。</summary>
     public static string? SelfBindingPath(string? markup)
@@ -186,7 +250,7 @@ public static class Markup
     /// <summary>元素的屬性元素：&lt;X.prop&gt;（也認附加寫法 &lt;Owner.prop&gt;）。</summary>
     public static XElement? PropertyElement(XElement e, string property)
     {
-        foreach (var c in e.Elements())
+        foreach (var c in PropertyChildren(e))
         {
             var local = c.Name.LocalName;
             var dot = local.IndexOf('.');
@@ -197,6 +261,23 @@ public static class Markup
                 && (StyleIndex.NormalizeProperty(local) == property || local[..dot] == e.Name.LocalName)) return c;
         }
         return null;
+    }
+
+    private sealed record PropertyChildrenOf(List<XElement> List);
+
+    /// <summary>
+    /// 元素的屬性元素子元素（&lt;X.prop&gt;），照文件順序，記在元素上。
+    /// ⚠ 規則常問一個元素的**祖先**「有沒有 &lt;X.RenderTransform&gt;」「&lt;X.Theme&gt;」「格子的定義在哪」：直接掃 <c>Elements()</c> 的話，
+    ///   一個放了 n 個子元素的面板，每個子元素問一次就是 n × n（2026-12-25 寫安全審查那一批的成長測試時量到 1.9：
+    ///   WPF 的 target-size、Avalonia 的名稱，連 <c>&lt;Button/&gt;</c> 都是）。屬性元素通常只有幾個，記下來就好。
+    ///   稽核期間文件不會再改（只有載入時的 <c>SafeXml.Normalize</c> 刪節點，那在任何人問之前），所以不必失效 —— 跟 <see cref="Previous"/> 的索引同一個前提。
+    /// </summary>
+    public static IReadOnlyList<XElement> PropertyChildren(XElement e)
+    {
+        if (e.Annotation<PropertyChildrenOf>() is { } known) return known.List;
+        var list = e.Elements().Where(IsPropertyElement).ToList();
+        e.AddAnnotation(new PropertyChildrenOf(list));
+        return list;
     }
 
     private sealed record NodeIndex(List<XNode> Nodes, Dictionary<XNode, int> Index);

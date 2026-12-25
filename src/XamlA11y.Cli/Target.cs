@@ -11,7 +11,11 @@ internal static class Target
     /// <summary>把 Root 換成資料夾；不對回傳錯在哪。</summary>
     public static string? Resolve(Options o)
     {
-        if (Directory.Exists(o.Root)) return null;
+        // ⚠ 掃描根本身是連結的不跟：底下的資料夾一律不進連結（XamlFiles.Enumerate），只有根這一層以前沒擋 ——
+        //   工作流程設 root: src/App，PR 把 src/App 換成連到 repo 外面的連結，掃的就是外面（自動安全審查抓到的）。
+        //   只看 LinkTarget（OneDrive 的資料夾也有 ReparsePoint 屬性，那不是連結）。
+        if (Directory.Exists(o.Root))
+            return IsLink(o.Root!) ? $"the folder to check is a symbolic link, which is not followed: {o.Root}" : null;
         if (!File.Exists(o.Root)) return $"not a folder, project or XAML file: {o.Root}";
         var full = Path.GetFullPath(o.Root);
         switch (Path.GetExtension(full).ToLowerInvariant())
@@ -27,6 +31,12 @@ internal static class Target
                 return null;
             default: return $"not a folder, project or XAML file: {o.Root}";
         }
+    }
+
+    private static bool IsLink(string dir)
+    {
+        try { return new DirectoryInfo(dir).LinkTarget is not null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
     }
 
     /// <summary>往上最近一個有專案檔的資料夾；沒有就是它自己。</summary>

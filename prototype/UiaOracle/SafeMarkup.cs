@@ -63,7 +63,24 @@ internal static partial class SafeMarkup
     public static bool Allows(Type type) =>
         type is { IsAbstract: false, IsGenericType: false } && !Forbidden.Contains(type.Name) && Families.Any(f => f.IsAssignableFrom(type)) && type.Assembly.GetName().Name is "PresentationFramework" or "PresentationCore" or "WindowsBase";
 
-    public static bool AllowsProperty(string property) => !ForbiddenProperties.Contains(property[(property.LastIndexOf('.') + 1)..].Trim(')', ' '));
+    public static bool AllowsProperty(string property) => !ForbiddenProperties.Contains(NormalizeProperty(property));
+
+    /// <summary>
+    /// 屬性名照 WPF 解析的樣子：最後一段，前後的空白（**任何** Unicode 空白，WPF 用 <c>string.Trim()</c>）與括號拿掉。
+    /// ⚠ 以前只拿掉 ASCII 空白與 ')'：<c>Property="Source&#xA0;"</c>（不斷行空白）比不到黑名單，WPF 卻照樣解析成 Source、
+    ///   把值當成檔案打開（自動安全審查抓到的）。WindowCheck 的清理也用這一個。
+    /// </summary>
+    public static string NormalizeProperty(string property)
+    {
+        var last = property[(property.LastIndexOf('.') + 1)..];
+        int start = 0, end = last.Length;
+        while (start < end && (char.IsWhiteSpace(last[start]) || last[start] is ')' or '(')) start++;
+        while (end > start && (char.IsWhiteSpace(last[end - 1]) || last[end - 1] is ')' or '(')) end--;
+        return last[start..end];
+    }
+
+    /// <summary>Setter 的 Property 只收這種字：英數、底線、點。其他的（空白、括號、冒號）一律不收 —— 寫得出來的花樣比黑名單多。</summary>
+    private static bool PlainPropertyName(string property) => property.Length > 0 && property.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.');
 
     /// <summary>檢查過才解析。</summary>
     public static object Parse(XElement root, Func<string, Type?> typeOf)
@@ -108,7 +125,7 @@ internal static partial class SafeMarkup
                 if (!AllowsProperty(local)) throw No($"<{local}>");
                 // 屬性元素裡的文字會被轉成那個屬性的型別：字型、路徑
                 if (!PlainText.Contains(local[(dot + 1)..]) && !(local == "Setter.Value" && PlainText.Contains(Last((string?)e.Parent?.Attribute("Property")))))
-                    Value(string.Concat(e.Nodes().OfType<XText>().Select(t => t.Value)), local);
+                    Value(string.Concat(e.Nodes().OfType<XText>().Select(t => t.Value)), local == "Setter.Value" ? Target((string?)e.Parent?.Attribute("Property"), local) : local);
             }
             else if (typeOf(local) is not { } type || !Allows(type)) throw No($"<{local}>");
 
@@ -130,16 +147,20 @@ internal static partial class SafeMarkup
                 if (dot > 0) throw No($"{local} {name}");
                 if (!AllowsProperty(name)) throw No(name);
                 // <Setter Property="Source" Value="\\server\x.png"/>
-                if (name == "Property" && ((local == "Setter" && !AllowsProperty(a.Value)) || a.Value.Contains(':', StringComparison.Ordinal) || a.Value.Contains('(', StringComparison.Ordinal))) throw No("Setter " + a.Value);
+                if (name == "Property" && ((local == "Setter" && (!AllowsProperty(a.Value) || !PlainPropertyName(a.Value))) || a.Value.Contains(':', StringComparison.Ordinal) || a.Value.Contains('(', StringComparison.Ordinal))) throw No("Setter " + a.Value);
                 var owner = name[(name.LastIndexOf('.') + 1)..];
                 if (typeOf(local)!.GetEvent(owner) is not null && name.IndexOf('.') < 0) throw No("event " + name);
                 if (name.IndexOf('.') is > 0 and var d && (typeOf(name[..d]) is not { } at || at.GetEvent(owner) is not null)) throw No("event " + name);
                 if (XamlMarkup.IsMarkup(a.Value)) { Extension(a.Value); continue; }
                 if (PlainText.Contains(name) || (name == "Value" && PlainText.Contains(Last((string?)e.Attribute("Property"))))) continue;
-                Value(a.Value, name);
+                Value(a.Value, name == "Value" && local == "Setter" ? Target((string?)e.Attribute("Property"), name) : name);
             }
         }
         return;
+
+        // Setter 的值照它設的那個屬性檢查：字型的規則（不准 / # :）以前只看屬性名，Setter 的 Value 叫 "Value"，永遠不套（自動安全審查抓到的）
+        static string Target(string? property, string fallback) =>
+            property is not null && NormalizeProperty(property).EndsWith("FontFamily", StringComparison.Ordinal) ? NormalizeProperty(property) : fallback;
 
         static string Last(string? property) => property is null ? "" : PlainText.Contains(property) ? property : property[(property.LastIndexOf('.') + 1)..];
 
@@ -148,7 +169,7 @@ internal static partial class SafeMarkup
         {
             if (value.Contains("//", StringComparison.Ordinal) || value.Contains('\\', StringComparison.Ordinal) || value.Contains(";component/", StringComparison.OrdinalIgnoreCase)
                 || (where.EndsWith("FontFamily", StringComparison.Ordinal) && value.AsSpan().IndexOfAny('/', '#', ':') >= 0)
-                || UriScheme().IsMatch(value)) throw No($"{where}=\"{value}\"");
+                || UriScheme().IsMatch(value) || DriveLetter().IsMatch(value)) throw No($"{where}=\"{value}\"");
         }
     }
 
@@ -173,6 +194,10 @@ internal static partial class SafeMarkup
 
     [GeneratedRegex(@"^\s*(?:[A-Za-z][A-Za-z0-9+.\-]{1,20}):(?!\s)(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex UriScheme();
+
+    /// <summary><c>C:/dir/x.png</c>、<c>C:x</c>：一個字母的磁碟代號。UriScheme 要兩個字以上，接不到它（自動安全審查抓到的）。</summary>
+    [GeneratedRegex(@"^\s*[A-Za-z]:", RegexOptions.CultureInvariant)]
+    private static partial Regex DriveLetter();
 
     [GeneratedRegex(@"^(?:pack://application:,,,)?/(MahApps\.Metro|MaterialDesignThemes\.Wpf|MaterialDesignColors|HandyControl|Wpf\.Ui|PresentationFramework\.[A-Za-z0-9]{1,20});component/[A-Za-z0-9_./-]{1,200}\.xaml$", RegexOptions.IgnoreCase)]
     private static partial Regex ThemeSource();

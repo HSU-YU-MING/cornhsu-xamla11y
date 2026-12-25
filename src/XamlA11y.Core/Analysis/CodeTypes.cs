@@ -32,6 +32,9 @@ public sealed partial class CodeTypes
     {
         var close = Braces(code);
         var ranges = new List<(int From, int To, Info Info)>();
+        // 這個位置之後第一個 { 或 ;。比對是由前往後、互不重疊，所以每一筆的起點只會往後：記住上一次找到的就好。
+        // ⚠ 以前每一筆都從自己往後一個字一個字走：一個檔全是「class A where」（後面沒有大括號）時，每一筆都走到檔尾，二次方。
+        var stop = -1;
         foreach (Match m in TypeRegex().Matches(code))
         {
             var name = m.Groups["name"].Value;
@@ -44,7 +47,8 @@ public sealed partial class CodeTypes
                 info.Bases.Add(Simple(b));
             }
             var open = m.Index + m.Length;
-            while (open < code.Length && code[open] is not ('{' or ';')) open++;
+            if (stop < open) stop = code.IndexOfAny(['{', ';'], open) is >= 0 and var found ? found : code.Length;
+            open = stop;
             if (open < code.Length && code[open] == '{' && close.TryGetValue(open, out var end)) ranges.Add((open, end, info));
         }
 
@@ -254,12 +258,25 @@ public sealed partial class CodeTypes
             if (_types.TryGetValue(b, out var known))
             {
                 if (known.Kind == "interface") continue;
-                if (ReadingOf(b, depth + 1) is var r && r != Reading.TypeName) return r;
+                if (BaseReading(b, depth + 1) is var r && r != Reading.TypeName) return r;
             }
             else if (!Silent.Contains(b) && !IsInterface(b)) return Reading.Unknown;
         }
         return Reading.TypeName;
     }
+
+    /// <summary>
+    /// 基底的答案，記住 (名字, 深度)。⚠ 以前沒記：每一層 k 個型別、每個都列下一層的 k 個當基底、而且都回 TypeName 時，
+    /// 迴圈不會提早停，步數是 k 的層數次方（k = 20、八層是 2.6×10^10，幾十 KB 的 .cs 就跑不完；自動安全審查抓到的）。
+    /// 深度也放進鍵：超過 8 層就是「不知道」，同一個型別在不同深度的答案可能不一樣，這樣記答案才逐字相同。
+    /// </summary>
+    private Reading BaseReading(string name, int depth)
+    {
+        if (_baseReadings.TryGetValue((name, depth), out var known)) return known;
+        return _baseReadings[(name, depth)] = ReadingOf(name, depth);
+    }
+
+    private readonly Dictionary<(string, int), Reading> _baseReadings = [];
 
     private static bool IsInterface(string name) => name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]);
 

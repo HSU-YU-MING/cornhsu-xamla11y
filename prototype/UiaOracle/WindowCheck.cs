@@ -561,7 +561,8 @@ internal static partial class WindowCheck
                 return v;
             }
             if (Denied.Contains(local)) { if (local is "Frame" or "Popup" or "DocumentViewer" or "EventSetter") Touch(e.Parent ?? e); return null; }
-            if (local == "Setter" && ((string?)e.Attribute("Property"))?.Split('.').Last() is { } sp && (DeniedAttributes.Contains(sp) || !SafeMarkup.AllowsProperty(sp) || sp is "ToolTip" or "FontFamily")) return null;
+            // 屬性名照 WPF 的解析正規化（任何空白、括號拿掉）：Property="FontFamily " 以前比不到，Setter 就整個留下來（自動安全審查抓到的）
+            if (local == "Setter" && (string?)e.Attribute("Property") is { } rawProperty && SafeMarkup.NormalizeProperty(rawProperty) is var sp && (DeniedAttributes.Contains(sp) || !SafeMarkup.AllowsProperty(sp) || sp is "ToolTip" or "FontFamily")) return null;
             var type = TypeOf(e);
             if (type is null || type.IsAbstract)
             {
@@ -679,7 +680,7 @@ internal static partial class WindowCheck
             // 字型要帶到畫面上，不然量出來的寬度是系統預設字型的，不是這個專案的（匯出端的 text 那一段靠它）。
             // 但字型可以是路徑（pack://、/Fonts/#Name）—— 那種在沙箱裡載不到，WPF 會默默換一個來畫，
             // 所以留不住的記進 DroppedFonts，那個畫面的字就整個不量。
-            if (name.EndsWith("FontFamily", StringComparison.Ordinal) || (name == "Value" && ((string?)e.Attribute("Property"))?.EndsWith("FontFamily", StringComparison.Ordinal) == true))
+            if (name.EndsWith("FontFamily", StringComparison.Ordinal) || (name == "Value" && (string?)e.Attribute("Property") is { } fp && SafeMarkup.NormalizeProperty(fp).EndsWith("FontFamily", StringComparison.Ordinal)))
             {
                 if (XamlMarkup.IsMarkup(value)) return;   // {DynamicResource …}：底下那段資源鍵的路會處理
                 if (PlainFontFamily(value)) { copy.SetAttributeValue(name, value); return; }

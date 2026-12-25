@@ -156,16 +156,22 @@ internal static class WinUiKeyboardRule
         e.Ancestors().FirstOrDefault(a => a.Name.LocalName == "DataTemplate") is { } t
         && (t.Parent?.Name.LocalName.EndsWith(".ItemTemplate", StringComparison.Ordinal) == true || t.Attribute(Markup.XKey) is not null || t.Attribute("DataType") is not null || t.Attributes().Any(a => a.Name.LocalName == "DataType"));
 
-    /// <summary>同一份檔案裡停得到的控制項（或快速鍵）做同一件事：Click／Command／Invoked 一樣。</summary>
-    private static bool SameAction(XElement e, string action)
-    {
-        var a = string.Concat(action.Where(c => !char.IsWhiteSpace(c)));
-        return e.Document!.Root!.Descendants().Any(d => d != e
-            && (IsRealControl(d.Name.LocalName) && (Same(d, "Click") || Same(d, "Command")) && (string?)d.Attribute("IsTabStop") != "False"
-                || d.Name.LocalName == "KeyboardAccelerator" && Same(d, "Invoked")));
+    private sealed class KeyboardActions : ActionIndex;
 
-        bool Same(XElement d, string attr) => (string?)d.Attribute(attr) is { } v && string.Concat(v.Where(c => !char.IsWhiteSpace(c))) == a;
-    }
+    /// <summary>
+    /// 同一份檔案裡停得到的控制項（或快速鍵）做同一件事：Click／Command／Invoked 一樣。
+    /// 每份文件只建一次表（<see cref="ActionIndex"/>）：以前每個候選都把整份文件掃一遍，是二次方。
+    /// </summary>
+    private static bool SameAction(XElement e, string action) =>
+        ActionIndex.Of<KeyboardActions>(e.Document!, static (index, d) =>
+        {
+            if (IsRealControl(d.Name.LocalName) && (string?)d.Attribute("IsTabStop") != "False")
+            {
+                index.AddValue(d, (string?)d.Attribute("Click"));
+                index.AddValue(d, (string?)d.Attribute("Command"));
+            }
+            if (d.Name.LocalName == "KeyboardAccelerator") index.AddValue(d, (string?)d.Attribute("Invoked"));
+        }).OtherThan(e, action);
 
     // 樣式那一段在 WinUiStyles（焦點規則也要問樣式，共用一份）。
     private static (string? Value, bool Unreadable) TabStopOf(Context ctx, XElement e) => WinUiStyles.ValueOf(ctx, e, "IsTabStop");

@@ -76,7 +76,7 @@ internal static class AuditCommand
                         var read = project.Docs.Select(d => d.File).ToHashSet(StringComparer.Ordinal);
                         // 同一個檔案、同一種元素變成「不知道」「不判」的：說不準是不是它
                         var vague = result.Judgements.Where(j => j.Verdict is Verdict.Blocked or Verdict.NotJudged).Select(j => (j.Check, j.File, j.Element.Name.LocalName)).ToHashSet();
-                        bool Gone(string file) => read.Contains(file) || !File.Exists(Path.Combine(opts.Root!, file));
+                        bool Gone(string file) => read.Contains(file) || !InsideRoot(opts.Root!, file) || !File.Exists(Path.Combine(opts.Root!, file));
                         var pruned = baseline.Prune(result.Findings, DateOnly.FromDateTime(DateTime.Now), (kind, file, element) =>
                             off.Contains(kind) || file.Length > 0 && file != "(class)" && !Gone(file)
                             || Kinds.Checks.Any(c => Kinds.CountedIn(c.Id).Any(k => k.Slug == kind) && vague.Contains((c.Id, file, element))));
@@ -151,12 +151,32 @@ internal static class AuditCommand
     /// <summary>baseline 蓋住的：還沒修的問題。</summary>
     private static IReadOnlyList<Finding> Known(AuditResult r, IReadOnlyList<Finding> reported) => [.. r.Findings.Except(reported)];
 
+    /// <summary>
+    /// baseline 的鍵裡那一段檔名是 repo 的內容（PR 改得到），所以去碰檔案系統之前先確定它是掃描根底下的一個相對路徑。
+    /// ⚠ <c>Path.Combine(root, "//host/share/x")</c> 回的是第二個引數本身，而 Windows 上 <c>File.Exists</c> 一個 UNC 路徑
+    ///   會替使用者連線、送出帳號（自動安全審查抓到的；<c>ReportInfo</c> 讀 .git 時擋的是同一件事）。
+    ///   有根的、帶磁碟代號或 ':' 的、帶反斜線的、有 <c>..</c> 那一段的，一律當成「不在這裡」—— 這支工具自己寫的鍵不會長那樣。
+    /// </summary>
+    internal static bool InsideRoot(string root, string file)
+    {
+        if (file.Length == 0 || Path.IsPathRooted(file) || file.StartsWith('/') || file.Contains(':') || file.Contains('\\')) return false;
+        if (file.Split('/').Any(part => part == "..")) return false;
+        return Path.GetFullPath(Path.Combine(root, file)).StartsWith(FolderPrefix(root), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    /// <summary>資料夾的完整路徑，結尾一個分隔符（「C:\」「/」本來就有，不再多加一個）：拿來比「在不在底下」。</summary>
+    internal static string FolderPrefix(string folder)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        return Path.EndsInDirectorySeparator(full) ? full : full + Path.DirectorySeparatorChar;
+    }
+
     internal static bool TryWrite(string path, string content, TextWriter stderr)
     {
         try
         {
-            // 不替使用者建目錄：Git Bash 下的 /tmp/x 會在目前磁碟的根目錄建出目錄樹（XamlFit 踩坑 46）
-            File.WriteAllText(path, content, new System.Text.UTF8Encoding(false));
+            // 暫存檔再換上去：不照著輸出位置上的連結寫（Output 的註解）
+            Output.Write(path, new System.Text.UTF8Encoding(false).GetBytes(content));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

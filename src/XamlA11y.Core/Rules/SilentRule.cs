@@ -54,7 +54,9 @@ internal static class SilentRule
             // 自己的類別：要改的是類別，報一次（它的樣式那裡，沒有樣式就第一個用它的地方）
             var own = styles.StylesFor(e.Name.LocalName);
             // 連 BasedOn 一起看：函式庫作者的 Generic.xaml 常只寫 <Style BasedOn="…" TargetType="…"/>
-            if (own.SelectMany(styles.ChainsOfStyle).Any(c => ((ReadOnlySpan<string>)["Focusable", "IsTabStop"]).ToArray().Any(p => c.Setter(p) is { } f && styles.SetterValue(f).IsFalse)))
+            // 答案只看類別名，用到它的每一處都問同一句：每個類別只算一次（以前每一處都把它的每一份樣式重新展開，是 用的地方 × 樣式）
+            if (styles.Remember("silent-class-out-of-tab\u0001" + e.Name.LocalName, () =>
+                    own.SelectMany(styles.ChainsOfStyle).Any(c => ((ReadOnlySpan<string>)["Focusable", "IsTabStop"]).ToArray().Any(p => c.Setter(p) is { } f && styles.SetterValue(f).IsFalse))))
             {
                 ctx.NotJudged(Checks.SilentStops, e, "a style of its class keeps it out of the tab order");
                 return;
@@ -89,6 +91,5 @@ internal static class SilentRule
     }
 
     private static bool TriggerTouches(Context ctx, XElement e) =>
-        ctx.Project.Styles.ChainsOf(e).Any(c => c.Styles.Any(s => s.Triggers.SelectMany(t => t.Descendants()).Any(x =>
-            x.Name.LocalName == "Setter" && (string?)x.Attribute("Property") is { } p && StyleIndex.NormalizeProperty(p) is "Focusable" or "IsTabStop")));
+        ctx.Project.Styles.ChainsOf(e).Any(c => c.Styles.Any(s => s.TriggerProperties.Contains("Focusable") || s.TriggerProperties.Contains("IsTabStop")));
 }

@@ -40,7 +40,24 @@ internal static class FixCommand
             only = files;
         }
 
-        string PathOf(string file) => Path.Combine(opts.Root!, file);
+        // ⚠ 讀與寫都走列舉時真的拿到的那條路（XamlDoc.FullPath），不從顯示用的相對名字拼回去：
+        //   XamlFiles.Relative 會把 '\' 換成 '/'，Linux／macOS 上一個叫 ..\..\x.xaml 的檔就變成 ../../x.xaml，
+        //   拼回去讀寫的是掃描範圍外面的檔，或一個列舉時跳過的連結（自動安全審查抓到的）。
+        //   另外再擋一次：不在掃描根底下、或是連結的，一律不讀不寫。
+        var fullOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var d in project.Docs.Concat(project.NamesOnlyDocs).Concat(project.AvaloniaDocs).Concat(project.MauiDocs))
+            if (!fullOf.TryAdd(d.File, d.FullPath) && fullOf[d.File] != d.FullPath) ambiguous.Add(d.File);
+        var rootFull = AuditCommand.FolderPrefix(opts.Root!);
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string PathOf(string file)
+        {
+            if (ambiguous.Contains(file) || !fullOf.TryGetValue(file, out var enumerated)) throw new IOException($"{file} is not a file this run read, so it is not touched");
+            var full = Path.GetFullPath(enumerated);
+            if (!full.StartsWith(rootFull, pathComparison)) throw new IOException($"{file} is outside {opts.Root}, so it is not touched");
+            if (XamlFiles.IsFileLink(full)) throw new IOException($"{file} is a symbolic link, so it is not touched");
+            return full;
+        }
         FixPlan plan;
         try { plan = Fixer.Plan(replaced => setup.LoadProject(opts, replaced), f => File.ReadAllBytes(PathOf(f)), setup.Audit, opts.Guess, only); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { stderr.WriteLine(Text.Safe(ex.Message)); return 2; }
@@ -58,7 +75,7 @@ internal static class FixCommand
             return 0;
         }
         foreach (var (file, bytes) in plan.Files)
-            try { File.WriteAllBytes(PathOf(file), bytes); }
+            try { Output.Write(PathOf(file), bytes); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { stderr.WriteLine($"cannot write {Text.Safe(file)}: {Text.Safe(ex.Message)}"); return 2; }
         stdout.WriteLine(lang.T($"  wrote {plan.Files.Count} file(s)", $"  寫好 {plan.Files.Count} 個檔案"));
         return 0;
