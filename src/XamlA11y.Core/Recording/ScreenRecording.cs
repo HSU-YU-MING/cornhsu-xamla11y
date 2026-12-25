@@ -24,7 +24,24 @@ public sealed record ScreenFingerprint(string AppCommit, string ExporterVersion,
         && Tools == expected.Tools;
 }
 
-public sealed record ScreenCombination(string Scenario);
+public sealed record ScreenSize(double Width, double Height);
+
+/// <summary>
+/// 一份紀錄量的是哪一個組合（格式裡八格全部必填）。<see cref="Key"/> 進 baseline 的鍵（0.7）：
+/// 同一個情境錄了兩個主題，各自的 finding 要分得開 —— 不然在淺色主題記下的已知債會把深色主題的同一筆也蓋掉，
+/// 修好一個主題也刪不掉另一個的。
+/// </summary>
+public sealed record ScreenCombination(string Platform, string Language, string Theme, ScreenSize Size, string Scenario,
+    string ControlState, double Scale, string TranslationMode)
+{
+    /// <summary>
+    /// <c>情境@平台/語言/主題/控制項狀態/翻譯模式/縮放/寬x高</c>。字串欄位的綱要都是 <c>[A-Za-z0-9._-]</c>，
+    /// 所以 <c>@</c>、<c>/</c> 不會跟值撞在一起；數字一律 invariant 的最短來回寫法（<c>1.25</c>，不是 <c>1,25</c>）。
+    /// ⚠ 改這個寫法 = 使用者的 baseline 整份失效，要跟 <see cref="Report.Baseline"/> 的舊寫法檢查一起改。
+    /// </summary>
+    public string Key => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"{Scenario}@{Platform}/{Language}/{Theme}/{ControlState}/{TranslationMode}/{Scale:R}/{Size.Width:R}x{Size.Height:R}");
+}
 
 public sealed record RecordedAccessibility(string State, string? Name, string? Role);
 

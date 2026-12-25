@@ -215,6 +215,24 @@ stdout 逐字相同，`The_three_ways_to_name_a_recording_print_the_same_thing` 
 （`Options.RecordingFlag`）—— `fix` 的通用訊息說「belongs to 'xamla11y audit'」，
 對這三個是錯的指路，因為 `audit` 也不收。
 
+### 好幾份 `--screen` 與 baseline 的鍵（0.7，2026-12-25 資安掃描）
+
+紀錄入口的 baseline 鍵第二段是 `recording:<情境>@<平台>/<語言>/<主題>/<控制項狀態>/<翻譯模式>/<縮放>/<寬>x<高>`
+（`ScreenCombination.Key`）。0.6 只有 `recording:<情境>`，同一個情境的兩個主題是同一把鍵 ——
+`--baseline` 套到每一份畫面時，淺色記下的已知債把深色的同一筆也蓋掉。
+
+- ⚠ **組合的八格綱要全部必填、字串都是 `[A-Za-z0-9._-]`**，所以 `@`、`/` 不會跟值撞。數字用 invariant 的 `R`。
+  改寫法 = 使用者的 baseline 整份失效，要跟舊寫法的檢查一起改。
+- ⚠ **舊的鍵是認出來、exit 2 叫人重寫，不是照讀**：照讀的話每一筆已知債都變成「新的」（CI 紅成一片），
+  而 `--prune-baseline` 又永遠清不掉它們（第二段對不上這次的任何一個組合）。
+  **沒有遞增 `Baseline.CurrentKeyVersion`**：那一個版本號 `audit` 也在用，遞增會讓每一份靜態的 baseline 一起被拒。
+- **兩份量同一個組合 = exit 2**：鍵撞在一起本身不會算錯（聯集），擋它的理由是「匯出端忘了換主題」——
+  照判的話報告說兩個主題都錄了，實際只錄了一個。
+- **`--write-baseline`／`--prune-baseline` 跟好幾份一起給是可以的**（0.6 是 exit 2，理由正是鍵不帶組合）：
+  寫的是聯集、任何一份不可信就整份不寫；清的只限這次錄到的組合，沒給的照留。`--json` 照舊只收一份（報告的形狀是一份紀錄）。
+- 測試：`A_baseline_written_for_one_theme_does_not_silence_another`、`Several_screens_write_and_prune_one_baseline_per_combination`、
+  `A_baseline_without_the_combination_is_refused_with_a_reason`。鍵改回只有情境 → 前兩條紅（變異驗過）。
+
 ## `dotnet format` 是 CI 的一關（2026-12-10 起）
 
 **送 PR 前跑一次 `dotnet format XamlA11y.slnx`**，不然會為了縮排來回一趟。XamlContrast 從一開始

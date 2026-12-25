@@ -50,6 +50,9 @@ public sealed class Baseline
         };
     }
 
+    /// <summary>每一把鍵的第二段（檔名，紀錄入口是 <c>recording:…</c>），跳脫的還原。</summary>
+    public IEnumerable<string> Scopes => Known.Select(k => Part(k, 1));
+
     /// <summary>鍵的第幾段（種類、檔名、元素），跳脫的還原。</summary>
     private static string Part(string key, int index)
     {

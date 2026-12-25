@@ -17,9 +17,11 @@ public sealed record RecordedDecision(string Check, Verdict Verdict, string Mess
 }
 
 public sealed record RecordingResult(string Scenario, ScreenFingerprint Fingerprint, Scope Scope,
-    IReadOnlyList<RecordedDecision> Decisions, IReadOnlySet<string> Off)
+    IReadOnlyList<RecordedDecision> Decisions, IReadOnlySet<string> Off, string Combination)
 {
-    public string BaselineScope => "recording:" + Scenario;
+    /// <summary>baseline 鍵的第二段。0.7 起帶整個組合（<see cref="ScreenCombination.Key"/>），之前只有情境。</summary>
+    public string BaselineScope => ScopeOf(Combination);
+    public static string ScopeOf(string combination) => "recording:" + combination;
     public int CaptureFailed => Decisions.Count(d => d.Verdict == Verdict.CaptureFailed);
     public int Judged => Decisions.Count(d => d.Verdict == Verdict.Pass || d.Finding is not null);
     public int ResolutionDenominator => Judged;
@@ -36,7 +38,7 @@ internal sealed class RecordingContext(ScreenRecording recording, AuditOptions o
     public IReadOnlyList<RecordedStep> Steps { get; } = recording.Operation?.Steps ?? [];
     private readonly string?[] _lastSuccessful = LastSuccessful(recording.Operation?.Steps);
 
-    public RecordingResult Finish() => new(_scenario, recording.Fingerprint, options.Scope, _decisions, _off);
+    public RecordingResult Finish() => new(_scenario, recording.Fingerprint, options.Scope, _decisions, _off, recording.Combination.Key);
     public bool Enabled(Kind kind) => !_off.Contains(kind.Slug);
 
     public OperationEvidence At(string? expected, int index)
@@ -70,7 +72,7 @@ internal sealed class RecordingContext(ScreenRecording recording, AuditOptions o
             Stage = kind == Kinds.TaskNodeUnreachable ? "reachability" : null,
             Finding = new(kind, options.SeverityOf(kind), "", 0, "", failure)
             {
-                KeyFile = "recording:" + _scenario,
+                KeyFile = RecordingResult.ScopeOf(recording.Combination.Key),
                 Identity = evidence.ExpectedNode ?? ""
             }
         });
