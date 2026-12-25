@@ -17,7 +17,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon Condition="Exists('$(MSBuildThisFileDirectory)icon.png')">icon.png</PackageIcon>
-    <PackageTags>xaml;wpf;accessibility;a11y;wcag;ui-automation;screen-reader;keyboard;static-analysis;ci;dotnet-tool</PackageTags>
+    <PackageTags>xaml;wpf;winui;uwp;avalonia;maui;accessibility;a11y;wcag;ui-automation;screen-reader;keyboard;static-analysis;ci;dotnet-tool</PackageTags>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
