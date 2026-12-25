@@ -6,7 +6,24 @@ using XamlA11y.Core.Xaml;
 
 namespace XamlA11y.Tests;
 
+/// <summary>
+/// 用牆鐘量成長的測試自己一個集合：xUnit 會等其他測試都跑完，才單獨跑它。
+/// </summary>
+/// <remarks>
+/// ⚠ `Many_fields_are_not_quadratic` 只能量牆鐘（fix 那條路不只一條執行緒），而牆鐘量的是「這段時間機器忙不忙」。
+///   2026-12-25 PR #110 加了一批成長測試與建 junction 的測試（會叫 cmd.exe）之後，CI 的 build 與 windows 兩個 job
+///   同一次都量到 1.88～1.89；本機整套跑四次紅一次（1.56），單獨跑一直是 0.9～1.0。
+///   被量的那一段在這一輪每個檔只多一次常數成本（逐段查連結），成長的形狀沒變 —— 是大的那一輪剛好跟別的測試擠在一起。
+///   門檻沒動；這個類別整個只要約 4 秒，單獨跑的代價就是那 4 秒。
+/// </remarks>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class WallClockGrowthCollection
+{
+    public const string Name = "wall-clock growth (runs alone)";
+}
+
 /// <summary>xamla11y fix：接上已經在那裡的名稱；只加屬性，其他一個字都不動。</summary>
+[Collection(WallClockGrowthCollection.Name)]
 public sealed class FixTests
 {
     private static string Fixed(string body, string code = "", string resources = "", params string[] flags)
