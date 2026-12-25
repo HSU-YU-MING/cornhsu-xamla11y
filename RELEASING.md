@@ -24,7 +24,7 @@
   漂移都看過、確定是這一版該有的之後，兩支各跑一次 `--update` 重貼。
   ⚠ **CI 跑不了這一段**（要 55 個 clone 跟網路），所以它只能擋在這裡 ——
   漏跑不會有任何紅燈，只會讓版控裡的數字停在舊的。
-  ⚠ `docs-corpus.mjs` 要 `XAMLA11Y_APPS` 指到作者的三個 App：讀不到那三份報告的時候它**直接丟例外**（不是印漂移），別把堆疊當成判定結果。
+  ⚠ `docs-corpus.mjs` 要 `XAMLA11Y_APPS` 指到作者的三個 App：少了哪一份報告它會點名、exit 2（跑不起來，不是漂移）。
 - [ ] 佈景套件升版：重跑 `uiaoracle themes`、`focus-themes`，改 `data/known-controls.json` 的版本與 `THIRD-PARTY-NOTICES.md`
 
 ## 發版步驟
