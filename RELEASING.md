@@ -2,6 +2,10 @@
 
 **推 tag 就是發版動作。** 其餘由 GitHub Actions 完成（`release.yml`，NuGet Trusted Publishing，沒有長效金鑰）。
 
+**三個 job，權限各自最小**（2026-12-25 拆）：`build`（只讀 repo：核對 CHANGELOG、建置、測試、守門、打包，把套件與 Release 內容上傳成 artifact）→ `publish`（只有它拿得到 OIDC；不 checkout、不建置，只下載那一包推上 nuget.org）→ `github-release`（只有它能寫 repo；一樣只下載那一包）。跑 repo 程式碼與測試的那一段拿不到任何發版憑證。
+
+**乾跑**：Actions → release → Run workflow（`workflow_dispatch`）。只跑 `build`，版號用 CHANGELOG 最新的已發佈版本，產物在那次 run 的 artifact 裡，**什麼都不會發佈**。改了 `release.yml` 之後先乾跑一次再推 tag。
+
 ## 版本規則：tag 是唯一真相源
 
 `release.yml` 從 tag 導出版本號再用 `-p:Version=` 覆寫；`src/XamlA11y.Cli/XamlA11y.Cli.csproj` 固定寫 `0.0.0-dev`。
