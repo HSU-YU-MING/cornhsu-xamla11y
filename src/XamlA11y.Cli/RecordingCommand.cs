@@ -64,13 +64,13 @@ internal static class RecordingCommand
             return Error("--write-baseline cannot be combined with --baseline or --json");
 
         // ⚠ --screen 給好幾次（四件套一致：同一個情境的每個組合各一份）：每一份各自判，合起來回最糟的退出碼。
-        //   但 JSON 報告與 baseline 的形狀是「一份紀錄」：報告只有一組 scenario／fingerprint／decisions，
-        //   baseline 的鍵（recording:<情境>|規則|節點）不帶組合，寫進去就分不出是哪個主題的、修掉一個主題也刪不掉。
-        //   硬湊會讓 baseline 默默變成「任一組合有就算已知」，所以這幾個旗標跟多份畫面一起給是用法錯誤，不是猜一個意思。
-        //   （另外三支的 --screen 本來就只有主控台與退出碼。）--baseline 只讀、套到每一份都是同一個意思，照收。
+        //   JSON 報告的形狀是「一份紀錄」（只有一組 scenario／fingerprint／decisions），所以 --json 跟多份畫面一起給是用法錯誤。
+        //   baseline 不一樣：0.7 起鍵帶整個組合（recording:<情境>@<平台/語言/主題/…>|規則|節點），每一份的鍵分得開，
+        //   所以 --write-baseline 寫全部的聯集、--prune-baseline 只清這次錄到的那幾個組合。
+        //   ⚠ 0.6 的鍵不帶組合：同一個 baseline 套到每一份，淺色主題記下的已知債把深色主題的同一筆也蓋掉（2026-12-25 資安掃描）。
         var several = screenPaths.Length > 1;
-        if (several && (opts.Json is not null || opts.WriteBaseline is not null || opts.PruneBaseline))
-            return Error("with more than one --screen only the console report and the exit code are available: --json, --write-baseline and --prune-baseline hold one recording; run them one screen at a time");
+        if (several && opts.Json is not null)
+            return Error("with more than one --screen --json is not available: the JSON report holds one recording; run it one screen at a time");
         if (screenPaths.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).Count() != screenPaths.Length)
             return Error("the same --screen file was given twice");
 
@@ -100,17 +100,22 @@ internal static class RecordingCommand
                 using var input = Open(screenPath);
                 results.Add(Auditor.Run(ScreenRecording.Read(input), expected, scenario, setup.Audit));
             }
-            var r = results[0];
-            var why = Trust.Why(r, setup.Lang);
+            // 兩份畫面量的是同一個組合：鍵撞在一起，baseline 分不出是哪一份的 —— 多半是同一次匯出被複製了一份
+            if (results.GroupBy(x => x.Combination, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+                return Error($"two --screen files record the same combination ({twice.Key}); give each combination once");
+            var whys = results.Select(x => Trust.Why(x, setup.Lang)).ToList();
+            var why = whys.FirstOrDefault(w => w is not null);
             var today = DateOnly.FromDateTime(DateTime.Now);
-            var findings = r.Findings;
+            var findings = results.SelectMany(x => x.Findings).ToList();
             if (opts.WriteBaseline is not null)
             {
                 // 跟 audit 同一套說法：不可信就不寫、exit 3、說「baseline not written」；寫了就說寫了幾筆、寫到哪。
                 // ⚠ 以前成功時一個字都不印，不可信時印了報告與理由、卻不說沒寫 —— CI 的下一步要用的檔不存在，沒人知道。
+                // 好幾份時任何一份不可信就整份不寫：只寫可信的那幾份，下一次另外幾個組合的已知債全部變成「新的」。
                 if (why is not null)
                 {
-                    stderr.WriteLine(Text.Safe(why));
+                    for (var i = 0; i < results.Count; i++)
+                        if (whys[i] is { } one) stderr.WriteLine(several ? $"{Text.Safe(screenPaths[i])}: {Text.Safe(one)}" : Text.Safe(one));
                     stderr.WriteLine("baseline not written");
                     return 3;
                 }
@@ -126,12 +131,19 @@ internal static class RecordingCommand
                 using var file = Open(opts.Baseline);
                 using var reader = new StreamReader(file);
                 var baseline = Baseline.Parse(reader.ReadToEnd());
+                // 0.6 寫的鍵第二段只有 recording:<情境>，對不上任何一份 —— 照讀的話每一筆已知債都變成「新的」，
+                // 而 --prune-baseline 又永遠清不掉它們。說清楚、叫人重寫，不要讓 CI 紅成一片才去猜原因。
+                var legacy = RecordingResult.ScopeOf(scenario.Scenario);
+                if (baseline.Scopes.Contains(legacy, StringComparer.Ordinal))
+                    return Error($"the baseline has recording keys without the combination ({legacy}), written before xamla11y 0.7; rewrite it with --write-baseline");
                 known.UnionWith(baseline.Known);
                 if (opts.PruneBaseline && why is null)
                 {
                     var kinds = Kinds.Recorded.Select(k => k.Slug).ToHashSet(StringComparer.Ordinal);
+                    var scopes = results.Select(x => x.BaselineScope).ToHashSet(StringComparer.Ordinal);
+                    var off = results[0].Off;
                     var pruned = baseline.Prune(findings, today, (kind, scope, _) =>
-                        scope != r.BaselineScope || !kinds.Contains(kind) || r.Off.Contains(kind));
+                        !scopes.Contains(scope) || !kinds.Contains(kind) || off.Contains(kind));
                     reader.Close();
                     if (pruned.Known.Count != baseline.Known.Count)
                         Write(opts.Baseline, pruned.ToJson());

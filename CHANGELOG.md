@@ -6,6 +6,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **`recording` 的 baseline 鍵帶整個組合，0.6 寫的要重寫。** 鍵的第二段從 `recording:<情境>` 變成
+  `recording:<情境>@<平台>/<語言>/<主題>/<控制項狀態>/<翻譯模式>/<縮放>/<寬>x<高>`。以前同一個情境錄了兩個主題，
+  同一筆 finding 是同一把鍵：只錄淺色寫的 baseline 讓深色那份的同一筆也算「已知」、exit 0（2026-12-25 資安掃描）。
+  **升級要做的事**：用 0.7 跑一次 `--write-baseline` 重寫。舊的檔會被認出來（exit 2，訊息說 `rewrite it with --write-baseline`），
+  不會靜靜地把每一筆已知債都變成「新的」。`audit` 的 baseline 不受影響（`keyVersion` 維持 1）。
+- **好幾份 `--screen` 可以一起寫、一起清 baseline**：`--write-baseline` 寫全部的聯集（任何一份不可信就整份不寫、exit 3，逐份點名），
+  `--prune-baseline` 只清這次錄到的那幾個組合（沒給的主題照留：沒錄到不等於修好）。以前兩個都是 exit 2。`--json` 照舊只收一份。
+- **兩份 `--screen` 量的是同一個組合 → exit 2**（`two --screen files record the same combination`）。多半是匯出端忘了換主題，
+  照判的話報告會說「兩個主題都錄了」，而其實只錄了一個。
 - **`-h`／`--help` 只在旗標的位置才算說明**：以前參數裡**任何位置**出現這兩個字（連某個旗標的值、`--` 之後的路徑都算）
   就印說明、exit 0、什麼都沒稽核 —— `audit . --exclude -h` 對一個有 fail 的專案回 0。現在 `--exclude -h` 是排除名字含 `-h` 的檔，
   `audit -- --help` 是稽核一個叫 `--help` 的資料夾，`--title --help` 是用法錯誤（exit 2，`--title needs a value`）。

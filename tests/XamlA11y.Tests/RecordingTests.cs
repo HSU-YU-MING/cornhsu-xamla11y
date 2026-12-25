@@ -569,9 +569,9 @@ public sealed class RecordingTests
     public void Several_screens_are_judged_one_by_one_and_the_worst_exit_wins()
     {
         using var f = new Folder()
-            .Add("normal.json", File.ReadAllText(Kit.RecordingSample("normal")))
-            .Add("missing.json", File.ReadAllText(Kit.RecordingSample("missing-name")))
-            .Add("disabled.json", File.ReadAllText(Kit.RecordingSample("capture-disabled")))
+            .Add("normal.json", Themed("normal", "light"))
+            .Add("missing.json", Themed("missing-name", "dark"))
+            .Add("disabled.json", Themed("capture-disabled", "high-contrast"))
             .Add("fingerprint.json", File.ReadAllText(Kit.RecordingSample("expected-fingerprint")))
             .Add("expectations.json", File.ReadAllText(Kit.RecordingSample("expectations")));
         (int Exit, string Out, string Err) Screens(params string[] names) =>
@@ -595,14 +595,16 @@ public sealed class RecordingTests
     }
 
     /// <summary>
-    /// 好幾份 `--screen` 時，形狀是「一份紀錄」的輸出不收：JSON 報告只有一組 scenario／fingerprint／decisions，
-    /// baseline 的鍵不帶組合（寫進去分不出是哪個主題的）。exit 2、什麼都不寫。同一份給兩次也是錯。
+    /// 好幾份 `--screen` 時，形狀是「一份紀錄」的 JSON 報告不收（只有一組 scenario／fingerprint／decisions）。
+    /// exit 2、什麼都不寫。同一份給兩次、兩份量的是同一個組合（a 與 b 內容一樣）也是錯 —— 後者連
+    /// `--write-baseline` 與 `--prune-baseline` 都擋：鍵撞在一起，而且多半是匯出端忘了換主題，「兩個主題都錄了」是假的。
     /// 第三份讀不懂是 exit 2，前兩份的報告不能已經印出去。不同資料夾又有一份放了設定檔時要 `--config` 講明。
     /// </summary>
     [Theory]
-    [InlineData("with more than one --screen only the console report", "--json", "@r.json")]
-    [InlineData("with more than one --screen only the console report", "--write-baseline", "@new.json")]
-    [InlineData("with more than one --screen only the console report", "--baseline", "@known.json", "--prune-baseline")]
+    [InlineData("with more than one --screen --json is not available", "--json", "@r.json")]
+    [InlineData("two --screen files record the same combination (settings-dialog@windows/en-US/light/keyboard-focused/real/1.25/960x640)")]
+    [InlineData("two --screen files record the same combination", "--write-baseline", "@new.json")]
+    [InlineData("two --screen files record the same combination", "--baseline", "@known.json", "--prune-baseline")]
     [InlineData("the same --screen file was given twice", "--screen", "@a.json")]
     [InlineData("expected a screen object", "--screen", "@broken.json")]
     [InlineData("give --config <file> so every screen is judged with the same settings", "--screen", "@sub/b.json")]
@@ -622,6 +624,91 @@ public sealed class RecordingTests
         Assert.Contains(message, run.Err, StringComparison.Ordinal);
         Assert.Equal("", run.Out);
         Assert.Equal(before, Directory.GetFiles(f.Root, "*", SearchOption.AllDirectories).Length);
+    }
+
+    /// <summary>一份 demo 紀錄，換掉 combination.theme（指紋不看組合，所以同一份指紋照樣對得上）。</summary>
+    private static string Themed(string sample, string theme)
+    {
+        var screen = JsonNode.Parse(File.ReadAllText(Kit.RecordingSample(sample)))!.AsObject();
+        screen["combination"]!["theme"] = theme;
+        return screen.ToJsonString();
+    }
+
+    private static (int Exit, string Out, string Err) RunScreens(Folder f, IEnumerable<string> names, params string[] more) =>
+        f.Run([.. names.SelectMany(n => new[] { "--screen", f.At(n) }), "--expect-fingerprint", f.At("fingerprint.json"),
+            "--expectations", f.At("expectations.json"), "--fail-on", "warn", .. more]);
+
+    private static Folder Themes() => new Folder()
+        .Add("light.json", Themed("missing-name", "light"))
+        .Add("dark.json", Themed("missing-name", "dark"))
+        .Add("fingerprint.json", File.ReadAllText(Kit.RecordingSample("expected-fingerprint")))
+        .Add("expectations.json", File.ReadAllText(Kit.RecordingSample("expectations")));
+
+    /// <summary>
+    /// baseline 的鍵帶整個組合（0.7，2026-12-25 資安掃描）：淺色主題記下的已知債，**不會**把深色主題的同一筆蓋掉。
+    /// ⚠ 0.6 的鍵是 `recording:&lt;情境&gt;`，兩個主題的同一筆是同一把鍵 —— 只錄淺色寫的 baseline 讓深色那份照樣 exit 0。
+    /// </summary>
+    [Fact]
+    public void A_baseline_written_for_one_theme_does_not_silence_another()
+    {
+        using var f = Themes();
+        Assert.Equal(0, RunScreens(f, ["light.json"], "--write-baseline", f.At("light-known.json")).Exit);
+        var keys = Baseline.Parse(File.ReadAllText(f.At("light-known.json"))).Known;
+        Assert.NotEmpty(keys);
+        Assert.All(keys, k => Assert.Contains("|recording:settings-dialog@windows/en-US/light/keyboard-focused/real/1.25/960x640|", k, StringComparison.Ordinal));
+
+        Assert.Equal(0, RunScreens(f, ["light.json"], "--baseline", f.At("light-known.json")).Exit);
+        var both = RunScreens(f, ["light.json", "dark.json"], "--baseline", f.At("light-known.json"));
+        Assert.Equal(1, both.Exit);
+        Assert.Equal(1, RunScreens(f, ["dark.json"], "--baseline", f.At("light-known.json")).Exit);
+    }
+
+    /// <summary>
+    /// 好幾份 `--screen` 可以一起寫 baseline（每一份的鍵的聯集），也可以一起清：只清這次錄到的那幾個組合，
+    /// 別的組合（這次沒給的那個主題）的已知債照留 —— 沒錄到不等於修好。任何一份不可信就整份不寫、exit 3。
+    /// </summary>
+    [Fact]
+    public void Several_screens_write_and_prune_one_baseline_per_combination()
+    {
+        using var f = Themes().Add("normal-dark.json", Themed("normal", "dark")).Add("broken-dark.json", Themed("capture-disabled", "dark"));
+        Assert.Equal(0, RunScreens(f, ["light.json", "dark.json"], "--write-baseline", f.At("known.json")).Exit);
+        var all = Baseline.Parse(File.ReadAllText(f.At("known.json"))).Known;
+        Assert.Contains(all, k => k.Contains("/light/", StringComparison.Ordinal));
+        Assert.Contains(all, k => k.Contains("/dark/", StringComparison.Ordinal));
+        Assert.Equal(0, RunScreens(f, ["light.json", "dark.json"], "--baseline", f.At("known.json")).Exit);
+
+        // 深色修好了：只給深色那份清 → 深色的鍵消失、淺色的留著
+        Assert.Equal(0, RunScreens(f, ["normal-dark.json"], "--baseline", f.At("known.json"), "--prune-baseline").Exit);
+        var pruned = Baseline.Parse(File.ReadAllText(f.At("known.json"))).Known;
+        Assert.DoesNotContain(pruned, k => k.Contains("/dark/", StringComparison.Ordinal));
+        Assert.Equal(all.Count(k => k.Contains("/light/", StringComparison.Ordinal)), pruned.Count);
+
+        var untrusted = RunScreens(f, ["light.json", "broken-dark.json"], "--write-baseline", f.At("new.json"));
+        Assert.Equal(3, untrusted.Exit);
+        Assert.Contains($"{f.At("broken-dark.json")}: ", untrusted.Err, StringComparison.Ordinal);
+        Assert.Contains("baseline not written", untrusted.Err, StringComparison.Ordinal);
+        Assert.False(File.Exists(f.At("new.json")));
+    }
+
+    /// <summary>
+    /// 0.6 寫的 baseline（鍵的第二段只有 `recording:&lt;情境&gt;`）一律 exit 2 叫人重寫：照讀的話每一筆已知債
+    /// 都變成「新的」，而 `--prune-baseline` 又永遠清不掉它們。不動那份檔。
+    /// </summary>
+    [Fact]
+    public void A_baseline_without_the_combination_is_refused_with_a_reason()
+    {
+        using var f = Themes().Add("old.json",
+            "{\"keyVersion\":1,\"generatedOn\":\"2026-12-01\",\"known\":[\"recorded-missing-name|recording:settings-dialog||save\"]}");
+        var before = File.ReadAllBytes(f.At("old.json"));
+        foreach (var more in new[] { new[] { "--baseline", f.At("old.json") }, ["--baseline", f.At("old.json"), "--prune-baseline"] })
+        {
+            var run = RunScreens(f, ["light.json"], more);
+            Assert.Equal(2, run.Exit);
+            Assert.Contains("without the combination (recording:settings-dialog)", run.Err, StringComparison.Ordinal);
+            Assert.Contains("rewrite it with --write-baseline", run.Err, StringComparison.Ordinal);
+            Assert.Equal("", run.Out);
+        }
+        Assert.Equal(before, File.ReadAllBytes(f.At("old.json")));
     }
 
     /// <summary>
