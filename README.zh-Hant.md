@@ -269,7 +269,7 @@ steps:
 |---|---|---|
 | `root` | `.` | 要掃的資料夾 |
 | `working-directory` | `.` | `root`、`config`、`baseline` 相對於它 |
-| `version` | 最新 | 工具版本，請釘 |
+| `version` | 跟這一版 Action 一起發的那一版 | 要裝的工具版本；新版工具可能改變判定，所以預設不跟著 NuGet 走 |
 | `config` | root 裡的檔 | `xamla11y.config.json` |
 | `baseline` | | 進 repo 的 baseline |
 | `fail-on` | `fail` | `fail` 或 `warn` |

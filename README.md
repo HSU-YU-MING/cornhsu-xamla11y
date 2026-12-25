@@ -339,7 +339,7 @@ place, the JSON, Markdown and HTML reports are uploaded as an artifact, and the 
 |---|---|---|
 | `root` | `.` | folder to scan |
 | `working-directory` | `.` | `root`, `config` and `baseline` are relative to it |
-| `version` | latest | tool version; pin it |
+| `version` | the tool released with this action version | tool version to install; a newer tool can change the verdict, so the default does not follow NuGet |
 | `config` | file in root | `xamla11y.config.json` |
 | `baseline` | | committed baseline file |
 | `fail-on` | `fail` | `fail` or `warn` |
