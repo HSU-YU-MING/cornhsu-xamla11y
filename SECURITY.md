@@ -19,4 +19,18 @@ What is left is that it parses input it does not trust: people run it in CI, on 
 `xamla11y.config.json` and the baseline are **part of the pull request** when they live in the repository: they can turn the
 gate off. Review changes to them like changes to the workflow, or pass `--config` from somewhere the author cannot reach.
 
+## Network paths: what is refused and what is not
+
+**Refused:** nothing, because nothing needs it. `xamla11y.config.json` names no files, so nothing in the scanned branch can point the tool at another machine.
+If a future config field names a file, it gets the same check the other three tools have (a value that
+starts with two slashes or backslashes, or a slash and `?`, is exit 2).
+
+**Not refused:** a path you give on the command line or as an Action input — the folder to scan,
+`--config`, `--baseline`, `--screen`, `--expect-fingerprint`, `--expectations`, and the report outputs
+(`--json`, `--sarif`, `--md`, `--html`, `--write-baseline`). Those come from whoever runs the tool, not from the branch being scanned: a pull request that
+can change them can already change the workflow itself. Scanning a project on a network share is a
+normal thing to do, so refusing them would only get in the way. "It makes no network requests" above means requests of its own: a network path you hand it is read like any other path, and on Windows that read is a connection to that host. If your workflow builds one of these
+paths from something an outside contributor controls (a branch name, a pull request title), check it
+there.
+
 Report a vulnerability through GitHub's private vulnerability reporting on this repository.
