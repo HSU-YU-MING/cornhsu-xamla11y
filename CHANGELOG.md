@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrading
+- **Action 沒寫 `version` 時，裝的是跟這一版 Action 一起發的那一版工具，不再是 NuGet 上最新的。**
+  以前 `uses: …@vX.Y.Z` 而沒寫 `version:` 的 workflow，今天跑和下個月跑可能裝到不同版的工具 ——
+  什麼都沒改，判定卻自己變了，新工具也可能不認得這一版 Action 傳的旗標。
+  寫了 `version:` 的照舊裝你寫的那一版。要跟著最新的走，寫 `version: '0.*'` 這種範圍。
+  `scripts/verify-readme-facts.sh` 多守一件事：`action.yml` 的預設版本 = CHANGELOG 最新的已發佈版本（`--update` 一起改）。
+
 - **`-h`／`--help` 只在旗標的位置才算說明**：以前參數裡**任何位置**出現這兩個字（連某個旗標的值、`--` 之後的路徑都算）
   就印說明、exit 0、什麼都沒稽核 —— `audit . --exclude -h` 對一個有 fail 的專案回 0。現在 `--exclude -h` 是排除名字含 `-h` 的檔，
   `audit -- --help` 是稽核一個叫 `--help` 的資料夾，`--title --help` 是用法錯誤（exit 2，`--title needs a value`）。
