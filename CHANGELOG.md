@@ -15,6 +15,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   `--prune-baseline` 只清這次錄到的那幾個組合（沒給的主題照留：沒錄到不等於修好）。以前兩個都是 exit 2。`--json` 照舊只收一份。
 - **兩份 `--screen` 量的是同一個組合 → exit 2**（`two --screen files record the same combination`）。多半是匯出端忘了換主題，
   照判的話報告會說「兩個主題都錄了」，而其實只錄了一個。
+- **Action 沒寫 `version` 時，裝的是跟這一版 Action 一起發的那一版工具，不再是 NuGet 上最新的。**
+  以前 `uses: …@vX.Y.Z` 而沒寫 `version:` 的 workflow，今天跑和下個月跑可能裝到不同版的工具 ——
+  什麼都沒改，判定卻自己變了，新工具也可能不認得這一版 Action 傳的旗標。
+  寫了 `version:` 的照舊裝你寫的那一版。要跟著最新的走，寫 `version: '0.*'` 這種範圍。
+  `scripts/verify-readme-facts.sh` 多守一件事：`action.yml` 的預設版本 = CHANGELOG 最新的已發佈版本（`--update` 一起改）。
 - **`-h`／`--help` 只在旗標的位置才算說明**：以前參數裡**任何位置**出現這兩個字（連某個旗標的值、`--` 之後的路徑都算）
   就印說明、exit 0、什麼都沒稽核 —— `audit . --exclude -h` 對一個有 fail 的專案回 0。現在 `--exclude -h` 是排除名字含 `-h` 的檔，
   `audit -- --help` 是稽核一個叫 `--help` 的資料夾，`--title --help` 是用法錯誤（exit 2，`--title needs a value`）。
@@ -28,6 +33,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   （以前不看，版本 2 照讀）；`requiredRules.XamlA11y` 點名這一版沒有的規則 → exit 2，訊息點名是哪一條（以前不看，`["made-up"]` 照樣 exit 0）。
   能點名的只有紀錄入口的三條（`recorded-missing-name`、`task-node-unreachable`、`dialog-focus-not-restored`），靜態規則在這個入口不跑，點名也是 exit 2。
   別支工具的 `requiredRules` 與 `controls` 欄位不看。**升級要做的事：情境清單加一行 `"scenarioFormatVersion": 1`**（demo 那份已經加了）。
+
+### Changed
+- **套件、Action 與 README 的一句話說明不再只寫「WPF XAML」**：改成「WPF、WinUI/UWP、Avalonia、.NET MAUI」，NuGet 的標籤也補上這幾個框架。
+  判定沒變；只是說明早就跟不上它實際讀的範圍（README 的「它讀哪些框架」一節一直是對的，只有第一行沒改）。
 
 ### Fixed
 - `--help` 不再說「Only WPF XAML is checked」：`audit` 讀 WPF、WinUI／UWP、Avalonia、.NET MAUI（同一支的 `rules` 一直是這樣說的），

@@ -2,6 +2,10 @@
 
 **推 tag 就是發版動作。** 其餘由 GitHub Actions 完成（`release.yml`，NuGet Trusted Publishing，沒有長效金鑰）。
 
+**三個 job，權限各自最小**（2026-12-25 拆）：`build`（只讀 repo：核對 CHANGELOG、建置、測試、守門、打包，把套件與 Release 內容上傳成 artifact）→ `publish`（只有它拿得到 OIDC；不 checkout、不建置，只下載那一包推上 nuget.org）→ `github-release`（只有它能寫 repo；一樣只下載那一包）。跑 repo 程式碼與測試的那一段拿不到任何發版憑證。
+
+**乾跑**：Actions → release → Run workflow（`workflow_dispatch`）。只跑 `build`，版號用 CHANGELOG 最新的已發佈版本，產物在那次 run 的 artifact 裡，**什麼都不會發佈**。改了 `release.yml` 之後先乾跑一次再推 tag。
+
 ## 版本規則：tag 是唯一真相源
 
 `release.yml` 從 tag 導出版本號再用 `-p:Version=` 覆寫；`src/XamlA11y.Cli/XamlA11y.Cli.csproj` 固定寫 `0.0.0-dev`。
@@ -24,7 +28,7 @@
   漂移都看過、確定是這一版該有的之後，兩支各跑一次 `--update` 重貼。
   ⚠ **CI 跑不了這一段**（要 55 個 clone 跟網路），所以它只能擋在這裡 ——
   漏跑不會有任何紅燈，只會讓版控裡的數字停在舊的。
-  ⚠ `docs-corpus.mjs` 要 `XAMLA11Y_APPS` 指到作者的三個 App：讀不到那三份報告的時候它**直接丟例外**（不是印漂移），別把堆疊當成判定結果。
+  ⚠ `docs-corpus.mjs` 要 `XAMLA11Y_APPS` 指到作者的三個 App：少了哪一份報告它會點名、exit 2（跑不起來，不是漂移）。
 - [ ] 佈景套件升版：重跑 `uiaoracle themes`、`focus-themes`，改 `data/known-controls.json` 的版本與 `THIRD-PARTY-NOTICES.md`
 
 ## 發版步驟

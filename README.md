@@ -1,6 +1,6 @@
 # <img src="https://raw.githubusercontent.com/HSU-YU-MING/cornhsu-xamla11y/main/icon.png" width="28" alt=""/> XamlA11y
 
-**Static accessibility audit for WPF XAML. Finds controls a screen reader cannot name and things a keyboard cannot reach — without launching the app — and fails CI on new ones.**
+**Static accessibility audit for WPF, WinUI/UWP, Avalonia and .NET MAUI XAML. Finds controls a screen reader cannot name and things a keyboard cannot reach — without launching the app — and fails CI on new ones.**
 
 [![NuGet](https://img.shields.io/nuget/v/Cornhsu.XamlA11y)](https://www.nuget.org/packages/Cornhsu.XamlA11y)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/LICENSE)
@@ -339,7 +339,7 @@ place, the JSON, Markdown and HTML reports are uploaded as an artifact, and the 
 |---|---|---|
 | `root` | `.` | folder to scan |
 | `working-directory` | `.` | `root`, `config` and `baseline` are relative to it |
-| `version` | latest | tool version; pin it |
+| `version` | the tool released with this action version | tool version to install; a newer tool can change the verdict, so the default does not follow NuGet |
 | `config` | file in root | `xamla11y.config.json` |
 | `baseline` | | committed baseline file |
 | `fail-on` | `fail` | `fail` or `warn` |

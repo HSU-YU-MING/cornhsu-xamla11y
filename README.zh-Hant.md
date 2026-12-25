@@ -1,6 +1,6 @@
 # <img src="https://raw.githubusercontent.com/HSU-YU-MING/cornhsu-xamla11y/main/icon.png" width="28" alt=""/> XamlA11y
 
-**WPF XAML 的靜態無障礙稽核。不開 App 就找出螢幕閱讀器念不出名字、鍵盤到不了的地方，並在 CI 擋住新增的。**
+**WPF、WinUI/UWP、Avalonia、.NET MAUI 的 XAML 靜態無障礙稽核。不開 App 就找出螢幕閱讀器念不出名字、鍵盤到不了的地方，並在 CI 擋住新增的。**
 
 [English](README.md)
 
@@ -269,7 +269,7 @@ steps:
 |---|---|---|
 | `root` | `.` | 要掃的資料夾 |
 | `working-directory` | `.` | `root`、`config`、`baseline` 相對於它 |
-| `version` | 最新 | 工具版本，請釘 |
+| `version` | 跟這一版 Action 一起發的那一版 | 要裝的工具版本；新版工具可能改變判定，所以預設不跟著 NuGet 走 |
 | `config` | root 裡的檔 | `xamla11y.config.json` |
 | `baseline` | | 進 repo 的 baseline |
 | `fail-on` | `fail` | `fail` 或 `warn` |

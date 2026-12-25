@@ -2,10 +2,15 @@
 //
 //   node scripts/docs-corpus.mjs <輸出目錄>            # 比對，不一致 exit 1
 //   node scripts/docs-corpus.mjs <輸出目錄> --update   # 重貼
+//   報告少一份（或讀不懂）就 exit 2，點名是哪幾份；作者的三個 App 要跑 corpus-run.sh 時設 XAMLA11Y_APPS。
 import fs from 'node:fs';
 import path from 'node:path';
 
 const [dir, update] = process.argv.slice(2);
+if (!dir || (update && update !== '--update')) {
+  console.error('usage: node scripts/docs-corpus.mjs <output dir> [--update]');
+  process.exit(2);
+}
 // [JSON 檔名, 顯示名稱, 種類]
 const ROWS = [
   ['Cornea', 'Cornea', 'own'], ['Kindling', 'Kindling', 'own'], ['QuillNest', 'QuillNest', 'own'],
@@ -19,8 +24,27 @@ const ROWS = [
 ];
 const LABEL = { en: { own: ' (maintainer app)', lib: ' (library)', '': '' }, zh: { own: ' (作者的 App)', lib: ' (控制項庫)', '': '' } };
 
+// 先把每一份報告讀進來。少一份就停在這裡、點名是哪幾份（exit 2 = 跑不起來），
+// 不要讓 readFileSync 丟一串堆疊 —— 那看起來像判定結果，其實是語料沒跑完。
+const summaries = new Map(), missing = [];
+for (const [file, , kind] of ROWS) {
+  const at = path.join(dir, file + '.json');
+  try {
+    const s = JSON.parse(fs.readFileSync(at, 'utf8')).summary;
+    if (!s?.counts || typeof s.resolution !== 'number') throw new Error('no summary.counts / summary.resolution');
+    summaries.set(file, s);
+  } catch (e) {
+    missing.push(`  ${file}.json${kind === 'own' ? ' (maintainer app: set XAMLA11Y_APPS when running corpus-run.sh)' : ''}: ${e.code === 'ENOENT' ? 'not found' : e.message}`);
+  }
+}
+if (missing.length) {
+  console.error(`cannot compare: ${missing.length} of ${ROWS.length} report(s) in ${dir} are missing or unreadable`);
+  for (const m of missing) console.error(m);
+  process.exit(2);
+}
+
 const rows = lang => ROWS.map(([file, name, kind]) => {
-  const s = JSON.parse(fs.readFileSync(path.join(dir, file + '.json'), 'utf8')).summary, c = s.counts;
+  const s = summaries.get(file), c = s.counts;
   const cells = [s.files, `**${s.resolution.toFixed(1)}%**`, c['missing-name'] + c['text-not-in-name'] + c['meaningless-name'], c['input-no-name'], c['focus-not-visible'], c['mouse-only'], c['not-in-tab-order'] + c['small-target'], c['list-no-name'] + c['widget-no-name'], c['item-type-name'] + c['silent-tab-stop']];
   return `| ${name}${LABEL[lang][kind]} | ${cells.join(' | ')} |`;
 });
