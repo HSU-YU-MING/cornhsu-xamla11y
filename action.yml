@@ -1,5 +1,5 @@
 name: 'XamlA11y accessibility audit'
-description: 'Static accessibility audit for WPF XAML: controls a screen reader cannot name and things a keyboard cannot reach, found without launching the app. Fails the PR on new ones, annotates the lines.'
+description: 'Static accessibility audit for WPF, WinUI/UWP, Avalonia and .NET MAUI XAML: controls a screen reader cannot name and things a keyboard cannot reach, found without launching the app. Fails the PR on new ones, annotates the lines.'
 author: 'Cornhsu'
 
 branding:

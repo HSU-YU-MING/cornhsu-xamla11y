@@ -20,6 +20,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   能點名的只有紀錄入口的三條（`recorded-missing-name`、`task-node-unreachable`、`dialog-focus-not-restored`），靜態規則在這個入口不跑，點名也是 exit 2。
   別支工具的 `requiredRules` 與 `controls` 欄位不看。**升級要做的事：情境清單加一行 `"scenarioFormatVersion": 1`**（demo 那份已經加了）。
 
+### Changed
+- **套件、Action 與 README 的一句話說明不再只寫「WPF XAML」**：改成「WPF、WinUI/UWP、Avalonia、.NET MAUI」，NuGet 的標籤也補上這幾個框架。
+  判定沒變；只是說明早就跟不上它實際讀的範圍（README 的「它讀哪些框架」一節一直是對的，只有第一行沒改）。
+
 ### Fixed
 - `--help` 不再說「Only WPF XAML is checked」：`audit` 讀 WPF、WinUI／UWP、Avalonia、.NET MAUI（同一支的 `rules` 一直是這樣說的），
   目標清單補上 `.vbproj`、`.slnx`、`.axaml`，並寫明 `walk` 與 `fix` 只讀 WPF。README 兩份的 `fix`、`walk` 兩節也補上這一句。
