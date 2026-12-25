@@ -232,7 +232,7 @@ internal static class SizeRule
         var (defs, def, index, span, size) = horizontal
             ? ("ColumnDefinitions", "ColumnDefinition", "Grid.Column", "Grid.ColumnSpan", "Width")
             : ("RowDefinitions", "RowDefinition", "Grid.Row", "Grid.RowSpan", "Height");
-        var list = grid.Elements().FirstOrDefault(x => x.Name.LocalName == "Grid." + defs)?.Elements().Where(x => x.Name.LocalName == def).Select(x => (string?)x.Attribute(size)).ToList();
+        var list = Markup.PropertyChildren(grid).FirstOrDefault(x => x.Name.LocalName == "Grid." + defs)?.Elements().Where(x => x.Name.LocalName == def).Select(x => (string?)x.Attribute(size)).ToList();
         if (list is null && fw == Fw.Maui && (string?)grid.Attribute(defs) is { } text) list = text.Split(',').Select(x => (string?)x.Trim()).ToList();
         if (list is null || list.Count == 0) return null;
         if (e.Attribute(span) is not null) return null;
@@ -294,13 +294,18 @@ internal static class SizeRule
     private static IEnumerable<(XElement Element, bool Before)> Neighbours(XElement e)
     {
         static bool Visual(XElement x) => !Markup.IsPropertyElement(x) && (string?)x.Attribute("Visibility") is not "Collapsed";
-        if (e.ElementsBeforeSelf().LastOrDefault(Visual) is { } prev) yield return (prev, true);
+        // 往前一個一個退（Markup.Previous 有索引）：ElementsBeforeSelf().LastOrDefault 會把前面的兄弟全走一遍，
+        // 一個很寬的面板就是 兄弟 × 兄弟（自動安全審查抓到的；坑 40 同一個形狀）
+        XElement? prev = null;
+        for (var node = Markup.Previous(e); node is not null; node = Markup.Previous(node))
+            if (node is XElement x && Visual(x)) { prev = x; break; }
+        if (prev is not null) yield return (prev, true);
         if (e.ElementsAfterSelf().FirstOrDefault(Visual) is { } next) yield return (next, false);
     }
 
     private static bool Scaled(XElement e) =>
         e.AncestorsAndSelf().Any(a => a.Name.LocalName == "Viewbox" || a.Attribute("LayoutTransform") is not null || a.Attribute("RenderTransform") is not null
-                                      || a.Elements().Any(c => c.Name.LocalName.EndsWith(".LayoutTransform", StringComparison.Ordinal) || c.Name.LocalName.EndsWith(".RenderTransform", StringComparison.Ordinal)));
+                                      || Markup.PropertyChildren(a).Any(c => c.Name.LocalName.EndsWith(".LayoutTransform", StringComparison.Ordinal) || c.Name.LocalName.EndsWith(".RenderTransform", StringComparison.Ordinal)));
 
     internal readonly record struct Thickness(double Left, double Top, double Right, double Bottom);
 

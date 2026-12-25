@@ -46,8 +46,8 @@ internal static class SameNameRule
     {
         var styles = ctx.Project.Styles;
         if (styles.LocalValue(e, "Visibility").IsSet || string.Equals((string?)e.Attribute("IsEnabled"), "False", StringComparison.OrdinalIgnoreCase)) return true;
-        return styles.ChainsOf(e).Any(c => c.Setter("Visibility") is not null || c.Styles.Any(s => s.Triggers.SelectMany(t => t.Descendants()).Any(x =>
-            x.Name.LocalName == "Setter" && (string?)x.Attribute("Property") is { } p && Changing.Contains(StyleIndex.NormalizeProperty(p)))));
+        // 樣式的觸發器設了哪些屬性，每份樣式只算一次（StyleRecord.TriggerProperties）：以前每顆按鈕都把共用樣式的觸發器重走一遍
+        return styles.ChainsOf(e).Any(c => c.Setter("Visibility") is not null || c.Styles.Any(s => s.TriggerProperties.Overlaps(Changing)));
     }
 
     /// <summary>

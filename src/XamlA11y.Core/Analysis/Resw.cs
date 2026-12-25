@@ -89,11 +89,25 @@ internal sealed partial class Resw
     }
 
     /// <summary>XAML 檔（相對路徑）上的一個 x:Uid。</summary>
+    /// <remarks>
+    /// 答案只看（這個檔歸哪個專案, x:Uid），所以記住：WinUI 的規則對同一個元素會問好幾次，而每一次都要把各語言的那一份比一遍、
+    /// 找不到的還要掃過每一個別的專案（自動安全審查抓到的）。索引在建好之後不再改。
+    /// </remarks>
     public Entry Find(string file, string uid)
     {
-        var (sheetName, key) = Parse(uid.Trim());
+        var trimmed = uid.Trim();
+        var memo = (ProjectOf(file), trimmed);
+        if (_found.TryGetValue(memo, out var known)) return known;
+        return _found[memo] = FindIn(memo.Item1, trimmed);
+    }
+
+    private readonly Dictionary<(string? Project, string Uid), Entry> _found = [];
+
+    private Entry FindIn(string? owner, string uid)
+    {
+        var (sheetName, key) = Parse(uid);
         if (key is null) return new(Status.Unreadable, None, NoDisagreement);
-        if (ProjectOf(file) is not { } project) return new(Status.NoProject, None, NoDisagreement);
+        if (owner is not { } project) return new(Status.NoProject, None, NoDisagreement);
         var all = _byProject.GetValueOrDefault(project) ?? [];
         if (all.Count == 0) return new(Status.NoResw, None, NoDisagreement);
         var sheets = all.Where(s => s.Name.Equals(sheetName, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -144,11 +158,15 @@ internal sealed partial class Resw
     /// <summary>最近的、是這個檔祖先的專案資料夾（最長的那個）。</summary>
     internal string? ProjectOf(string file)
     {
+        // 每個檔只算一次：以前每一次查詢都把全部的專案資料夾走一遍，而 WinUI 的規則對每個元素、每份樣式都問
+        if (_projectOf.TryGetValue(file, out var known)) return known;
         string? best = null;
         foreach (var dir in _projectDirs)
             if (file.StartsWith(dir, StringComparison.OrdinalIgnoreCase) && (best is null || dir.Length > best.Length)) best = dir;
-        return best;
+        return _projectOf[file] = best;
     }
+
+    private readonly Dictionary<string, string?> _projectOf = new(StringComparer.Ordinal);
 
     /// <summary>語言資料夾：<c>en-us</c>、<c>zh-hant</c>、<c>pt-br</c>、<c>lang-en-US</c>。<c>Strings</c> 不是（第一段最多三個字母）。</summary>
     [GeneratedRegex("^(lang-)?[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]

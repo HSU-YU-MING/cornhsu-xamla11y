@@ -104,16 +104,16 @@ internal static class MauiKeyboardRule
         e.Descendants().Any(d => !Markup.IsPropertyElement(d) && !d.Ancestors().TakeWhile(a => a != e).Any(Markup.IsPropertyElement)
             && Resolve(ctx, d).Control is { } c && IsRealControl(c));
 
-    private static bool SameAction(XElement e, string action)
-    {
-        var a = Squash(action);
-        return e.Document!.Root!.Descendants().Any(d => d != e && d.Name.Namespace == Maui && IsRealControl(d.Name.LocalName)
-            && (Same(d, "Clicked") || Same(d, "Command")));
+    private sealed class KeyboardActions : ActionIndex;
 
-        bool Same(XElement d, string attr) => (string?)d.Attribute(attr) is { } v && Squash(v) == a;
-    }
-
-    private static string Squash(string v) => string.Concat(v.Where(c => !char.IsWhiteSpace(c)));
+    /// <summary>同一份檔案裡停得到的控制項做同一件事：Clicked／Command 一樣。每份文件只建一次表（<see cref="ActionIndex"/>），以前是每個候選掃整份。</summary>
+    private static bool SameAction(XElement e, string action) =>
+        ActionIndex.Of<KeyboardActions>(e.Document!, static (index, d) =>
+        {
+            if (d.Name.Namespace != Maui || !IsRealControl(d.Name.LocalName)) return;
+            index.AddValue(d, (string?)d.Attribute("Clicked"));
+            index.AddValue(d, (string?)d.Attribute("Command"));
+        }).OtherThan(e, action);
 
     private static bool IsFalse(string? v) => string.Equals(v?.Trim(), "False", StringComparison.OrdinalIgnoreCase);
 

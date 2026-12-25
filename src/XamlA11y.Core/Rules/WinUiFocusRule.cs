@@ -111,7 +111,8 @@ internal static class WinUiFocusRule
     private static (string? Value, bool Unreadable, XElement? From) SystemValue(Context ctx, (string? Value, bool Unreadable, XElement? From) found)
     {
         if (WinUiStyles.KeyOf(found.Value) is not { } key || !WinUi.FocusSystemResources.TryGetValue(key, out var value)) return found;
-        var own = ctx.Project.Docs.Concat(ctx.Project.NamesOnlyDocs).Any(d => d.Root.DescendantsAndSelf().Any(x => (string?)x.Attribute(Markup.XKey) == key));
+        // 專案自己定義了同名的鍵：那就不是系統那一份。鍵的集合每個專案只收一次（以前每一個元素都把每一份文件掃一遍）
+        var own = ctx.Project.WpfAndWinUiKeys.Contains(key);
         if (own) return found;
         return (value, false, found.From);
     }

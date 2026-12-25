@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -720,15 +719,14 @@ internal static partial class WindowCheck
         return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
     }
 
-    private static string GitHead(string root)
-    {
-        var info = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in (string[])["-C", root, "rev-parse", "HEAD"]) info.ArgumentList.Add(a);
-        using var git = Process.Start(info) ?? throw new InvalidDataException("git did not start");
-        var head = git.StandardOutput.ReadToEnd().Trim();
-        git.WaitForExit();
-        return git.ExitCode == 0 && head.Length == 40
+    /// <summary>
+    /// 資料夾目前的 commit（完整的 SHA）。⚠ 不執行 git：這個資料夾可能是別人的，而 git 會照著它的 <c>.git</c> 檔、<c>commondir</c>、
+    /// <c>core.worktree</c> 去看一個網路路徑 —— 替使用者連線、送出帳號（自動安全審查抓到的）。改用報告那一支已經擋過這些的讀法
+    /// （<see cref="XamlA11y.Core.Report.ReportInfo.FullCommitOf"/>：只讀 .git 裡的檔案、網路路徑不碰、連結不跟）。
+    /// 讀不到就跟以前一樣要使用者在 manifest 寫 appCommit。
+    /// </summary>
+    private static string GitHead(string root) =>
+        XamlA11y.Core.Report.ReportInfo.FullCommitOf(root) is { Length: 40 } head
             ? head
-            : throw new InvalidDataException("no appCommit in the manifest and " + root + " is not a git checkout");
-    }
+            : throw new InvalidDataException("no appCommit in the manifest and " + root + " is not a git checkout this tool can read (it does not run git)");
 }

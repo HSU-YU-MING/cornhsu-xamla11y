@@ -18,20 +18,59 @@ internal static class WinUiStyles
 {
     internal sealed record Info(XElement Element, string? Key, string? Target, string? BasedOn, IReadOnlyDictionary<string, XElement> Setters);
 
-    private static readonly ConditionalWeakTable<Project, List<Info>> Index = [];
+    /// <summary>
+    /// 一個專案的 WinUI 樣式，照鍵、照型別（隱含樣式）分好，另外記住查過的答案。
+    /// ⚠ 以前只有一張清單，每一次「這個鍵是哪幾份」「這個型別的隱含樣式是哪幾份」都把全部樣式掃一遍，
+    ///   而每個元素、每一段 BasedOn 都要問 —— 樣式 × 元素 × BasedOn（自動安全審查抓到的）。
+    ///   兩張表的每一格都照原本清單的順序，所以 <c>Where(…).ToList()</c> 換成查表答案一樣。
+    /// </summary>
+    internal sealed class Table
+    {
+        public required List<Info> All { get; init; }
+        public Dictionary<string, List<Info>> ByKey { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<Info>> Implicit { get; } = new(StringComparer.Ordinal);
+        public Dictionary<(string Kind, string Id, string Property, string? Owner), (string? Value, bool Unreadable, XElement? From)> Found { get; } = [];
+        public Dictionary<(bool Keyed, string Id), List<Info>> Chains { get; } = [];
+        public Dictionary<XElement, string?> OwnerOf { get; } = new(ReferenceEqualityComparer.Instance);
 
-    public static List<Info> Of(Project p) => Index.GetValue(p, project =>
-    [
-        .. project.NamesOnlyDocs.SelectMany(d => d.Root.Descendants()).Where(s => s.Name.LocalName == "Style").Select(s =>
+        public List<Info> Keyed(string key) => ByKey.GetValueOrDefault(key) ?? [];
+        public List<Info> ImplicitFor(string type) => Implicit.GetValueOrDefault(type) ?? [];
+    }
+
+    private static readonly ConditionalWeakTable<Project, Table> Index = [];
+
+    public static Table Of(Project p) => Index.GetValue(p, project =>
+    {
+        var table = new Table
         {
-            var setters = new Dictionary<string, XElement>(StringComparer.Ordinal);
-            // ⚠ 只認樣式**自己的** Setter：Descendants 會撈到範本裡 VisualState 的 Setter 與巢狀樣式
-            foreach (var x in s.Elements().SelectMany(x => x.Name.LocalName == "Style.Setters" ? x.Elements() : [x]))
-                if (x.Name.LocalName == "Setter" && Local((string?)x.Attribute("Property")) is { Length: > 0 } p)
-                    setters[p] = x;
-            return new Info(s, (string?)s.Attribute(Markup.XKey), Local((string?)s.Attribute("TargetType")), KeyOf((string?)s.Attribute("BasedOn")), setters);
-        }),
-    ]);
+            All =
+            [
+                .. project.NamesOnlyDocs.SelectMany(d => d.Root.Descendants()).Where(s => s.Name.LocalName == "Style").Select(s =>
+                {
+                    var setters = new Dictionary<string, XElement>(StringComparer.Ordinal);
+                    // ⚠ 只認樣式**自己的** Setter：Descendants 會撈到範本裡 VisualState 的 Setter 與巢狀樣式
+                    foreach (var x in s.Elements().SelectMany(x => x.Name.LocalName == "Style.Setters" ? x.Elements() : [x]))
+                        if (x.Name.LocalName == "Setter" && Local((string?)x.Attribute("Property")) is { Length: > 0 } p)
+                            setters[p] = x;
+                    return new Info(s, (string?)s.Attribute(Markup.XKey), Local((string?)s.Attribute("TargetType")), KeyOf((string?)s.Attribute("BasedOn")), setters);
+                }),
+            ],
+        };
+        foreach (var info in table.All)
+        {
+            if (info.Key is { } key)
+            {
+                if (!table.ByKey.TryGetValue(key, out var list)) table.ByKey[key] = list = [];
+                list.Add(info);
+            }
+            else if (info.Target is { } target)
+            {
+                if (!table.Implicit.TryGetValue(target, out var list)) table.Implicit[target] = list = [];
+                list.Add(info);
+            }
+        }
+        return table;
+    });
 
     public static string? Local(string? type) => type is null ? null : type[(type.LastIndexOf(':') + 1)..].Trim();
 
@@ -73,20 +112,32 @@ internal static class WinUiStyles
         {
             var key = KeyOf(style);
             if (key is null) return (null, true, null);
-            var found = styles.Where(s => s.Key == key).ToList();
+            var found = styles.Keyed(key);
             if (found.Count == 0) return FromSystem(key, e.Name.LocalName, property);   // 樣式在專案外：量過的系統樣式照量到的答，其餘讀不準
-            return Chain(styles, found, property);
+            // 答案只看（鍵, 屬性）：同一份樣式的每個使用者都問同一句
+            var memoKeyed = ("key", key, property, (string?)null);
+            if (!styles.Found.TryGetValue(memoKeyed, out var keyed)) styles.Found[memoKeyed] = keyed = Chain(styles, found, property);
+            return keyed;
         }
         // 隱含樣式：哪一份套得到它，這裡不算範圍 —— 只要有任何一份同型別的隱含樣式設了就照它，說法不一就讀不準。
         // ⚠ 隱含樣式常常只寫 BasedOn，Setter 在具名的那一份（powertoys 的 TransientSurface 就是）—— 一定要跟著走
         var owner = sameProject ? ctx.Project.Resw.ProjectOf(StyleIndex.FileOf(e)) : null;
-        var implicits = styles.Where(s => s.Key is null && s.Target == e.Name.LocalName
-            && (!sameProject || string.Equals(ctx.Project.Resw.ProjectOf(StyleIndex.FileOf(s.Element)), owner, StringComparison.OrdinalIgnoreCase))).ToList();
-        return implicits.Count == 0 ? (null, false, null) : Chain(styles, implicits, property);
+        // 答案只看（型別, 屬性, 要不要同專案, 哪個專案）
+        var memo = (sameProject ? "implicit-same" : "implicit", e.Name.LocalName, property, owner);
+        if (styles.Found.TryGetValue(memo, out var answer)) return answer;
+        var implicits = styles.ImplicitFor(e.Name.LocalName).Where(s =>
+            !sameProject || string.Equals(OwnerOf(ctx, styles, s), owner, StringComparison.OrdinalIgnoreCase)).ToList();
+        return styles.Found[memo] = implicits.Count == 0 ? (null, false, null) : Chain(styles, implicits, property);
+    }
+
+    private static string? OwnerOf(Context ctx, Table styles, Info s)
+    {
+        if (!styles.OwnerOf.TryGetValue(s.Element, out var owner)) styles.OwnerOf[s.Element] = owner = ctx.Project.Resw.ProjectOf(StyleIndex.FileOf(s.Element));
+        return owner;
     }
 
     /// <summary>沿著 BasedOn 往上找第一個設了這個屬性的。BasedOn 指到專案外的鍵 = 鏈到此為止（那是系統的樣式，量的就是它）。</summary>
-    public static (string? Value, bool Unreadable, XElement? From) Chain(List<Info> styles, List<Info> start, string property)
+    public static (string? Value, bool Unreadable, XElement? From) Chain(Table styles, List<Info> start, string property)
     {
         var values = new Dictionary<string, XElement>(StringComparer.Ordinal);
         foreach (var first in start)
@@ -96,7 +147,7 @@ internal static class WinUiStyles
             {
                 if (cur.Setters.TryGetValue(property, out var setter)) { values.TryAdd(ValueOfSetter(setter), setter); break; }
                 if (cur.BasedOn is not { } b) break;
-                var next = styles.Where(s => s.Key == b).ToList();
+                var next = styles.Keyed(b);
                 if (next.Count == 0)
                 {
                     // ⚠ BasedOn 指到量過的系統樣式：照量到的答（範本那一格不能當成「沒人設」）。其餘專案外的鍵照舊到此為止
@@ -133,9 +184,17 @@ internal static class WinUiStyles
     public static List<Info> ChainOf(Context ctx, XElement e)
     {
         var styles = Of(ctx.Project);
-        var start = (string?)e.Attribute("Style") is { } style
-            ? KeyOf(style) is { } key ? styles.Where(s => s.Key == key).ToList() : []
-            : styles.Where(s => s.Key is null && s.Target == e.Name.LocalName).ToList();
+        // 答案只看（明寫的鍵，或型別）：記住，回複本
+        (bool, string)? memo = (string?)e.Attribute("Style") is { } written
+            ? KeyOf(written) is { } k ? (true, k) : null
+            : (false, e.Name.LocalName);
+        if (memo is null) return [];
+        if (!styles.Chains.TryGetValue(memo.Value, out var chain)) styles.Chains[memo.Value] = chain = Walk(styles, memo.Value.Item1 ? styles.Keyed(memo.Value.Item2) : styles.ImplicitFor(memo.Value.Item2));
+        return [.. chain];
+    }
+
+    private static List<Info> Walk(Table styles, List<Info> start)
+    {
         var all = new List<Info>();
         var queue = new Queue<Info>(start);
         while (queue.Count > 0 && all.Count < 64)
@@ -143,7 +202,7 @@ internal static class WinUiStyles
             var cur = queue.Dequeue();
             if (all.Contains(cur)) continue;
             all.Add(cur);
-            if (cur.BasedOn is { } b) foreach (var n in styles.Where(s => s.Key == b)) queue.Enqueue(n);
+            if (cur.BasedOn is { } b) foreach (var n in styles.Keyed(b)) queue.Enqueue(n);
         }
         return all;
     }

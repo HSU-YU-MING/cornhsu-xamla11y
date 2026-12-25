@@ -43,6 +43,14 @@ public sealed partial class NameResolver(Project project)
     private const int MaxSteps = 2000;
     private int _steps;
 
+    /// <summary>
+    /// 一次解析最多看幾個觸發器給的值。<see cref="MaxSteps"/> 只數進了幾次元素，不數每一次做了多少事：
+    /// 一個資源的樣式有 k 個觸發器、每一個都把 Content 設回自己，每一步就要看 k 個值，一個按鈕是 2000 × k
+    /// （自動安全審查抓到的）。真的 XAML 一個元素頂多幾十個；用完就是「不知道」（多擋，不會放過）。
+    /// </summary>
+    private const int MaxWork = 20_000;
+    private int _work;
+
     private const string NameProperty = "AutomationProperties.Name";
     private const string LabeledByProperty = "AutomationProperties.LabeledBy";
 
@@ -51,7 +59,7 @@ public sealed partial class NameResolver(Project project)
     {
         if (depth > 12) return NameResult.Unknown("the labelling chain is too deep");
         // 一個元素最多看這麼多步：深度有上限、分支沒有（觸發器互相引用資源，600 位元組的 XAML 就能跑不完）
-        if (depth == 0) _steps = 0;
+        if (depth == 0) { _steps = 0; _work = 0; }
         if (++_steps > MaxSteps) return NameResult.Unknown("its content is too complex to follow");
         if (depth == 0 && UnmeasuredVersion(e) is { } unmeasured) return NameResult.Unknown(unmeasured);
 
@@ -165,7 +173,8 @@ public sealed partial class NameResolver(Project project)
             s.Name.LocalName == "Setter" && s.Attribute("TargetName") is null
             && s.Attribute("Property")?.Value is { } p && StyleIndex.NormalizeProperty(p) == property);
 
-        if (_styles.ChainsOf(e).Any(c => c.Styles.Any(s => Sets(s.Triggers)))) return true;
+        // 樣式的觸發器設了哪些屬性，每份樣式只算一次（StyleRecord.OwnTriggerProperties）
+        if (_styles.ChainsOf(e).Any(c => c.Styles.Any(s => s.OwnTriggerProperties.Contains(property)))) return true;
         return _styles.TemplatesOf(e).Any(t => t.Template is { } template
             && Sets(template.Elements().Where(x => x.Name.LocalName == "ControlTemplate.Triggers")));
     }
@@ -227,54 +236,64 @@ public sealed partial class NameResolver(Project project)
     }
 
     /// <summary>
-    /// 每份文件一張「名字 → 有這個名字的元素（文件順序）」。
+    /// 每份文件一張「（名稱範圍, 名字）→ 那個範圍裡第一個叫這個名字的元素」。名稱範圍是範本（或根元素）。
     /// ⚠ 以前每查一次就把整份文件掃一遍：一個檔裡有 n 個 `LabeledBy="{Binding ElementName=…}"` 就是 n 次全掃，
     /// 二次方（`Many_fields_are_not_quadratic` 改完重新稽核那一段量到 1,000 → 4,000 慢 14 倍）。
+    /// ⚠ 後來改成「名字 → 有這個名字的元素」，但每個候選還是要往上走到範本：同一個名字放在幾萬個範本裡、
+    ///   幾萬個 LabeledBy 都指它，就是 查詢 × 同名的候選 × 深度（自動安全審查抓到的）。現在建表的時候一趟走完，
+    ///   每個元素記它屬於哪個範圍，查的時候一個範圍只問一次。
     /// 樹在載入之後就不再改（`XamlFiles` 刪 Blend 屬性是載入時的事），所以建一次就好。
     /// </summary>
-    private readonly Dictionary<XDocument, Dictionary<string, List<XElement>>> _named = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<XDocument, Dictionary<(XElement Scope, string Name), XElement>> _named = new(ReferenceEqualityComparer.Instance);
+
+    private static bool IsTemplate(XElement e) => e.Name.LocalName is "ControlTemplate" or "DataTemplate" or "HierarchicalDataTemplate" or "ItemsPanelTemplate";
 
     /// <summary>同一份文件裡 x:Name 是這個名字的元素。範本各有自己的名稱範圍：先找同一個範本裡的。</summary>
     internal XElement? FindNamed(XElement from, string name)
     {
-        static bool IsTemplate(XElement e) => e.Name.LocalName is "ControlTemplate" or "DataTemplate" or "HierarchicalDataTemplate" or "ItemsPanelTemplate";
-        List<XElement>? candidates = null;
-        if (from.Document is { Root: { } root } doc)
+        if (from.Document is not { Root: { } root } doc)
         {
-            if (!_named.TryGetValue(doc, out var byName))
+            // 沒有文件（測試直接建的元素）：照原本的寫法，只找範本那幾層
+            for (var scope = from.Ancestors().FirstOrDefault(IsTemplate); scope is not null;
+                 scope = scope.Parent is null ? null : scope.Ancestors().FirstOrDefault(IsTemplate))
             {
-                _named[doc] = byName = new Dictionary<string, List<XElement>>(StringComparer.Ordinal);
-                foreach (var d in root.DescendantsAndSelf())
-                    if (Markup.NameOf(d) is { } n)
-                    {
-                        if (!byName.TryGetValue(n, out var list)) byName[n] = list = [];
-                        list.Add(d);
-                    }
+                var here = scope;
+                var found = here.DescendantsAndSelf().FirstOrDefault(d => Markup.NameOf(d) == name && !d.Ancestors().TakeWhile(a => a != here).Any(IsTemplate));
+                if (found is not null) return found;
             }
-            if (!byName.TryGetValue(name, out candidates)) return null;
+            return null;
         }
+        if (!_named.TryGetValue(doc, out var index)) _named[doc] = index = BuildNames(root);
         // 由內往外一層一層找；裡面的範本是別的名稱範圍，看不進去
-        for (var scope = from.Ancestors().FirstOrDefault(IsTemplate) ?? from.Document?.Root; scope is not null;
-             scope = scope.Parent is null ? null : scope.Ancestors().FirstOrDefault(IsTemplate) ?? scope.Document?.Root)
-        {
-            var here = scope;
-            var found = candidates is null
-                ? here.DescendantsAndSelf().FirstOrDefault(d => Markup.NameOf(d) == name && !d.Ancestors().TakeWhile(a => a != here).Any(IsTemplate))
-                : candidates.FirstOrDefault(d => d == here ? !here.Ancestors().Any(IsTemplate) : Inside(d, here));
-            if (found is not null) return found;
-        }
+        for (var scope = from.Ancestors().FirstOrDefault(IsTemplate) ?? root; scope is not null;
+             scope = scope.Parent is null ? null : scope.Ancestors().FirstOrDefault(IsTemplate) ?? root)
+            if (index.TryGetValue((scope, name), out var found)) return found;
         return null;
+    }
 
-        // 在 here 底下，而且中間沒有隔一層範本（同一個 DescendantsAndSelf 的條件，只是從索引這一頭走）
-        static bool Inside(XElement d, XElement here)
+    /// <summary>
+    /// 一趟深度優先（文件順序）：元素屬於最近的範本祖先那個範圍，沒有就屬於根元素；
+    /// 自己是範本（或根元素）、而且上面沒有範本的，也算在以自己為範圍的那一格（以前 `d == here` 那一條）。
+    /// 每一格只留第一個，跟以前「照文件順序找第一個」一樣。
+    /// </summary>
+    private static Dictionary<(XElement, string), XElement> BuildNames(XElement root)
+    {
+        var index = new Dictionary<(XElement, string), XElement>();
+        var stack = new Stack<(XElement Element, XElement? Owner, bool UnderTemplate)>();
+        stack.Push((root, null, false));
+        while (stack.Count > 0)
         {
-            for (var a = d.Parent; a is not null; a = a.Parent)
+            var (d, owner, underTemplate) = stack.Pop();
+            if (Markup.NameOf(d) is { } n)
             {
-                if (a == here) return true;
-                if (IsTemplate(a)) return false;
+                if (owner is not null) index.TryAdd((owner, n), d);
+                if (!underTemplate) index.TryAdd((d, n), d);
             }
-            return false;
+            var childOwner = IsTemplate(d) ? d : owner ?? root;
+            var childUnder = underTemplate || IsTemplate(d);
+            foreach (var c in d.Elements().Reverse()) stack.Push((c, childOwner, childUnder));
         }
+        return index;
     }
 
     // ───────────────────────── 名稱與畫面的字（WCAG 2.5.3） ─────────────────────────
@@ -286,9 +305,11 @@ public sealed partial class NameResolver(Project project)
     public (string Name, string Shown)? NameAndShown(XElement e, string control)
     {
         _steps = 0;
+        _work = 0;
         if (ExplicitName(e, 0) is null && FromLabel(e, 0) is null) return null;
         if (Resolve(e, control) is not { Kind: NameKind.Named, Text: { Length: > 0 } name }) return null;
         _steps = 0;
+        _work = 0;
         if (TriggerSets(e, NameProperty) || project.CodeNames(e)) return null;
         var source = Wpf.NameSourceOf(control);
         if (source is not (NameSource.Content or NameSource.Header or NameSource.Inlines)) return null;
@@ -309,7 +330,11 @@ public sealed partial class NameResolver(Project project)
         if (!real || shown.Text is not { Length: > 0 } text || text == "{…}" || Judge(text, FontOf(e)).Kind != NameKind.Named) return null;
         // 字在元素裡：好幾段、會藏起來、程式碼會換的不比
         if (Markup.ContentElements(e).Count > 0 || e.Elements().Any(c => c.Name.LocalName.EndsWith("." + property, StringComparison.Ordinal) && c.HasElements))
-            return SingleShownText(e) is { Literal: true } single && single.Raw.Trim().Length > 0 ? (name, single.Raw.Trim()) : SingleShownText(e) is { } one && !Markup.IsMarkup(one.Raw) ? (name, Markup.Literal(one.Raw)) : null;
+        {
+            // 只算一次（以前兩個分支各算一次，每次都要往上問每一個具名的祖先）
+            var single = SingleShownText(e);
+            return single is { Literal: true } && single.Value.Raw.Trim().Length > 0 ? (name, single.Value.Raw.Trim()) : single is { } one && !Markup.IsMarkup(one.Raw) ? (name, Markup.Literal(one.Raw)) : null;
+        }
         return (name, text);
     }
 
@@ -347,7 +372,7 @@ public sealed partial class NameResolver(Project project)
         {
             if (Markup.IsPropertyElement(a)) continue;
             if (_styles.Resolve(a, "Visibility") is { IsSet: true, Origin: not null } || _styles.Resolve(a, "Opacity") is { IsSet: true, Origin: not null } || TriggerSets(a, "Visibility") || TriggerSets(a, "Opacity") || TriggerSets(a, "Text")) return null;
-            if (Markup.NameOf(a) is { } n && (project.ChangesLater(a, "Visibility") || project.CodeSets(a, "Text", "Content", "Inlines", "Children", "Child") || e.Document!.Root!.Descendants().Any(d => (string?)d.Attribute("TargetName") == n || d.Attributes().Any(x => x.Name.LocalName == "Storyboard.TargetName" && x.Value == n)))) return null;
+            if (Markup.NameOf(a) is { } n && (project.ChangesLater(a, "Visibility") || project.CodeSets(a, "Text", "Content", "Inlines", "Children", "Child") || Markup.Aims.Of(e.Document!).Targeted.Contains(n))) return null;
         }
         return Raw(at) is { } raw ? (at, raw.Value, raw.Literal) : null;
 
@@ -370,7 +395,13 @@ public sealed partial class NameResolver(Project project)
 
         // 觸發器換內容（播放／暫停）：每一種都要看
         // 本地寫的內容贏過樣式的觸發器：那些觸發器沒作用（UiaOracle round3）
-        var alternatives = HasLocalContent(e, property) ? [] : TriggerValues(e, property).Select(v => FromObject(v, e, control, depth)).ToList();
+        var alternatives = new List<NameResult>();
+        if (!HasLocalContent(e, property))
+            foreach (var v in TriggerValues(e, property))
+            {
+                if (++_work > MaxWork) return NameResult.Unknown("its content is too complex to follow");
+                alternatives.Add(FromObject(v, e, control, depth));
+            }
         if (alternatives.Count > 0)
         {
             // 沒有平常的內容：觸發器沒成立的時候就是空的
@@ -499,12 +530,11 @@ public sealed partial class NameResolver(Project project)
     {
         foreach (var chain in _styles.ChainsOf(e))
             foreach (var s in chain.Styles)
-                foreach (var setter in s.Triggers.SelectMany(t => t.Descendants()).Where(x => x.Name.LocalName == "Setter" && x.Attribute("TargetName") is null))
-                    if (setter.Attribute("Property")?.Value is { } p && StyleIndex.NormalizeProperty(p) == property)
-                    {
-                        var v = _styles.SetterValue(setter);
-                        yield return v.Element is { } el ? new ContentVal(null, el) : new ContentVal(v.Value ?? "{?}", null);
-                    }
+                foreach (var setter in s.OwnTriggerSettersOf(property))
+                {
+                    var v = _styles.SetterValue(setter);
+                    yield return v.Element is { } el ? new ContentVal(null, el) : new ContentVal(v.Value ?? "{?}", null);
+                }
     }
 
     private NameResult FromObject(ContentVal value, XElement owner, string control, int depth)
@@ -652,13 +682,33 @@ public sealed partial class NameResolver(Project project)
             : visible is null ? NameResult.Missing(why) : new NameResult(NameKind.TextNotUsed, visible, why);
 
     /// <summary>元素底下看得到的文字（面板裡的 TextBlock）；綁定的文字寫成 "{…}"。沒有文字回 null。</summary>
+    /// <remarks>
+    /// ⚠ 答案只看 root 這棵子樹（載入之後不再改），所以每個 root 只算一次。以前沒有記住、而且每一個子孫都往上走到 root：
+    ///   好幾百顆按鈕的 Content 都是同一個 <c>{StaticResource}</c> 面板，就是 按鈕 × 面板大小 × 深度（自動安全審查抓到的）。
+    ///   現在一趟深度優先走完：碰到 root 以內的 <c>.ToolTip</c>／<c>.Resources</c> 就整段跳過 —— 跟原本「祖先裡有一個就跳過」同一個條件，
+    ///   順序也一樣（文件順序），所以第一個找到的字不變。
+    /// </remarks>
     private string? VisibleText(XElement root)
     {
-        foreach (var d in root.DescendantsAndSelf())
+        if (_visibleText.TryGetValue(root, out var known)) return known;
+        return _visibleText[root] = FirstVisibleText(root);
+    }
+
+    private readonly Dictionary<XElement, string?> _visibleText = new(ReferenceEqualityComparer.Instance);
+
+    private string? FirstVisibleText(XElement root)
+    {
+        var stack = new Stack<XElement>();
+        stack.Push(root);
+        while (stack.Count > 0)
         {
+            var d = stack.Pop();
             // 資源裡的元素：root 自己就在 .Resources 底下，只看 root 以內
-            if (Markup.IsPropertyElement(d) || d.AncestorsAndSelf().TakeWhile(a => a != root).Any(a => a.Name.LocalName.EndsWith(".ToolTip", StringComparison.Ordinal) || a.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
+            if (d != root && (d.Name.LocalName.EndsWith(".ToolTip", StringComparison.Ordinal) || d.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
                 continue;
+            // 照文件順序：最後推進去的先出來，所以子元素倒著推（不用 PreviousNode：它是從頭數的，坑 40）
+            foreach (var ce in d.Elements().Reverse()) stack.Push(ce);
+            if (Markup.IsPropertyElement(d)) continue;
             var c = project.ControlOf(d);
             if (c is "TextBlock" or "AccessText" or "Label")
             {

@@ -63,6 +63,8 @@ public sealed partial class Project
     public IReadOnlyDictionary<string, string> TreatAs { get; init; } = new Dictionary<string, string>();
 
     private Dictionary<string, XamlDoc> _byClass = new(StringComparer.Ordinal);
+    private Dictionary<string, List<KeyValuePair<string, XamlDoc>>>? _byLastSegment;
+    private readonly Dictionary<string, XamlDoc?> _ownClassOf = new(StringComparer.Ordinal);
     private Dictionary<string, ClassInfo> _classes = new(StringComparer.Ordinal);
     private readonly HashSet<string> _ownXmlns = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _codeBehind = new(StringComparer.Ordinal);
@@ -182,16 +184,50 @@ public sealed partial class Project
         };
     }
 
+    /// <summary>Docs 的兩張表：完整路徑（不分大小寫，同名的取第一份）、以 / 為界的每一段結尾（不分大小寫，照 Docs 的順序）。</summary>
+    private (Dictionary<string, string> ByFile, Dictionary<string, List<string>> BySuffix) DocFiles =>
+        _docFiles ??= BuildDocFiles(Docs);
+
+    private (Dictionary<string, string> ByFile, Dictionary<string, List<string>> BySuffix)? _docFiles;
+
+    private static (Dictionary<string, string> ByFile, Dictionary<string, List<string>> BySuffix) BuildDocFiles(IEnumerable<XamlDoc> docs)
+    {
+        var byFile = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var bySuffix = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in docs)
+        {
+            byFile.TryAdd(d.File, d.File);
+            // 「以 path 結尾、而且前一個字是 /（或整個就是 path）」：path 只可能是整個路徑、或某一個 / 之後的那一段
+            for (var start = 0; ;)
+            {
+                var suffix = d.File[start..];
+                if (!bySuffix.TryGetValue(suffix, out var list)) bySuffix[suffix] = list = [];
+                if (list.Count == 0 || !ReferenceEquals(list[^1], d.File)) list.Add(d.File);
+                var slash = d.File.IndexOf('/', start);
+                if (slash < 0) break;
+                start = slash + 1;
+            }
+        }
+        return (byFile, bySuffix);
+    }
+
     private static bool IsGeneric(string file) =>
         file.EndsWith("Themes/Generic.xaml", StringComparison.OrdinalIgnoreCase) && (file.Length == "Themes/Generic.xaml".Length || file[^("Themes/Generic.xaml".Length + 1)] == '/');
 
-    /// <summary>這個檔案用 Source 合併了哪些檔案（相對路徑、根目錄路徑、pack URI；對不準時同名的全部算）。</summary>
-    private List<string> MergedFrom(XamlDoc doc)
+    /// <summary>
+    /// 這個檔案用 Source 合併了哪些檔案（相對路徑、根目錄路徑、pack URI；對不準時同名的全部算）。
+    /// 回的是集合：用它的兩處（<c>Reach</c> 與沒有 App.xaml 時的聯集）只問「有沒有」，重複的與順序本來就不影響答案。
+    /// ⚠ 以前同一個 Source 寫幾十萬次、配上幾千個同名檔，清單就是兩者相乘（自動安全審查抓到的：記憶體與 CPU 一起用光）；
+    ///   每個 Source 也把每份文件比一遍。現在同一份檔裡同一個 Source 只解一次，文件照完整路徑與「以 / 為界的結尾」各建一張表。
+    /// </summary>
+    private HashSet<string> MergedFrom(XamlDoc doc)
     {
-        var found = new List<string>();
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var done = new HashSet<string>(StringComparer.Ordinal);
         foreach (var source in doc.Root.DescendantsAndSelf().Select(e => e.Name.LocalName == "ResourceDictionary.Source" ? e.Value.Trim() : (string?)e.Attribute("Source")).OfType<string>())
         {
             if (!source.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!done.Add(source)) continue;                                   // 同一份檔裡一模一樣的 Source：答案一樣
             var path = source.Replace('\\', '/');
             var component = path.IndexOf(";component/", StringComparison.OrdinalIgnoreCase);
             if (component >= 0) path = path[(component + ";component/".Length)..];
@@ -199,10 +235,10 @@ public sealed partial class Project
             else if (!path.StartsWith('/'))
             {
                 var exact = Collapse(XamlFiles.DirOf(doc.File) + path);
-                if (Docs.Any(d => d.File.Equals(exact, StringComparison.OrdinalIgnoreCase))) { found.Add(Docs.First(d => d.File.Equals(exact, StringComparison.OrdinalIgnoreCase)).File); continue; }
+                if (DocFiles.ByFile.TryGetValue(exact, out var first)) { found.Add(first); continue; }
             }
             path = Collapse(path.TrimStart('/'));
-            found.AddRange(Docs.Where(d => d.File.EndsWith(path, StringComparison.OrdinalIgnoreCase) && (d.File.Length == path.Length || d.File[d.File.Length - path.Length - 1] == '/')).Select(d => d.File));
+            if (DocFiles.BySuffix.TryGetValue(path, out var same)) found.UnionWith(same);
         }
         return found;
 
@@ -253,7 +289,8 @@ public sealed partial class Project
     /// <param name="Bases">寫過的基底（不同檔案的同名類別可能不一樣）。</param>
     /// <param name="OwnName">類別自己換了 AutomationPeer 或在程式裡設名稱：名稱規則不能照基底套。</param>
     /// <param name="OwnContent">類別在自己的程式碼裡設的內容屬性（Content、Header、Text）：沒寫內容不等於沒有。</param>
-    private sealed record ClassInfo(List<string> Bases, bool OwnName, HashSet<string> OwnContent);
+    /// <param name="BaseSet">跟 <paramref name="Bases"/> 同一批，查有沒有用（以前用 List.Contains，同一個類別寫十幾萬次不同基底是二次方）。</param>
+    private sealed record ClassInfo(List<string> Bases, bool OwnName, HashSet<string> OwnContent, HashSet<string> BaseSet);
 
     /// <summary>
     /// 這個元素的名稱照哪個 WPF 控制項算；null = 不知道。
@@ -373,7 +410,16 @@ public sealed partial class Project
         var ns = e.Name.NamespaceName;
         // 專案自己的 XmlnsDefinition("http://myapp/controls", …)：同名的類別只有一個才認
         if (_ownXmlns.Contains(ns))
-            return _byClass.Where(p => p.Key.EndsWith("." + e.Name.LocalName, StringComparison.Ordinal)).Select(p => p.Value).Take(2).ToList() is [var only] ? only : null;
+        {
+            // 答案只看名字：每個名字算一次。「以 .名字 結尾」的類別，最後一段一定跟名字的最後一段一樣，先用最後一段查再照原本的比法篩
+            // ⚠ 以前每個元素都把每一份 x:Class 文件比一遍（還各建一個字串）：元素數 × 文件數
+            var local = e.Name.LocalName;
+            if (_ownClassOf.TryGetValue(local, out var cached)) return cached;
+            _byLastSegment ??= _byClass.GroupBy(p => p.Key[(p.Key.LastIndexOf('.') + 1)..], StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+            return _ownClassOf[local] = _byLastSegment.TryGetValue(local[(local.LastIndexOf('.') + 1)..], out var same)
+                   && same.Where(p => p.Key.EndsWith("." + local, StringComparison.Ordinal)).Select(p => p.Value).Take(2).ToList() is [var only] ? only : null;
+        }
         if (!ns.StartsWith("clr-namespace:", StringComparison.Ordinal)) return null;
         var end = ns.IndexOf(';');
         var clr = (end < 0 ? ns["clr-namespace:".Length..] : ns["clr-namespace:".Length..end]).Trim();
@@ -510,10 +556,10 @@ public sealed partial class Project
         if (cut >= 0) baseName = baseName[(cut + 1)..];
         // 介面（partial class 的另一半）不是基底
         var isInterface = baseName.Length > 1 && baseName[0] == 'I' && char.IsUpper(baseName[1]);
-        if (!_classes.TryGetValue(name, out var info)) _classes[name] = info = new ClassInfo([], false, new HashSet<string>(StringComparer.Ordinal));
+        if (!_classes.TryGetValue(name, out var info)) _classes[name] = info = new ClassInfo([], false, new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
         info.OwnContent.UnionWith(content);
         if (own && !info.OwnName) _classes[name] = info = info with { OwnName = true };
-        if (!isInterface && !info.Bases.Contains(baseName)) info.Bases.Add(baseName);
+        if (!isInterface && info.BaseSet.Add(baseName)) info.Bases.Add(baseName);
     }
 
     /// <summary>類別自己設內容：Content = …、this.Text = …、SetBinding(ContentProperty, …)。別的物件的（x.Content = …）不算。</summary>
@@ -533,6 +579,92 @@ public sealed partial class Project
     // ───────────────────────── code-behind ─────────────────────────
 
     private readonly HashSet<string> _visualBasic = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 讀 code-behind 的那幾支（CodeSets、ChangesLater、CodeTips、CodeNames、CodeClick、CodeLoops、MethodBody）共用的護欄：
+    /// <list type="bullet">
+    /// <item>答案只看（檔、名字、問的成員），所以記住 —— 以前每個元素、每條規則都重跑一次。</item>
+    /// <item>名字（全是 \w 的那種）沒有以一個完整的字出現在程式碼裡，那幾個樣式一個都比不到（每一個都要它前後是字的邊界），直接回「沒有」。</item>
+    /// <item>一份檔跑過一次逾時，之後同一份檔一律回逾時的答案（不再每次付 2 秒）。</item>
+    /// <item>整個專案讀程式碼的時間加起來有上限（<see cref="MaxCodeTime"/>），用完之後一律回逾時的答案。</item>
+    /// </list>
+    /// 逾時的答案就是原本 catch 回的那個（「它動了」或「找不到」，各支往保守那邊）。
+    /// ⚠ 自動安全審查抓到的：2 秒的上限是每一次比對的，不是整次稽核的 —— 幾十萬個具名元素各付一次就是好幾個小時。
+    /// </summary>
+    private T ReadCode<T>(string kind, string file, string key, T onTimeout, Func<T> run)
+    {
+        var memoKey = (kind, file, key);
+        if (_codeMemo.TryGetValue(memoKey, out var known)) return (T)known!;
+        T result;
+        if (_codeTimedOut.Contains(file) || _codeTime > MaxCodeTime) result = onTimeout;
+        else
+        {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { result = run(); }
+            catch (RegexMatchTimeoutException) { _codeTimedOut.Add(file); result = onTimeout; }
+            catch (CodeBudgetException) { result = onTimeout; }
+            finally { _codeTime += System.Diagnostics.Stopwatch.GetElapsedTime(start); }
+        }
+        _codeMemo[memoKey] = result;
+        return result;
+    }
+
+    /// <summary>整個專案讀 code-behind 的時間上限。真實專案（記住答案、先查字）遠在這之下。</summary>
+    internal static readonly TimeSpan MaxCodeTime = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// 一次 <see cref="CodeLoops"/> 最多看這麼多字的迴圈內容。用完就回逾時的答案（「它動了」）。
+    /// ⚠ 一個迴圈到檔尾才關的話，每一個 foreach 都把後面整段複製出來再比一次（比對數 × 檔長）。
+    /// </summary>
+    internal const long MaxLoopCharacters = 20_000_000;
+
+    private sealed class CodeBudgetException : Exception;
+
+    private readonly Dictionary<(string, string, string), object?> _codeMemo = [];
+    private readonly HashSet<string> _codeTimedOut = new(StringComparer.Ordinal);
+    private TimeSpan _codeTime;
+    private readonly Dictionary<string, (HashSet<string> Exact, HashSet<string> Folded)> _codeWords = new(StringComparer.Ordinal);
+
+    [GeneratedRegex(@"\w+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordRegex();
+
+    [GeneratedRegex(@"\A\w+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex AllWordRegex();
+
+    /// <summary>
+    /// 這個名字一定不會以完整的字出現在這份 code-behind 裡嗎（true = 一定不會，那幾個樣式全部比不到）。
+    /// 名字不是全由 \w 組成、或 VB（不分大小寫）而名字不是純 ASCII 時回 false（照原樣跑）。
+    /// 不分大小寫那一份把會跟 ASCII 字母算成同一個字的那幾個（K 的克耳文符號、長 s、土耳其 i）也摺成 ASCII：多算只會多跑一次比對。
+    /// </summary>
+    private bool Absent(string file, string name, bool ignoreCase)
+    {
+        if (!AllWordRegex().IsMatch(name)) return false;
+        if (ignoreCase && !System.Text.Ascii.IsValid(name)) return false;
+        if (!_codeWords.TryGetValue(file, out var words))
+        {
+            var exact = new HashSet<string>(StringComparer.Ordinal);
+            var folded = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Match w in WordRegex().Matches(CodeBehind(file)))
+            {
+                exact.Add(w.Value);
+                folded.Add(Fold(w.Value));
+            }
+            _codeWords[file] = words = (exact, folded);
+        }
+        return ignoreCase ? !words.Folded.Contains(Fold(name)) : !words.Exact.Contains(name);
+
+        static string Fold(string word) => string.Create(word.Length, word, static (span, w) =>
+        {
+            for (var i = 0; i < w.Length; i++)
+                span[i] = w[i] switch
+                {
+                    '\u212A' => 'k',
+                    '\u017F' => 's',
+                    '\u0130' or '\u0131' => 'i',
+                    var c => char.ToLowerInvariant(c),
+                };
+        });
+    }
 
     /// <summary>VB 不分大小寫：x:Name="Play" 在程式裡可以寫 play.Content。</summary>
     private RegexOptions CodeOptions(string rel) => RegexOptions.CultureInvariant | (_visualBasic.Contains(rel) ? RegexOptions.IgnoreCase : RegexOptions.None);
@@ -568,24 +700,27 @@ public sealed partial class Project
         var file = StyleIndex.FileOf(e);
         var code = CodeBehind(file);
         if (code.Length == 0) return false;
-        try
+        if (Absent(file, name, _visualBasic.Contains(file))) return false;
+        var asked = members.ToArray();
+        return ReadCode("sets", file, name + "\u0001" + string.Join(',', asked), true, () => CodeSetsIn(file, code, name, asked));
+    }
+
+    private bool CodeSetsIn(string file, string code, string name, string[] members)
+    {
+        var n = Regex.Escape(name);
+        foreach (var member in members)
         {
-            var n = Regex.Escape(name);
-            foreach (var member in members)
-            {
-                // btn.Content = …（+=、??=）、btn.Inlines.Add(…)
-                if (Regex.IsMatch(code, $@"\b{n}\s{{0,5}}[?!]?\.\s{{0,20}}{member}\s{{0,20}}(?:(?:\+|\?\?)?=(?![=>])|\.\s{{0,20}}(?:Add|Insert)\b)", CodeOptions(file), RegexLimit)) return true;
-                // btn.SetBinding(Button.ContentProperty, …)、btn.SetResourceReference(…)、btn.AddHandler(UIElement.KeyDownEvent, …)
-                if (Regex.IsMatch(code, $@"\b{n}\s{{0,5}}[?!]?\.\s{{0,20}}(?:Set(?:Binding|ResourceReference|Value|CurrentValue)|AddHandler)\s{{0,20}}\(\s{{0,20}}(?:\w{{1,60}}\.){{0,6}}{member}(?:Property|Event)\b", CodeOptions(file), RegexLimit)) return true;
-                // BindingOperations.SetBinding(btn, Button.ContentProperty, …)
-                if (Regex.IsMatch(code, $@"\bSetBinding\s{{0,20}}\(\s{{0,20}}(?:this\.|Me\.)?{n}\s{{0,20}},\s{{0,20}}(?:\w{{1,60}}\.){{0,6}}{member}Property\b", CodeOptions(file), RegexLimit)) return true;
-                // VB：AddHandler btn.KeyDown, AddressOf …
-                if (_visualBasic.Contains(file) && Regex.IsMatch(code, $@"\bAddHandler\s{{1,20}}(?:Me\.)?{n}\s{{0,5}}\.\s{{0,20}}{member}\b", CodeOptions(file), RegexLimit)) return true;
-            }
-            return false;
+            // btn.Content = …（+=、??=）、btn.Inlines.Add(…)
+            if (Regex.IsMatch(code, $@"\b{n}\s{{0,5}}[?!]?\.\s{{0,20}}{member}\s{{0,20}}(?:(?:\+|\?\?)?=(?![=>])|\.\s{{0,20}}(?:Add|Insert)\b)", CodeOptions(file), RegexLimit)) return true;
+            // btn.SetBinding(Button.ContentProperty, …)、btn.SetResourceReference(…)、btn.AddHandler(UIElement.KeyDownEvent, …)
+            if (Regex.IsMatch(code, $@"\b{n}\s{{0,5}}[?!]?\.\s{{0,20}}(?:Set(?:Binding|ResourceReference|Value|CurrentValue)|AddHandler)\s{{0,20}}\(\s{{0,20}}(?:\w{{1,60}}\.){{0,6}}{member}(?:Property|Event)\b", CodeOptions(file), RegexLimit)) return true;
+            // BindingOperations.SetBinding(btn, Button.ContentProperty, …)
+            if (Regex.IsMatch(code, $@"\bSetBinding\s{{0,20}}\(\s{{0,20}}(?:this\.|Me\.)?{n}\s{{0,20}},\s{{0,20}}(?:\w{{1,60}}\.){{0,6}}{member}Property\b", CodeOptions(file), RegexLimit)) return true;
+            // VB：AddHandler btn.KeyDown, AddressOf …
+            if (_visualBasic.Contains(file) && Regex.IsMatch(code, $@"\bAddHandler\s{{1,20}}(?:Me\.)?{n}\s{{0,5}}\.\s{{0,20}}{member}\b", CodeOptions(file), RegexLimit)) return true;
         }
-        // 讀的是別人的程式碼：跑太久就當成「它動了這個控制項」（不知道），不是「沒動」
-        catch (RegexMatchTimeoutException) { return true; }
+        // 讀的是別人的程式碼：跑太久就當成「它動了這個控制項」（不知道），不是「沒動」—— 逾時的答案在 ReadCode 那一層回 true
+        return false;
     }
 
     private readonly HashSet<string> _codeStrings = new(StringComparer.Ordinal);
@@ -600,14 +735,10 @@ public sealed partial class Project
         if (Markup.NameOf(e) is not { Length: > 0 } name) return false;
         // 別的類別、partial 的另一半也改得到：m.other.IsEnabled = true
         if (_codeStrings.Contains(name) || _codeOpens.Contains((name, property))) return true;
-        foreach (var d in e.Document?.Root?.Descendants() ?? [])
+        // <Setter TargetName>、Storyboard.TargetName／Target、Blend 的 ChangePropertyAction TargetName／TargetObject
+        // 每份文件建一次「名字 → 指著它的元素」（Markup.Aims），以前每個元素都把整份文件掃一遍
+        foreach (var d in e.Document is { } doc ? Markup.Aims.Of(doc).At(name) : [])
         {
-            // <Setter TargetName>、Storyboard.TargetName／Target、Blend 的 ChangePropertyAction TargetName／TargetObject
-            var aims = false;
-            foreach (var a in d.Attributes())
-                aims |= a.Name.LocalName is "TargetName" or "Storyboard.TargetName" && a.Value == name
-                        || a.Name.LocalName is "Storyboard.Target" or "TargetObject" or "Target" && Markup.ReferencedElement(a.Value) == name;
-            if (!aims) continue;
             if ((string?)d.Attribute("Property") is { } p) { if (StyleIndex.NormalizeProperty(p) == property) return true; continue; }
             if ((string?)d.Attribute("PropertyName") is { } pn && pn.Contains(property, StringComparison.Ordinal)) return true;
             if (d.AncestorsAndSelf().Select(x => x.Attributes().FirstOrDefault(a => a.Name.LocalName == "Storyboard.TargetProperty")?.Value).FirstOrDefault(v => v is not null) is { } path && path.Contains(property, StringComparison.Ordinal)) return true;
@@ -615,8 +746,10 @@ public sealed partial class Project
         if (CodeSets(e, property)) return true;
         var file = StyleIndex.FileOf(e);
         // Show(btn)、new[] { btn, … }、var b = btn：交給別人的；btn.FadeIn() 這種擴充方法。btn.Text 這種只讀別的屬性的不算
-        try { return Regex.IsMatch(CodeBehind(file), $@"\b{Regex.Escape(name)}\b(?!\s{{0,5}}[?!]?\.)|\b{Regex.Escape(name)}\s{{0,5}}[?!]?\.\s{{0,20}}\w*(?:Show|Visib|Enabl|Display|Toggle|Fade|Appear|Reveal)\w*\s{{0,5}}\(", CodeOptions(file), RegexLimit); }
-        catch (RegexMatchTimeoutException) { return true; }
+        var code = CodeBehind(file);
+        if (Absent(file, name, _visualBasic.Contains(file))) return false;
+        return ReadCode("handsOff", file, name, true, () =>
+            Regex.IsMatch(code, $@"\b{Regex.Escape(name)}\b(?!\s{{0,5}}[?!]?\.)|\b{Regex.Escape(name)}\s{{0,5}}[?!]?\.\s{{0,20}}\w*(?:Show|Visib|Enabl|Display|Toggle|Fade|Appear|Reveal)\w*\s{{0,5}}\(", CodeOptions(file), RegexLimit));
     }
 
     /// <summary>樣式寫死的（Setter Visibility=Collapsed 加 DataTrigger 打開，最常見的寫法）：樣式的觸發器也會打開。</summary>
@@ -625,8 +758,7 @@ public sealed partial class Project
 
     /// <summary>樣式的觸發器會設這個屬性。</summary>
     public bool StyleTriggerSets(XElement e, string property) =>
-        Styles.ChainsOf(e).Any(c => c.Styles.Any(s => s.Triggers.SelectMany(t => t.Descendants()).Any(x =>
-            x.Name.LocalName == "Setter" && x.Attribute("TargetName") is null && (string?)x.Attribute("Property") is { } p && StyleIndex.NormalizeProperty(p) == property)));
+        Styles.ChainsOf(e).Any(c => c.Styles.Any(s => s.OwnTriggerProperties.Contains(property)));
 
     private readonly HashSet<(string, string)> _codeOpens = [];
     private readonly HashSet<string> _labelNames = new(StringComparer.OrdinalIgnoreCase);
@@ -639,8 +771,10 @@ public sealed partial class Project
     {
         if (Markup.NameOf(e) is not { Length: > 0 } name) return false;
         var file = StyleIndex.FileOf(e);
-        try { return Regex.IsMatch(CodeBehind(file), $@"\bSetToolTip\s{{0,20}}\(\s{{0,20}}(?:this\.|Me\.)?{Regex.Escape(name)}\b", CodeOptions(file), RegexLimit); }
-        catch (RegexMatchTimeoutException) { return true; }
+        var code = CodeBehind(file);
+        if (Absent(file, name, _visualBasic.Contains(file))) return false;
+        return ReadCode("tips", file, name, true, () =>
+            Regex.IsMatch(code, $@"\bSetToolTip\s{{0,20}}\(\s{{0,20}}(?:this\.|Me\.)?{Regex.Escape(name)}\b", CodeOptions(file), RegexLimit));
     }
 
     /// <summary>專案自己的控制項（clr-namespace 沒有寫組件、自己的 XmlnsDefinition）。</summary>
@@ -667,18 +801,24 @@ public sealed partial class Project
         foreach (var holder in e.Ancestors().Where(a => !Markup.IsPropertyElement(a)).Take(3))
         {
             if (Markup.NameOf(holder) is not { Length: > 0 } name) continue;
-            try
-            {
-                foreach (Match m in Regex.Matches(code, $@"(?:\bforeach|\b[Ee]ach)\b[^;{{}}]{{0,200}}?\b(?<v>[A-Za-z_]\w{{0,60}})(?:\s{{1,20}}As\s{{1,20}}[\w.]{{1,60}})?\s{{1,20}}[Ii]n\s{{1,20}}(?:this\.|Me\.)?{Regex.Escape(name)}\s{{0,5}}[?!]?\.\s{{0,20}}(?:Items|Children)\b", CodeOptions(file), RegexLimit))
-                {
-                    var body = LoopBody(code, m.Index + m.Length, _visualBasic.Contains(file));
-                    // 迴圈的變數，與「child is Button b」換的名字
-                    var names = Regex.Matches(body, $@"\b{m.Groups["v"].Value}\s{{1,20}}is\s{{1,20}}[\w.]{{1,60}}\s{{1,20}}(?<n>[A-Za-z_]\w{{0,60}})", CodeOptions(file), RegexLimit).Select(x => x.Groups["n"].Value).Append(m.Groups["v"].Value);
-                    foreach (var v in names)
-                        if (Regex.IsMatch(body, $@"\b{v}\s{{0,5}}[?!]?\.\s{{0,20}}{property}\s{{0,20}}=(?![=>])|\bSetName\s{{0,5}}\(\s{{0,20}}{v}\b|\b{v}\s{{0,5}}\.\s{{0,20}}Set\w{{1,20}}\s{{0,5}}\(\s{{0,20}}(?:\w{{1,60}}\.){{0,6}}{property}Property\b", CodeOptions(file), RegexLimit)) return true;
-                }
-            }
-            catch (RegexMatchTimeoutException) { return true; }
+            if (Absent(file, name, _visualBasic.Contains(file))) continue;
+            if (ReadCode("loops", file, name + "\u0001" + property, true, () => LoopSets(file, code, name, property))) return true;
+        }
+        return false;
+    }
+
+    /// <summary><see cref="CodeLoops"/> 的一個名字：答案只看（檔、名字、屬性），由 <see cref="ReadCode{T}"/> 記住。</summary>
+    private bool LoopSets(string file, string code, string name, string property)
+    {
+        long spent = 0;
+        foreach (Match m in Regex.Matches(code, $@"(?:\bforeach|\b[Ee]ach)\b[^;{{}}]{{0,200}}?\b(?<v>[A-Za-z_]\w{{0,60}})(?:\s{{1,20}}As\s{{1,20}}[\w.]{{1,60}})?\s{{1,20}}[Ii]n\s{{1,20}}(?:this\.|Me\.)?{Regex.Escape(name)}\s{{0,5}}[?!]?\.\s{{0,20}}(?:Items|Children)\b", CodeOptions(file), RegexLimit))
+        {
+            var body = LoopBody(code, m.Index + m.Length, _visualBasic.Contains(file));
+            if ((spent += body.Length) > MaxLoopCharacters) throw new CodeBudgetException();
+            // 迴圈的變數，與「child is Button b」換的名字
+            var names = Regex.Matches(body, $@"\b{m.Groups["v"].Value}\s{{1,20}}is\s{{1,20}}[\w.]{{1,60}}\s{{1,20}}(?<n>[A-Za-z_]\w{{0,60}})", CodeOptions(file), RegexLimit).Select(x => x.Groups["n"].Value).Append(m.Groups["v"].Value);
+            foreach (var v in names)
+                if (Regex.IsMatch(body, $@"\b{v}\s{{0,5}}[?!]?\.\s{{0,20}}{property}\s{{0,20}}=(?![=>])|\bSetName\s{{0,5}}\(\s{{0,20}}{v}\b|\b{v}\s{{0,5}}\.\s{{0,20}}Set\w{{1,20}}\s{{0,5}}\(\s{{0,20}}(?:\w{{1,60}}\.){{0,6}}{property}Property\b", CodeOptions(file), RegexLimit)) return true;
         }
         return false;
     }
@@ -707,22 +847,24 @@ public sealed partial class Project
         var file = StyleIndex.FileOf(e);
         var code = CodeBehind(file);
         if (!code.Contains("+=", StringComparison.Ordinal)) return null;
-        try
-        {
-            // 同名的區域變數（var item = new Border()）、別的物件的成員（child.box.MouseDown）不是這個元素
-            var n = Regex.Escape(name);
-            if (Regex.IsMatch(code, $@"\b(?:var|[A-Z]\w{{0,60}})\s{{1,20}}{n}\s{{0,20}}(?:=|\bin\b|[,)])", CodeOptions(file), RegexLimit)) return null;
-            var m = Regex.Match(code, $@"(?<![\w.])(?:this\s{{0,5}}\.\s{{0,5}}|Me\s{{0,5}}\.\s{{0,5}})?{n}\s{{0,5}}[?!]?\.\s{{0,20}}(?<ev>{string.Join('|', events)})\s{{0,20}}\+=\s{{0,20}}(?:new\s{{1,20}}\w{{1,60}}\s{{0,20}}\(\s{{0,20}})?(?<h>[A-Za-z_]\w{{0,100}})?(?<rest>\s{{0,20}}[;)]|)", CodeOptions(file), RegexLimit);
-            if (!m.Success) return null;
-            if (m.Groups["h"].Success && m.Groups["rest"].Length > 0)
-                // 同一個處理器也掛在按鈕上：鍵盤本來就有路
-                return Regex.IsMatch(code, $@"\.\s{{0,20}}(?:Click|Checked|Unchecked|KeyDown|KeyUp|PreviewKeyDown)\s{{0,20}}\+=\s{{0,20}}(?:new\s{{1,20}}\w{{1,60}}\s{{0,20}}\(\s{{0,20}})?{m.Groups["h"].Value}\b", CodeOptions(file), RegexLimit) ? null : (m.Groups["ev"].Value, m.Groups["h"].Value);
-            var body = code.Substring(m.Index, Math.Min(800, code.Length - m.Index));
-            // 只是擋住事件：(s, e) => e.Handled = true
-            if (Regex.IsMatch(body, @"^[^;]{0,200}=>\s{0,20}(?:\w{1,40}\.Handled\s{0,10}=\s{0,10}true\s{0,10};|\{\s{0,20}\w{1,40}\.Handled\s{0,10}=\s{0,10}true\s{0,10};\s{0,20}\})", RegexOptions.CultureInvariant, RegexLimit)) return null;
-            return body.Contains("DragMove", StringComparison.Ordinal) || body.Contains("CaptureMouse", StringComparison.Ordinal) || body.Contains("DoDragDrop", StringComparison.Ordinal) ? null : (m.Groups["ev"].Value, null);
-        }
-        catch (RegexMatchTimeoutException) { return null; }
+        if (Absent(file, name, _visualBasic.Contains(file))) return null;
+        return ReadCode<(string Event, string? Handler)?>("click", file, name + "\u0001" + string.Join('|', events), null, () => CodeClickIn(file, code, name, events));
+    }
+
+    private (string Event, string? Handler)? CodeClickIn(string file, string code, string name, IReadOnlyCollection<string> events)
+    {
+        // 同名的區域變數（var item = new Border()）、別的物件的成員（child.box.MouseDown）不是這個元素
+        var n = Regex.Escape(name);
+        if (Regex.IsMatch(code, $@"\b(?:var|[A-Z]\w{{0,60}})\s{{1,20}}{n}\s{{0,20}}(?:=|\bin\b|[,)])", CodeOptions(file), RegexLimit)) return null;
+        var m = Regex.Match(code, $@"(?<![\w.])(?:this\s{{0,5}}\.\s{{0,5}}|Me\s{{0,5}}\.\s{{0,5}})?{n}\s{{0,5}}[?!]?\.\s{{0,20}}(?<ev>{string.Join('|', events)})\s{{0,20}}\+=\s{{0,20}}(?:new\s{{1,20}}\w{{1,60}}\s{{0,20}}\(\s{{0,20}})?(?<h>[A-Za-z_]\w{{0,100}})?(?<rest>\s{{0,20}}[;)]|)", CodeOptions(file), RegexLimit);
+        if (!m.Success) return null;
+        if (m.Groups["h"].Success && m.Groups["rest"].Length > 0)
+            // 同一個處理器也掛在按鈕上：鍵盤本來就有路
+            return Regex.IsMatch(code, $@"\.\s{{0,20}}(?:Click|Checked|Unchecked|KeyDown|KeyUp|PreviewKeyDown)\s{{0,20}}\+=\s{{0,20}}(?:new\s{{1,20}}\w{{1,60}}\s{{0,20}}\(\s{{0,20}})?{m.Groups["h"].Value}\b", CodeOptions(file), RegexLimit) ? null : (m.Groups["ev"].Value, m.Groups["h"].Value);
+        var body = code.Substring(m.Index, Math.Min(800, code.Length - m.Index));
+        // 只是擋住事件：(s, e) => e.Handled = true
+        if (Regex.IsMatch(body, @"^[^;]{0,200}=>\s{0,20}(?:\w{1,40}\.Handled\s{0,10}=\s{0,10}true\s{0,10};|\{\s{0,20}\w{1,40}\.Handled\s{0,10}=\s{0,10}true\s{0,10};\s{0,20}\})", RegexOptions.CultureInvariant, RegexLimit)) return null;
+        return body.Contains("DragMove", StringComparison.Ordinal) || body.Contains("CaptureMouse", StringComparison.Ordinal) || body.Contains("DoDragDrop", StringComparison.Ordinal) ? null : (m.Groups["ev"].Value, null);
     }
 
     /// <summary>C# 裡建的畫面有多少（這支看不到的）。</summary>
@@ -759,12 +901,12 @@ public sealed partial class Project
         var file = StyleIndex.FileOf(e);
         var code = CodeBehind(file);
         if (!code.Contains("AutomationProperties", StringComparison.OrdinalIgnoreCase)) return false;
-        try
+        if (Absent(file, name, _visualBasic.Contains(file))) return false;
+        return ReadCode("names", file, name, true, () =>
         {
             var n = Regex.Escape(name);
             return Regex.IsMatch(code, $@"\bSet(?:Name|LabeledBy)\s{{0,20}}\(\s{{0,20}}(?:element\s{{0,5}}:\s{{0,5}})?(?:this\.|Me\.)?{n}\b|\b{n}\s{{0,5}}[?!]?\.\s{{0,20}}Set(?:Value|Binding|ResourceReference|CurrentValue)\s{{0,20}}\(\s{{0,20}}(?:\w{{1,60}}\.){{0,6}}AutomationProperties\.|\bSetBinding\s{{0,20}}\(\s{{0,20}}(?:this\.|Me\.)?{n}\s{{0,20}},\s{{0,20}}(?:\w{{1,60}}\.){{0,6}}AutomationProperties\.", CodeOptions(file), RegexLimit);
-        }
-        catch (RegexMatchTimeoutException) { return true; }
+        });
     }
 
     private static readonly TimeSpan RegexLimit = TimeSpan.FromSeconds(2);
@@ -775,18 +917,20 @@ public sealed partial class Project
     public string? MethodBody(string rel, string method)
     {
         var code = CodeBehind(rel);
+        // 兩個樣式都要方法名是一個完整的字（前面是字的邊界或空白、後面是空白或括號）：沒出現就一定找不到
+        // ⚠ C# 那一個不管檔是不是 VB 都分大小寫，所以照它分大小寫查；VB 那一個不分（VB 那一段找不到才輪到 C# 那一個）
+        if (Absent(rel, method, ignoreCase: _visualBasic.Contains(rel))) return null;
+        return ReadCode<string?>("method", rel, method, null, () => MethodBodyIn(rel, code, method));
+    }
+
+    private string? MethodBodyIn(string rel, string code, string method)
+    {
         if (_visualBasic.Contains(rel))
         {
-            try
-            {
-                var vb = Regex.Match(code, $@"\b(?:Sub|Function)\s{{1,20}}{Regex.Escape(method)}\s{{0,20}}\((?<body>.*?)\bEnd\s{{1,20}}(?:Sub|Function)\b", CodeOptions(rel) | RegexOptions.Singleline, RegexLimit);
-                if (vb.Success) return vb.Groups["body"].Value;
-            }
-            catch (RegexMatchTimeoutException) { return null; }
+            var vb = Regex.Match(code, $@"\b(?:Sub|Function)\s{{1,20}}{Regex.Escape(method)}\s{{0,20}}\((?<body>.*?)\bEnd\s{{1,20}}(?:Sub|Function)\b", CodeOptions(rel) | RegexOptions.Singleline, RegexLimit);
+            if (vb.Success) return vb.Groups["body"].Value;
         }
-        Match m;
-        try { m = Regex.Match(code, $@"\b{Regex.Escape(method)}\s{{0,20}}\([^)]{{0,2000}}\)\s{{0,50}}(?<body>\{{|=>)", RegexOptions.CultureInvariant, RegexLimit); }
-        catch (RegexMatchTimeoutException) { return null; }
+        var m = Regex.Match(code, $@"\b{Regex.Escape(method)}\s{{0,20}}\([^)]{{0,2000}}\)\s{{0,50}}(?<body>\{{|=>)", RegexOptions.CultureInvariant, RegexLimit);
         if (!m.Success) return null;
         if (m.Groups["body"].Value == "=>")
         {
@@ -804,9 +948,31 @@ public sealed partial class Project
 
     // ───────────────────────── 佈景 ─────────────────────────
 
+    /// <remarks>
+    /// ⚠ 去重複以前是把目前為止的每一筆比一遍（每一個合併的字典 × 已經記下的筆數），一份檔塞幾十萬個名字不同的項目就是二次方
+    ///   （自動安全審查抓到的）。現在用一個集合記「名字、範圍、Source」，跟原本的比法（逐字相等）一樣；
+    ///   <see cref="ExternalAssembly"/> 的「掃描範圍裡有沒有這個檔」也先建好一張表。
+    /// </remarks>
     private static List<ThemeUse> FindThemes(List<XamlDoc> docs, List<string> rels, List<string> appDirs)
     {
         var result = new List<ThemeUse>();
+        var seen = new HashSet<(string Name, string Scope, string? Source)>();
+        var fluentScopes = new HashSet<string>(StringComparer.Ordinal);
+        var suffixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in rels)
+            for (var start = 0; ;)
+            {
+                suffixes.Add(r[start..]);
+                var slash = r.IndexOf('/', start);
+                if (slash < 0) break;
+                start = slash + 1;
+            }
+        void Add(ThemeUse t)
+        {
+            result.Add(t);
+            seen.Add((t.Name, t.Scope, t.Source));
+            if (t.Name == "PresentationFramework.Fluent") fluentScopes.Add(t.Scope);
+        }
         foreach (var doc in docs)
         {
             var appWide = doc.Root.Name.LocalName is "ResourceDictionary" || XamlFiles.IsApplication(doc.Root, doc.File);
@@ -825,7 +991,7 @@ public sealed partial class Project
                     var source = (string?)entry.Attribute("Source");
                     if (entry.Name.LocalName == "ResourceDictionary" && Markup.IsWpf(entry))
                     {
-                        if (source is not null) name = ExternalAssembly(source, rels);
+                        if (source is not null) name = ExternalAssembly(source, suffixes);
                         if (name is not null) lib = KnownControls.Libraries.FirstOrDefault(l => l.Assemblies.Contains(name, StringComparer.OrdinalIgnoreCase));
                     }
                     else
@@ -840,23 +1006,25 @@ public sealed partial class Project
                         }
                         else if (!Markup.IsWpf(entry)) name = entry.Name.LocalName;
                     }
-                    if (string.IsNullOrEmpty(name) || result.Any(t => t.Name == name && t.Scope == scope && t.Source == source)) continue;
-                    result.Add(new ThemeUse(name, doc.File, scope, lib?.Id, source));
+                    if (string.IsNullOrEmpty(name) || seen.Contains((name, scope, source))) continue;
+                    Add(new ThemeUse(name, doc.File, scope, lib?.Id, source));
                 }
 
             // WPF 的 Fluent 佈景（.NET 9+）：<Application ThemeMode="System">
-            if (doc.Root.Attribute("ThemeMode") is not null && !result.Any(t => t.Name == "PresentationFramework.Fluent" && t.Scope == scope))
-                result.Add(new ThemeUse("PresentationFramework.Fluent", doc.File, scope, null, null));
+            if (doc.Root.Attribute("ThemeMode") is not null && !fluentScopes.Contains(scope))
+                Add(new ThemeUse("PresentationFramework.Fluent", doc.File, scope, null, null));
         }
         return result;
     }
 
-    private static string? ExternalAssembly(string source, List<string> rels)
+    /// <param name="suffixes">掃描範圍裡每個檔的完整路徑與「每一個 / 之後的那一段」（不分大小寫）：
+    /// 「以 path 結尾、而且前一個字是 /」就是 path 在這個集合裡。</param>
+    private static string? ExternalAssembly(string source, HashSet<string> suffixes)
     {
         var marker = source.IndexOf(";component/", StringComparison.OrdinalIgnoreCase);
         if (marker < 0) return null;
         var path = source[(marker + ";component/".Length)..].Replace('\\', '/').TrimStart('/');
-        if (rels.Any(r => r.EndsWith(path, StringComparison.OrdinalIgnoreCase) && (r.Length == path.Length || r[r.Length - path.Length - 1] == '/')))
+        if (suffixes.Contains(path))
             return null;
         var head = source[..marker];
         var slash = head.LastIndexOf('/');
@@ -864,8 +1032,43 @@ public sealed partial class Project
         return assembly.Length > 0 ? assembly : null;
     }
 
-    public IReadOnlyList<ThemeUse> ThemesOf(string file) =>
-        [.. Themes.Where(t => t.Scope.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase) ? t.Scope == file : file.StartsWith(t.Scope, StringComparison.Ordinal))];
+    /// <summary>
+    /// 套得到這個檔的佈景（照 <see cref="Themes"/> 的順序）。範圍是 .xaml 的只管那一個檔、其餘是資料夾的前綴。
+    /// 每個檔只算一次，而且照範圍分好再查 —— 以前每次都把整張表走一遍（自動安全審查抓到的：表可以被灌到幾十萬筆）。
+    /// </summary>
+    /// <summary>
+    /// <see cref="Docs"/> 與 <see cref="NamesOnlyDocs"/> 裡寫過的每一個 <c>x:Key</c>（不管寫在哪個元素上）。
+    /// 每個專案只收一次：以前每一個寫了 <c>{StaticResource UseSystemFocusVisuals}</c> 的元素都把每一份文件掃一遍（自動安全審查抓到的）。
+    /// </summary>
+    internal HashSet<string> WpfAndWinUiKeys => _wpfAndWinUiKeys ??=
+        [.. Docs.Concat(NamesOnlyDocs).SelectMany(d => d.Root.DescendantsAndSelf()).Select(x => (string?)x.Attribute(Markup.XKey)).OfType<string>()];
+
+    private HashSet<string>? _wpfAndWinUiKeys;
+
+    public IReadOnlyList<ThemeUse> ThemesOf(string file)
+    {
+        if (_themesOf.TryGetValue(file, out var known)) return known;
+        if (_themeScopes is null)
+        {
+            _themeScopes = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            for (var i = 0; i < Themes.Count; i++)
+            {
+                if (!_themeScopes.TryGetValue(Themes[i].Scope, out var list)) _themeScopes[Themes[i].Scope] = list = [];
+                list.Add(i);
+            }
+            _prefixScopes = [.. _themeScopes.Keys.Where(k => !k.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))];
+        }
+        var hits = new List<int>();
+        if (file.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase) && _themeScopes.TryGetValue(file, out var mine)) hits.AddRange(mine);
+        foreach (var scope in _prefixScopes!)
+            if (file.StartsWith(scope, StringComparison.Ordinal)) hits.AddRange(_themeScopes[scope]);
+        hits.Sort();
+        return _themesOf[file] = [.. hits.Select(i => Themes[i])];
+    }
+
+    private Dictionary<string, List<int>>? _themeScopes;
+    private List<string>? _prefixScopes;
+    private readonly Dictionary<string, IReadOnlyList<ThemeUse>> _themesOf = new(StringComparer.Ordinal);
 
     /// <summary>
     /// 這個檔往上最近的專案檔（<c>.csproj</c>／<c>.vbproj</c>／<c>.vcxproj</c>，跟 <c>.resw</c> 同一條）有沒有把 Windows 當目標：
@@ -915,7 +1118,9 @@ public sealed partial class Project
                     .Where(f => ext != ".config" || Path.GetFileName(f).Equals("packages.config", StringComparison.OrdinalIgnoreCase)));
             for (var dir = Directory.GetParent(Path.GetFullPath(Root)); dir is not null; dir = dir.Parent)
                 foreach (var name in (ReadOnlySpan<string>)["Directory.Packages.props", "Directory.Build.props"])
-                    if (File.Exists(Path.Combine(dir.FullName, name))) files.Add(Path.Combine(dir.FullName, name));
+                    // ⚠ 連結的不讀（跟 XamlFiles.Enumerate、TargetsWindows 一樣）：PR 可以放一個 Directory.Build.props -> repo 外面，
+                    //   Windows 上連到 UNC 路徑還會替使用者連線。自動安全審查抓到這裡是唯一沒擋的那一個
+                    if (Path.Combine(dir.FullName, name) is var props && File.Exists(props) && !XamlFiles.IsFileLink(props)) files.Add(props);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
 

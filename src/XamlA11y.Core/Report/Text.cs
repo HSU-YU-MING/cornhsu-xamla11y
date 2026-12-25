@@ -42,6 +42,13 @@ public static class Text
                 _ when Rune.IsControl(r) || Hidden(r) => Escaped(r),
                 _ => r.ToString(),
             });
-        return sb.ToString().Replace("##", "#\\u0023", StringComparison.Ordinal);
+        var safe = sb.ToString().Replace("##", "#\\u0023", StringComparison.Ordinal);
+        // GitHub Actions 的指令是「一行以 :: 開頭」，而 runner 會先削掉行首的空白：
+        // 一段不可信的字（檔名、資料夾名、設定檔的欄位名）擺在行首、而它自己以 :: 開頭，那一行就是一個指令
+        // （自動安全審查抓到的：40 筆以上時清單每一行是「四個空白＋檔名」，資料夾叫 ::warning::… 就是一個 warning）。
+        // 所以開頭（略過空白）的 :: 拆開。不在開頭的 :: 不動 —— 正常的輸出一個字都不變
+        var start = 0;
+        while (start < safe.Length && char.IsWhiteSpace(safe[start])) start++;
+        return string.CompareOrdinal(safe, start, "::", 0, 2) == 0 ? safe[..start] + "\\u003a" + safe[(start + 1)..] : safe;
     }
 }

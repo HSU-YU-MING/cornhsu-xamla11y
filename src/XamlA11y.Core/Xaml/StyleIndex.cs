@@ -43,6 +43,46 @@ public sealed class StyleRecord
     public IEnumerable<XElement> Triggers =>
         Style.Elements().Where(e => e.Name.LocalName == "Style.Triggers").SelectMany(e => e.Elements());
 
+    /// <summary>
+    /// 觸發器裡的每一個 <c>Setter</c>（照文件順序，等於 <c>Triggers.SelectMany(t => t.Descendants())</c> 裡叫 Setter 的那些）。
+    /// ⚠ 以前每一個按鈕、每一條規則都把整份樣式的觸發器重走一遍：一份共用的隱含樣式有 n 個觸發器、m 個按鈕用它就是 n × m
+    ///   （自動安全審查抓到的）。樣式在載入之後就不再改，所以算一次記著。
+    /// </summary>
+    public IReadOnlyList<XElement> TriggerSetters => _triggerSetters ??= [.. Triggers.SelectMany(t => t.Descendants()).Where(x => x.Name.LocalName == "Setter")];
+
+    /// <summary>觸發器的 Setter 設的屬性（<see cref="StyleIndex.NormalizeProperty"/> 過的），不分有沒有 TargetName。</summary>
+    public HashSet<string> TriggerProperties => _triggerProperties ??= Properties(TriggerSetters);
+
+    /// <summary>同上，只算沒有 TargetName 的（設在套用這個樣式的元素自己身上）。</summary>
+    public HashSet<string> OwnTriggerProperties => _ownTriggerProperties ??= Properties(TriggerSetters.Where(x => x.Attribute("TargetName") is null));
+
+    /// <summary>觸發器的 Setter 原樣寫的 Property（沒有正規化）。</summary>
+    public HashSet<string> TriggerRawProperties => _triggerRawProperties ??= [.. TriggerSetters.Select(x => (string?)x.Attribute("Property")).OfType<string>()];
+
+    /// <summary>沒有 TargetName、而且正規化之後是這個屬性的觸發器 Setter（照文件順序）。</summary>
+    public IReadOnlyList<XElement> OwnTriggerSettersOf(string property)
+    {
+        if (_ownTriggerSettersByProperty is null)
+        {
+            _ownTriggerSettersByProperty = new Dictionary<string, List<XElement>>(StringComparer.Ordinal);
+            foreach (var x in TriggerSetters)
+                if (x.Attribute("TargetName") is null && x.Attribute("Property")?.Value is { } p)
+                {
+                    var n = StyleIndex.NormalizeProperty(p);
+                    if (!_ownTriggerSettersByProperty.TryGetValue(n, out var list)) _ownTriggerSettersByProperty[n] = list = [];
+                    list.Add(x);
+                }
+        }
+        return _ownTriggerSettersByProperty.TryGetValue(property, out var found) ? found : [];
+    }
+
+    private static HashSet<string> Properties(IEnumerable<XElement> setters) =>
+        new(setters.Select(x => (string?)x.Attribute("Property")).OfType<string>().Select(StyleIndex.NormalizeProperty), StringComparer.Ordinal);
+
+    private IReadOnlyList<XElement>? _triggerSetters;
+    private HashSet<string>? _triggerProperties, _ownTriggerProperties, _triggerRawProperties;
+    private Dictionary<string, List<XElement>>? _ownTriggerSettersByProperty;
+
     public IEnumerable<XElement> EventSetters => Style.Elements().Where(e => e.Name.LocalName == "EventSetter");
 }
 
@@ -80,7 +120,41 @@ public sealed class StyleIndex
     private List<string> _appDirs = [];
 
     /// <summary>(樣式所在的字典, 元素所在的檔案) → 那本字典有沒有合併進來（由 Project 提供；null = 都看得到）。</summary>
-    public Func<string, string, bool>? IsVisible { get; set; }
+    public Func<string, string, bool>? IsVisible
+    {
+        get => _isVisible;
+        set { _isVisible = value; Forget(); }
+    }
+
+    private Func<string, string, bool>? _isVisible;
+
+    // ⚠ 下面這幾張是記住的答案（自動安全審查抓到的那幾個「每個元素都把全部的樣式或鍵重掃一遍」）。
+    //   答案只看索引的內容與查詢的參數，所以索引一變（Add、IsVisible）就整批忘掉 —— 平常是載入完才查，忘掉的時候是空的。
+    private readonly Dictionary<(string File, string Type, StyleRecord? Self), List<StyleRecord>> _implicitOf = [];
+    private readonly Dictionary<string, string?> _toolBarKeys = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _keyContaining = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<StyleRecord>> _stylesFor = new(StringComparer.Ordinal);
+    private readonly Dictionary<StyleRecord, IReadOnlyList<StyleChain>> _chainsOfStyle = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, object?> _remembered = new(StringComparer.Ordinal);
+
+    private void Forget()
+    {
+        _implicitOf.Clear();
+        _toolBarKeys.Clear();
+        _keyContaining.Clear();
+        _stylesFor.Clear();
+        _chainsOfStyle.Clear();
+        _remembered.Clear();
+    }
+
+    /// <summary>規則自己算的、只看這份索引的答案（例如「這個類別的樣式有沒有把它移出 Tab」）：每個鍵只算一次。</summary>
+    public T Remember<T>(string key, Func<T> compute)
+    {
+        if (_remembered.TryGetValue(key, out var known)) return (T)known!;
+        var value = compute();
+        _remembered[key] = value;
+        return value;
+    }
 
     /// <summary>專案自己的類別（x:Class）：它 XAML 的根元素 —— 根上寫的屬性是建構時設的本地值，用它的地方沒寫就輪到它。</summary>
     public Func<XElement, XElement?>? OwnRoot { get; set; }
@@ -116,6 +190,7 @@ public sealed class StyleIndex
 
     public void Add(XDocument doc, string file)
     {
+        Forget();
         if (doc.Root is not { } root) return;
         if (root.Name.LocalName == "ResourceDictionary")
             foreach (var e in Flatten(root)) Index(e, file);
@@ -235,6 +310,8 @@ public sealed class StyleIndex
         public static readonly Scope Empty = new();
         public Dictionary<string, XElement> ByKey { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, XElement> Implicit { get; } = new(StringComparer.Ordinal);
+        /// <summary>工具列的鍵 → 這一層第一個名字含它的樣式（<see cref="LexicalToolBar"/> 記的）。</summary>
+        public Dictionary<string, XElement?> ToolBar { get; } = new(StringComparer.Ordinal);
     }
 
     private static Scope ScopeOf(XElement owner)
@@ -307,13 +384,22 @@ public sealed class StyleIndex
     {
         if (LexicalImplicit(from, type, self?.Style) is { } lexical) return [RecordOf(lexical)];
         if (!_implicit.TryGetValue(type, out var declared)) return [];
-        // 沒有任何 XAML 或程式碼把它合併進來的字典：裡面的隱含樣式套不到任何人
+        // 全域那一段只看（檔、型別、self）：每個沒寫樣式的元素都把全部的全域隱含樣式重篩一遍，是 元素 × 樣式。
+        // 回的是複本：呼叫的人拿去改也不會改到記住的那一份
         var here = FileOf(from);
+        var memo = (here, type, self);
+        if (!_implicitOf.TryGetValue(memo, out var global)) _implicitOf[memo] = global = GlobalImplicit(declared, here, self);
+        return [.. global];
+    }
+
+    private List<StyleRecord> GlobalImplicit(List<StyleRecord> declared, string here, StyleRecord? self)
+    {
+        // 沒有任何 XAML 或程式碼把它合併進來的字典：裡面的隱含樣式套不到任何人
         var all = declared.Where(s => s.File == here || (IsVisible?.Invoke(s.File, here) ?? true)).ToList();
         var others = self is null ? all : all.Where(s => !ReferenceEquals(s, self)).ToList();
         // N 份全域隱含樣式互相以型別為基底：它們是同一個位置的不同版本，彼此不是基底（不限制的話路徑數是 N 的階乘）
         if (self is not null && BasesItself(self)) others = [.. others.Where(s => !BasesItself(s))];
-        return others.Count == 0 ? [] : Nearest(others, s => s.File, FileOf(from));
+        return others.Count == 0 ? [] : Nearest(others, s => s.File, here);
     }
 
     private static bool BasesItself(StyleRecord r) => r.IsGlobal && r.Key is null && r.BasedOnType is not null && r.BasedOnType == r.TargetId;
@@ -366,7 +452,7 @@ public sealed class StyleIndex
 
         // ToolBar 的直接子元素：隱含樣式被 ToolBar.ButtonStyleKey 那一組取代（明寫的 Style 不會）
         if (ToolBarStyleKey(element) is { } toolBar)
-            return _byKey.Keys.Concat(_resources.Keys).FirstOrDefault(k => k.Contains(toolBar, StringComparison.Ordinal)) is { } own && StylesByKey(element, own) is { } replaced
+            return ToolBarKey(toolBar) is { } own && StylesByKey(element, own) is { } replaced
                 ? Expand(replaced, element)
                 : LexicalToolBar(element, toolBar) is { } lexical ? Expand([RecordOf(lexical)], element) : [StyleChain.Empty];
 
@@ -378,9 +464,21 @@ public sealed class StyleIndex
         return Expand(ImplicitStyles(element, Markup.TypeIdOf(element), null), element);
     }
 
-    /// <summary>專案裡給這個型別名字的樣式（不管命名空間怎麼寫），照檔名排。</summary>
-    public IReadOnlyList<StyleRecord> StylesFor(string type) =>
-        [.. _implicit.Where(p => p.Key == type || p.Key.EndsWith("#" + type, StringComparison.Ordinal)).SelectMany(p => p.Value).OrderBy(s => s.File, StringComparer.Ordinal)];
+    /// <summary>名字含 <paramref name="toolBar"/> 的第一個鍵（樣式的鍵先、其他資源的鍵後）。工具列的每個子元素都問同一句，所以記住。</summary>
+    private string? ToolBarKey(string toolBar)
+    {
+        if (!_toolBarKeys.TryGetValue(toolBar, out var key))
+            _toolBarKeys[toolBar] = key = _byKey.Keys.Concat(_resources.Keys).FirstOrDefault(k => k.Contains(toolBar, StringComparison.Ordinal));
+        return key;
+    }
+
+    /// <summary>專案裡給這個型別名字的樣式（不管命名空間怎麼寫），照檔名排。每個型別只算一次（用到自己的類別的每一處都會問）。</summary>
+    public IReadOnlyList<StyleRecord> StylesFor(string type)
+    {
+        if (!_stylesFor.TryGetValue(type, out var found))
+            _stylesFor[type] = found = [.. _implicit.Where(p => p.Key == type || p.Key.EndsWith("#" + type, StringComparison.Ordinal)).SelectMany(p => p.Value).OrderBy(s => s.File, StringComparer.Ordinal)];
+        return found;
+    }
 
     /// <summary>清單產生的容器會套到的樣式：ItemContainerStyle（DataGrid 是 RowStyle）整個取代隱含樣式。</summary>
     public IReadOnlyList<StyleChain> ContainerChains(XElement list, string container)
@@ -395,7 +493,13 @@ public sealed class StyleIndex
         return Expand(ImplicitStyles(list, container, null), list);
     }
 
-    public bool HasKeyContaining(string part) => _byKey.Keys.Any(k => k.Contains(part, StringComparison.Ordinal));
+    /// <summary>有沒有樣式的鍵含這段字。每個元素都可能問同一句（FocusVisualStyle 寫了 SystemParameters.FocusVisualStyleKey），所以記住。</summary>
+    public bool HasKeyContaining(string part)
+    {
+        if (!_keyContaining.TryGetValue(part, out var found))
+            _keyContaining[part] = found = _byKey.Keys.Any(k => k.Contains(part, StringComparison.Ordinal));
+        return found;
+    }
 
     private static XElement? VisualParent(XElement e) =>
         e.Parent is { } p && Markup.IsPropertyElement(p) && p.Name.LocalName.EndsWith(".Items", StringComparison.Ordinal) ? p.Parent : e.Parent;
@@ -431,11 +535,25 @@ public sealed class StyleIndex
     /// <summary>直接放在 ToolBar 裡（XAML 看得到的）。</summary>
     public static bool InToolBar(XElement e) => VisualParent(e) is { Name.LocalName: "ToolBar" };
 
+    /// <remarks>
+    /// 每一層範圍對同一個鍵的答案記在那一層的 <see cref="Scope"/> 上：以前工具列的每個子元素都把每一層祖先的每一個鍵掃一遍，
+    /// 是 子元素 × 鍵（自動安全審查抓到的）。⚠ 空的範圍（<see cref="Scope.Empty"/>）是共用的那一份，不記、也不必掃。
+    /// </remarks>
     private static XElement? LexicalToolBar(XElement from, string key)
     {
         for (XElement? cur = from; cur is not null; cur = cur.Parent)
-            foreach (var (k, entry) in ScopeOf(cur).ByKey)
-                if (k.Contains(key, StringComparison.Ordinal) && entry.Name.LocalName == "Style") return entry;
+        {
+            var scope = ScopeOf(cur);
+            if (scope.ByKey.Count == 0) continue;
+            if (!scope.ToolBar.TryGetValue(key, out var hit))
+            {
+                hit = null;
+                foreach (var (k, entry) in scope.ByKey)
+                    if (k.Contains(key, StringComparison.Ordinal) && entry.Name.LocalName == "Style") { hit = entry; break; }
+                scope.ToolBar[key] = hit;
+            }
+            if (hit is not null) return hit;
+        }
         return null;
     }
 
@@ -463,7 +581,11 @@ public sealed class StyleIndex
         file.EndsWith("Themes/Generic.xaml", StringComparison.OrdinalIgnoreCase) || file.Equals("Generic.xaml", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>一個樣式自己的鏈（不看誰用它）。</summary>
-    public IReadOnlyList<StyleChain> ChainsOfStyle(StyleRecord style) => Expand([style], style.Style);
+    public IReadOnlyList<StyleChain> ChainsOfStyle(StyleRecord style)
+    {
+        if (!_chainsOfStyle.TryGetValue(style, out var chains)) _chainsOfStyle[style] = chains = Expand([style], style.Style);
+        return chains;
+    }
 
     private List<StyleChain> Expand(List<StyleRecord> styles, XElement from)
     {

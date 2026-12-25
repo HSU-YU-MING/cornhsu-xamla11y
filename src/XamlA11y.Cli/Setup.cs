@@ -18,6 +18,14 @@ internal sealed record Setup(A11yConfig Config, Scope Scope, Lang Lang)
         if (opts.Config is not null && !File.Exists(opts.Config)) { stderr.WriteLine($"config file not found: {Text.Safe(opts.Config)}"); return null; }
         if (File.Exists(path))
         {
+            // ⚠ 預設的那一份在掃描根裡，是 repo 的內容（PR 放得進來）：連結不跟，跟掃描的檔同一條（XamlFiles.IsFileLink）。
+            //   以前照著連結讀，讀到 repo 外面的檔、再把讀不懂的那段印進 CI 的紀錄（自動安全審查抓到的）。
+            //   --config 是跑的人自己指的，照舊。
+            if (opts.Config is null && XamlA11y.Core.Xaml.XamlFiles.IsFileLink(path))
+            {
+                stderr.WriteLine($"{Text.Safe(path)} is a symbolic link; a config file inside the folder being checked is not followed (pass it with --config to use it)");
+                return null;
+            }
             var (loaded, problems) = A11yConfig.Load(path);
             if (problems.Count > 0)
             {
