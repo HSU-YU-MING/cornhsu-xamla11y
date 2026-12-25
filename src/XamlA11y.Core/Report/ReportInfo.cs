@@ -1,4 +1,5 @@
 using System.Globalization;
+using XamlA11y.Core.Xaml;
 
 namespace XamlA11y.Core.Report;
 
@@ -74,17 +75,8 @@ public sealed record ReportInfo(string Name, DateOnly Date, string? Commit = nul
 
     private static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null;
 
-    /// <summary>資料夾裡的檔案：一段一段看，中間有連結、沒有這個檔案都回 null。</summary>
-    internal static string? Inside(string folder, string relative)
-    {
-        var path = folder;
-        foreach (var part in relative.Split('/'))
-        {
-            path = Path.Combine(path, part);
-            if (IsLink(path)) return null;
-        }
-        return File.Exists(path) ? path : null;
-    }
+    /// <summary>資料夾裡的檔案：一段一段看，中間有連結、沒有這個檔案都回 null（<see cref="Links.Inside"/>）。</summary>
+    internal static string? Inside(string folder, string relative) => Links.Inside(folder, relative);
 
     /// <summary>gitdir、commondir 指到的資料夾。網路路徑、路上有連結的（跟出發點共同的那一段是使用者自己選的，不看）回空字串。</summary>
     internal static string Local(string from, string path)

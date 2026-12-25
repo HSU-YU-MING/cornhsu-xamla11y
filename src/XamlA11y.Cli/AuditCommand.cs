@@ -76,7 +76,9 @@ internal static class AuditCommand
                         var read = project.Docs.Select(d => d.File).ToHashSet(StringComparer.Ordinal);
                         // 同一個檔案、同一種元素變成「不知道」「不判」的：說不準是不是它
                         var vague = result.Judgements.Where(j => j.Verdict is Verdict.Blocked or Verdict.NotJudged).Select(j => (j.Check, j.File, j.Element.Name.LocalName)).ToHashSet();
-                        bool Gone(string file) => read.Contains(file) || !InsideRoot(opts.Root!, file) || !File.Exists(Path.Combine(opts.Root!, file));
+                        // 字串先擋（InsideRoot），再由外往內一段一段看有沒有連結，最後才問檔案在不在（Links.Inside）：
+                        // 中間某一段是連到 \\host\share 的連結時，直接 File.Exists 那一下就連出去了（自動安全審查第二輪）
+                        bool Gone(string file) => read.Contains(file) || !InsideRoot(opts.Root!, file) || Core.Xaml.Links.Inside(opts.Root!, file) is null;
                         var pruned = baseline.Prune(result.Findings, DateOnly.FromDateTime(DateTime.Now), (kind, file, element) =>
                             off.Contains(kind) || file.Length > 0 && file != "(class)" && !Gone(file)
                             || Kinds.Checks.Any(c => Kinds.CountedIn(c.Id).Any(k => k.Slug == kind) && vague.Contains((c.Id, file, element))));

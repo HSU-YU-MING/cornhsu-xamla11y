@@ -366,13 +366,14 @@ public sealed class SecurityScanTests
         Assert.NotEqual(2, f.Run("audit", f.Root, "--config", f.At("xamla11y.config.json")).Exit);
     }
 
-    [SymlinkFact]
+    [FolderLinkFact]
     public void A_scan_root_that_is_a_link_is_not_followed()
     {
         // F24：底下的資料夾一律不進連結，根這一層以前沒擋。
         using var outside = Kit.Bad();
         using var f = new Folder();
-        Directory.CreateSymbolicLink(f.At("App"), outside.Root);
+        using var link = new FolderLink(f.At("App"), outside.Root);
+        Assert.True(link.Made);
         var r = f.Run("audit", f.At("App"));
         Assert.Equal(2, r.Exit);
         Assert.Contains("symbolic link", r.Err, StringComparison.Ordinal);
@@ -394,6 +395,134 @@ public sealed class SecurityScanTests
         Assert.Null(new FileInfo(f.At("b.json")).LinkTarget);
     }
 
+    // ───────────────────────── 第二輪：路上的連結、別名的長度 ─────────────────────────
+
+    [FolderLinkFact]
+    public void A_project_file_behind_a_linked_folder_is_not_followed()
+    {
+        // 第二輪 1：給 .csproj／.xaml 的時候 Root 是推出來的，以前只有「給資料夾」那一支查連結。
+        using var outside = Kit.Bad().Add("App.csproj", "<Project/>");
+        using var f = new Folder();
+        using var link = new FolderLink(f.At("App"), outside.Root);
+        Assert.True(link.Made);
+        foreach (var given in new[] { f.At("App/App.csproj"), f.At("App/Main.xaml") })
+        {
+            var r = f.Run("audit", given);
+            Assert.Equal(2, r.Exit);
+            Assert.Contains("symbolic link or junction", r.Err, StringComparison.Ordinal);
+        }
+    }
+
+    [FolderLinkFact]
+    public void A_xaml_file_behind_a_linked_folder_under_the_project_is_not_followed()
+    {
+        // 第二輪 1：連結在專案資料夾**底下**。推出來的 Root（往上找到 .csproj 的那一層）本身不是連結，
+        // 所以只查 Root 抓不到；要查使用者給的那個路徑這一路。
+        using var outside = Kit.Bad();
+        using var f = new Folder().Add("proj/App.csproj", "<Project/>").Add("proj/Own.xaml", Kit.Window("<Button Content=\"Save\"/>"));
+        using var link = new FolderLink(f.At("proj/views"), outside.Root);
+        Assert.True(link.Made);
+        var r = f.Run("audit", f.At("proj/views/Main.xaml"));
+        Assert.Equal(2, r.Exit);
+        Assert.Contains("symbolic link or junction", r.Err, StringComparison.Ordinal);
+        Assert.Contains("views", r.Err, StringComparison.Ordinal);
+    }
+
+    [FolderLinkFact]
+    public void Pruning_does_not_look_through_a_linked_folder_in_a_baseline_key()
+    {
+        // 第二輪 2：鍵是 `lnk/M.xaml`，字串那一關過得去（沒有 ..、沒有根），以前接著就 File.Exists 穿過 lnk。
+        // 現在由外往內一段一段看，lnk 是連結 → 當成不在 → 拿掉。
+        using var outside = new Folder().Add("M.xaml", Kit.Window("<TextBox/>"));
+        using var f = new Folder().Add("r/M.xaml", Kit.Window("<TextBox x:Name=\"a\"/>"));
+        var root = f.At("r");
+        using var link = new FolderLink(f.At("r/lnk"), outside.Root);
+        Assert.True(link.Made);
+        f.Run("audit", root, "--write-baseline", f.At("b.json"));
+        var baseline = Baseline.Parse(File.ReadAllText(f.At("b.json")));
+        baseline.Known.Add("input-no-name|lnk/M.xaml|TextBox|z");
+        File.WriteAllText(f.At("b.json"), baseline.ToJson());
+        var r = f.Run("audit", root, "--baseline", f.At("b.json"), "--prune-baseline");
+        Assert.Contains("pruned 1 entries", r.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain(Baseline.Parse(File.ReadAllText(f.At("b.json"))).Known, k => k.Contains("lnk/", StringComparison.Ordinal));
+    }
+
+    [FolderLinkFact]
+    public void A_report_is_not_written_into_a_linked_folder()
+    {
+        // 第二輪 3：暫存檔再換上去只換得掉最後那一段；資料夾是連結的話，寫進去的是連結指的地方。
+        using var outside = new Folder();
+        using var f = Kit.Bad();
+        using var link = new FolderLink(f.At("out"), outside.Root);
+        Assert.True(link.Made);
+        foreach (var args in new[] { new[] { "--json", f.At("out/report.json") }, ["--write-baseline", f.At("out/b.json")] })
+        {
+            var r = f.Run(["audit", f.Root, .. args]);
+            Assert.Equal(2, r.Exit);
+            Assert.Contains("symbolic link or junction", r.Err, StringComparison.Ordinal);
+        }
+        Assert.Empty(Directory.GetFiles(outside.Root));
+        // 不是連結的資料夾照寫
+        Directory.CreateDirectory(f.At("real"));
+        Assert.Equal(1, f.Run("audit", f.Root, "--json", f.At("real/report.json")).Exit);
+        Assert.True(File.Exists(f.At("real/report.json")));
+    }
+
+    [FolderLinkFact]
+    public void A_backslash_path_is_split_before_it_touches_the_disk()
+    {
+        // 第二輪 5：Windows 也收 '\'。只切 '/' 的話 `sub\link\M.xaml` 是一段，中間的 link 沒人查，File.Exists 就穿過它。
+        using var outside = new Folder().Add("M.xaml", "x");
+        using var f = new Folder().Add("sub/own.txt", "x");
+        using var link = new FolderLink(f.At("sub/link"), outside.Root);
+        Assert.True(link.Made);
+        Assert.Null(Links.Inside(f.Root, "sub/link/M.xaml"));
+        Assert.Null(Links.Inside(f.Root, "sub\\link\\M.xaml"));
+        Assert.Equal(Path.Combine(f.Root, "sub", "own.txt"), Links.Inside(f.Root, "sub/own.txt"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/M.xaml")]
+    [InlineData("a//M.xaml")]
+    [InlineData("./M.xaml")]
+    [InlineData("a/../M.xaml")]
+    [InlineData("a/")]
+    public void A_relative_path_of_the_wrong_shape_is_refused(string relative)
+    {
+        // 第二輪 5：形狀不對的在碰磁碟之前就拒絕（檔案真的在也一樣）
+        using var f = new Folder().Add("M.xaml", "x").Add("a/M.xaml", "x");
+        Assert.Null(Links.Inside(f.Root, relative));
+    }
+
+    [Fact]
+    public void A_windows_relative_path_with_a_drive_or_a_root_is_refused()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var f = new Folder().Add("M.xaml", "x");
+        foreach (var relative in new[] { "C:M.xaml", "a\\..\\M.xaml", "\\M.xaml", "a\\\\M.xaml", "M.xaml:s" })
+            Assert.Null(Links.Inside(f.Root, relative));
+        Assert.NotNull(Links.Inside(f.Root, "M.xaml"));
+    }
+
+    [Fact]
+    public void One_long_alias_does_not_make_every_brace_look_far_ahead()
+    {
+        // 第二輪 4：別名是被掃的檔案定的。以前每一個 '{' 都往後看「最長的別名」那麼長找 ':'，
+        // 一個 n 字的別名配 n 個 '{' 就是 n²。現在遇到下一個 '{' 就停，而且 '{' 到 ':' 超過 256 字的不換。
+        // 兩個數字（50,000 → 200,000，CPU）：乾淨安靜 0.97～1.00、**變異在場 1.95～1.97**（改回「往後看最長的別名那麼長」）。加壓沒有另外量。
+        var growth = Kit.Growth(n =>
+        {
+            var xaml = $"<Window {Kit.Ns} xmlns:{new string('a', n)}=\"http://schemas.microsoft.com/winfx/2006/xaml\"><TextBlock Tag=\"{Many(n, _ => "{b")}\"/></Window>";
+            return () => SafeXml.Parse(xaml);
+        }, 50_000, times: 3, threadCpu: true);
+        NotQuadratic(growth, "50,000 字的別名配 50,000 個 '{'（→ 200,000）", "乾淨 0.97～1.00、變異 1.95～1.97");
+        // 剛好 256 字的照換，257 字的不換（真的專案的前綴是幾個字）
+        string Tag(int length) => (string)SafeXml.Parse($"<Window {Kit.Ns} xmlns:{new string('q', length)}=\"http://schemas.microsoft.com/winfx/2006/xaml\"><TextBlock Tag=\"{{{new string('q', length)}:Null}}\"/></Window>").Root!.Elements().Single().Attribute("Tag")!;
+        Assert.Equal("{x:Null}", Tag(SafeXml.MaxAliasLength));
+        Assert.Equal($"{{{new string('q', SafeXml.MaxAliasLength + 1)}:Null}}", Tag(SafeXml.MaxAliasLength + 1));
+    }
+
     [Fact]
     public void Fix_writes_the_file_it_read_not_one_rebuilt_from_the_shown_name()
     {
@@ -406,5 +535,75 @@ public sealed class SecurityScanTests
         Assert.Equal(0, r.Exit);
         Assert.Equal(original, File.ReadAllText(f.At("Main.xaml")));
         Assert.Contains("LabeledBy", File.ReadAllText(f.At("a/b/..\\..\\Main.xaml")), StringComparison.Ordinal);
+    }
+}
+
+/// <summary>
+/// 建資料夾連結：先試符號連結；Windows 上沒有權限（沒開開發人員模式）就改用 junction —— junction 不需要權限，
+/// 而這支工具把兩種都當連結（<see cref="Links"/> 只看 LinkTarget，junction 也有）。所以這幾條在這台機器上真的會跑。
+/// </summary>
+internal sealed class FolderLink : IDisposable
+{
+    private readonly string _path;
+
+    /// <summary>建一個；<see cref="Made"/> 說建成了沒。要在放它的 <see cref="Folder"/> 之後宣告（先拆掉它）：
+    /// Windows 上整棵樹一起刪的時候碰到 junction 會被拒絕存取，單獨刪 junction 就可以（實測）。</summary>
+    public FolderLink(string link, string target)
+    {
+        _path = Path.GetFullPath(link);
+        Made = Make(_path, target);
+    }
+
+    public bool Made { get; }
+
+    public void Dispose()
+    {
+        try { if (new FileInfo(_path).LinkTarget is not null) Directory.Delete(_path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    public static bool Make(string link, string target)
+    {
+        // 斜線要先換成系統的：mklink 把 `sub/link` 的 `/link` 當成參數
+        link = Path.GetFullPath(link);
+        target = Path.GetFullPath(target);
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (!OperatingSystem.IsWindows()) return false;
+        var start = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var a in new[] { "/c", "mklink", "/J", link, target }) start.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(start)!;
+        p.StandardOutput.ReadToEnd();
+        p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        return p.ExitCode == 0 && new DirectoryInfo(link).LinkTarget is not null;
+    }
+}
+
+/// <summary>建得出資料夾連結（符號連結或 junction）才跑。</summary>
+internal sealed class FolderLinkFactAttribute : FactAttribute
+{
+    private static readonly string? Why = Probe();
+
+    public FolderLinkFactAttribute()
+    {
+        if (Why is not null) Skip = "cannot create a folder link on this machine (" + Why + "); not checked here";
+    }
+
+    private static string? Probe()
+    {
+        var dir = Directory.CreateTempSubdirectory("xamla11y-folderlink-probe-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir.FullName, "a"));
+            using var link = new FolderLink(Path.Combine(dir.FullName, "b"), Path.Combine(dir.FullName, "a"));
+            return link.Made ? null : "neither a symbolic link nor a junction";
+        }
+        finally { try { dir.Delete(true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 }
