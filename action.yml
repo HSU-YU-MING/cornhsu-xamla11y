@@ -155,9 +155,12 @@ runs:
     - name: Run audit
       id: audit
       shell: bash
-      working-directory: ${{ inputs.working-directory }}
+      # ⚠ 刻意不寫 working-directory:（2026-12-26，照 XamlContrast 2.6.1）。寫了的話 runner 在跑這段腳本**之前**就切進那個資料夾 ——
+      #   PR 可以把那個資料夾（或它上面任何一層）換成連結，runner 在任何檢查之前就跟過去了：連結指到網路分享時，
+      #   Windows runner 已經連出去、交出憑證。所以這一步從 workspace 開始跑，下面逐層查過連結才自己 cd 進去
       env:
         XA_ROOT: ${{ inputs.root }}
+        XA_WORKDIR: ${{ inputs.working-directory }}
         XA_CONFIG: ${{ inputs.config }}
         XA_BASELINE: ${{ inputs.baseline }}
         XA_FAIL_ON: ${{ inputs.fail-on }}
@@ -165,6 +168,50 @@ runs:
         XA_SARIF: ${{ inputs.sarif }}
       run: |
         set +e
+        # working-directory 路上有連結：PR 可以把那個資料夾換成連結，整次稽核就從連結的目標開始，
+        # 而 CLI 啟動時目前目錄已經是解析過的路徑，看不出來 —— 所以在這裡、從 workspace 往內逐層問 -L（不跟著連結；Git Bash 也認 junction）。
+        # 拒絕（exit 2）：不跑稽核、exit=2 交給最後的 Enforce gate，中間那幾步照「CLI exit 2、沒有報告」的路走
+        # （留言、註記、SARIF 都是看不到報告檔就跳過，上傳是 if-no-files-found: ignore）。
+        # 排在 ::stop-commands:: 之前，註記才會生效；內容是固定字串加一個路徑。
+        # 路徑逐段照字面走：''、. 略過，.. 退一層 —— 退之前走過的每一段在 workspace 裡都已確認不是連結，所以照字面退一層就是實際那一層。
+        # 絕對路徑（workflow 裡寫 github.workspace 加 /app 是常見寫法）從它自己的根開始走；不論怎麼寫，只要走到的那一段落在
+        # workspace 裡就問 -L（外面是跑的機器自己的，不歸被稽核的分支管）。Windows、macOS 的路徑不分大小寫，比前綴時也不分。
+        # 整段照 XamlContrast 的 action.yml（F205），改一邊要看另一邊
+        if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -n "$XA_WORKDIR" ]; then
+          fold() { case "${RUNNER_OS:-}" in Windows|macOS) printf '%s' "$1" | tr '[:upper:]' '[:lower:]' ;; *) printf '%s' "$1" ;; esac; }
+          ws=${GITHUB_WORKSPACE//\\//}
+          while [ "${ws//\/\//}" != "$ws" ]; do ws=${ws//\/\//\/}; done
+          ws=${ws%/}; wsf=$(fold "$ws")
+          wd=${XA_WORKDIR//\\//}
+          # Git Bash 的 /d/a/… 與 runner 給的 D:\a\… 是同一個地方
+          if [ "${RUNNER_OS:-}" = "Windows" ]; then case "$wd" in /[A-Za-z]|/[A-Za-z]/*) wd="${wd:1:1}:${wd:2}" ;; esac; fi
+          case "$wd" in
+            [A-Za-z]:*) p=${wd%%/*}; [ "$p" = "$wd" ] && rest= || rest=${wd#*/} ;;
+            /*) p=; rest=$wd ;;
+            *) p=$ws; rest=$wd ;;
+          esac
+          IFS='/' read -ra parts <<< "$rest"
+          for part in "${parts[@]}"; do
+            case "$part" in
+              ''|.) continue ;;
+              ..) p=${p%/*}; continue ;;
+            esac
+            p="$p/$part"
+            pf=$(fold "$p")
+            case "$pf" in "$wsf"/*) ;; *) continue ;; esac
+            if [ -L "$p" ]; then
+              echo "::error title=XamlA11y::working-directory goes through a symbolic link or junction (${p:$((${#ws} + 1))}) — the audit does not follow links; give the real folder as working-directory"
+              echo "exit=2" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+        fi
+        # 查完才進去（見這一步開頭的註解）。進不去（資料夾不存在）跟連結一樣走 exit=2，交給最後的 Enforce gate
+        if [ -n "$XA_WORKDIR" ] && ! cd -- "$XA_WORKDIR"; then
+          echo "::error title=XamlA11y::working-directory does not exist or cannot be entered"
+          echo "exit=2" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         args=(--json "$RUNNER_TEMP/xamla11y-report.json")
         # Markdown 報告：PR 留言與 artifact 用（comment: false 也照產，artifact 裡看得到總覽）
         args+=(--md "$RUNNER_TEMP/xamla11y-report.md" --html "$RUNNER_TEMP/xamla11y-report.html")
