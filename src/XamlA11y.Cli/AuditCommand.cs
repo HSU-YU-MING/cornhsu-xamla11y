@@ -23,6 +23,8 @@ internal static class AuditCommand
         { stderr.WriteLine("--write-baseline only writes the baseline; run again for the reports"); return 2; }
         if (opts.PruneBaseline && opts.Baseline is null) { stderr.WriteLine("--prune-baseline needs --baseline <file>"); return 2; }
         if (opts.Only.Count > 0 && (opts.WriteBaseline is not null || opts.PruneBaseline)) { stderr.WriteLine("--only looks at a part of the project; write or prune the baseline for all of it"); return 2; }
+        // ⚠ 先問連結、再問在不在（File.Exists 已經照著連結去看了）。Setup.LinkedInput 那段註解：範圍裡的連結 exit 2，外面的照跟
+        if (opts.Baseline is not null && Setup.LinkedInput("--baseline", opts.Baseline, [opts.Root!]) is { } linked) { stderr.WriteLine(linked); return 2; }
         if (opts.Baseline is not null && !File.Exists(opts.Baseline)) { stderr.WriteLine($"baseline not found: {Text.Safe(opts.Baseline)}"); return 2; }
 
         if (OverwritesItself(opts) is { } clash) { stderr.WriteLine(Text.Safe(clash)); return 2; }
@@ -47,10 +49,15 @@ internal static class AuditCommand
         {
             // 什麼都沒看到的時候寫出一份空的 baseline，等於替「沒檢查」蓋章
             if (Trust.Why(result, double.Epsilon, lang) is { } empty) { stderr.WriteLine(empty); stderr.WriteLine("baseline not written"); return 3; }
-            if (!TryWrite(opts.WriteBaseline, Baseline.From(result.Findings, DateOnly.FromDateTime(DateTime.Now)).ToJson(), stderr)) return 2;
+            var written = Baseline.From(result.Findings, DateOnly.FromDateTime(DateTime.Now)).ToJson();
+            if (!TryWrite(opts.WriteBaseline, written, stderr)) return 2;
             stdout.WriteLine(lang.T($"wrote baseline with {result.Findings.Count} known finding(s) → {Text.Safe(opts.WriteBaseline)}", $"寫好 baseline，記下 {result.Findings.Count} 筆已知的 → {Text.Safe(opts.WriteBaseline)}"));
+            // 照著接下去跑會是 exit 2（--baseline 有上限）：現在就講，跟下面 exit 3 那句同一個理由
+            if (System.Text.Encoding.UTF8.GetByteCount(written) > Baseline.MaxBytes)
+                stderr.WriteLine(lang.T($"note: this baseline is larger than {Baseline.MaxBytes / 1024 / 1024} MiB, so --baseline will refuse it (exit 2). Turn off the kinds you do not gate on in the config file's rules, or give each part of the project its own root folder and baseline.",
+                    $"注意：這份 baseline 超過 {Baseline.MaxBytes / 1024 / 1024} MiB，--baseline 會拒絕讀它（exit 2）。在設定檔的 rules 關掉不擋的種類，或把專案分成幾個根資料夾、各用一份 baseline。"));
             // 照著接下去跑會是 exit 3：現在就講
-            if (Trust.Why(result, opts.MinCoverage, lang) is { } soon)
+            if (Trust.Why(result, opts.MinCoverage, lang, opts.MinCoverageFromConfig) is { } soon)
                 stderr.WriteLine(lang.T($"note: a run with this baseline exits 3: {Text.Safe(soon)}. Declare the controls it does not know with treatAs, or lower --min-coverage.", $"注意：用這份 baseline 跑會是 exit 3：{Text.Safe(soon)}。用 treatAs 說明它不認得的控制項，或調低 --min-coverage。"));
             return 0;
         }
@@ -62,18 +69,23 @@ internal static class AuditCommand
         {
             try
             {
-                var baseline = Baseline.Parse(File.ReadAllText(opts.Baseline));
+                // 有上限（Baseline.MaxBytes）：以前整份 ReadAllText，連到 /dev/zero 就讀到行程死掉（資安掃描 F103）
+                var baseline = Baseline.Load(opts.Baseline);
                 (reported, baselined, stale) = baseline.Split(result.Findings);
                 if (opts.Only.Count > 0) stale = 0;      // 別的檔案的沒有看
                 if (opts.PruneBaseline && stale > 0)
                 {
                     // 看不到不等於修好：不可信、一筆都對不上的時候不動它
-                    if (Trust.Why(result, opts.MinCoverage, lang) is { } unsure) { stderr.WriteLine(lang.T("baseline not pruned: ", "baseline 沒有動：") + Text.Safe(unsure)); }
+                    if (Trust.Why(result, opts.MinCoverage, lang, opts.MinCoverageFromConfig) is { } unsure) { stderr.WriteLine(lang.T("baseline not pruned: ", "baseline 沒有動：") + Text.Safe(unsure)); }
                     else if (baselined == 0) { stderr.WriteLine(lang.T("baseline not pruned: none of its entries match (written for another root folder?)", "baseline 沒有動：一筆都對不上（是不是在別的資料夾寫的？）")); }
                     else
                     {
                         var off = Kinds.All.Where(k => auditOptions.SeverityOf(k) == Severity.Off).Select(k => k.Slug).ToHashSet(StringComparer.Ordinal);
-                        var read = project.Docs.Select(d => d.File).ToHashSet(StringComparer.Ordinal);
+                        // 「讀過」= 規則真的跑過的檔：WPF 之外，WinUI／UWP、Avalonia、.NET MAUI 的檔也跑規則、也報 finding。
+                        // ⚠ 以前只數 project.Docs（WPF），那三種檔的條目只要檔還在就永遠清不掉 —— 修好又改回來的那一筆
+                        //   會被舊的條目當成已知債蓋住（資安掃描第三段 C12）。只點名、不跑規則的（Xamarin.Forms）照舊不算。
+                        var read = project.Docs.Concat(project.NamesOnlyDocs).Concat(project.AvaloniaDocs).Concat(project.MauiDocs)
+                            .Select(d => d.File).ToHashSet(StringComparer.Ordinal);
                         // 同一個檔案、同一種元素變成「不知道」「不判」的：說不準是不是它
                         var vague = result.Judgements.Where(j => j.Verdict is Verdict.Blocked or Verdict.NotJudged).Select(j => (j.Check, j.File, j.Element.Name.LocalName)).ToHashSet();
                         // 字串先擋（InsideRoot），再由外往內一段一段看有沒有連結，最後才問檔案在不在（Links.Inside）：
@@ -97,7 +109,7 @@ internal static class AuditCommand
 
         // ── 結論 ──
         // ⚠ 「結果不可信」排在「有沒有 finding」前面：只看到三成就說「沒問題」是謊報健康
-        var why = Trust.Why(result, opts.MinCoverage, lang);
+        var why = Trust.Why(result, opts.MinCoverage, lang, opts.MinCoverageFromConfig);
         var blocking = reported.Count(f => f.Severity >= opts.FailOn);
         var exit = why is not null ? 3 : blocking > 0 ? 1 : 0;
 

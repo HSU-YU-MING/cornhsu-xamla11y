@@ -59,7 +59,7 @@ internal static class FixCommand
             return full;
         }
         FixPlan plan;
-        try { plan = Fixer.Plan(replaced => setup.LoadProject(opts, replaced), f => File.ReadAllBytes(PathOf(f)), setup.Audit, opts.Guess, only); }
+        try { plan = Fixer.Plan(replaced => setup.LoadProject(opts, replaced, labelNames: true), f => File.ReadAllBytes(PathOf(f)), setup.Audit, opts.Guess, only); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { stderr.WriteLine(Text.Safe(ex.Message)); return 2; }
 
         stdout.WriteLine(lang.T($"xamla11y fix — {plan.Edits.Count} change(s) in {plan.Files.Count} file(s)", $"xamla11y fix：{plan.Files.Count} 個檔案，{plan.Edits.Count} 處可以改"));

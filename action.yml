@@ -27,11 +27,11 @@ inputs:
     required: false
     default: ''
   config:
-    description: 'Path to xamla11y.config.json (default: the file inside root)'
+    description: 'Path to xamla11y.config.json (default: the file inside root). Read through no symbolic link or junction that sits inside the checkout, root or working directory: such a path stops the run (exit 2)'
     required: false
     default: ''
   baseline:
-    description: 'Path to a baseline file (ratchet mode: only findings outside it are reported; the file must be committed to the repo)'
+    description: 'Path to a baseline file (ratchet mode: only findings outside it are reported; the file must be committed to the repo, as a real file: a symbolic link or junction on the way to it inside the checkout, root or working directory stops the run with exit 2)'
     required: false
     default: ''
   fail-on:
@@ -171,7 +171,8 @@ runs:
         [ "$XA_SARIF" = "true" ] && args+=(--sarif "$RUNNER_TEMP/xamla11y.sarif")
         [ -n "$XA_CONFIG" ]   && args+=(--config "$XA_CONFIG")
         [ -n "$XA_BASELINE" ] && args+=(--baseline "$XA_BASELINE")
-        # 空白就不傳，交給 config（沒有就是內建預設）—— 旗標 > config > 預設
+        # 空白就不傳。fail-on 落到內建的 fail（設定檔**沒有** fail-on 這一格）；min-coverage 交給設定檔的 minCoverage，
+        # 沒寫才是 60 —— 旗標 > config > 預設，只有 min-coverage 有中間那一層
         [ -n "$XA_FAIL_ON" ]  && args+=(--fail-on "$XA_FAIL_ON")
         [ -n "$XA_MIN_COVERAGE" ] && args+=(--min-coverage "$XA_MIN_COVERAGE")
         # ⚠ root 放在 -- 後面：之後的字一律是位置參數，以 - 開頭也不會被當成旗標

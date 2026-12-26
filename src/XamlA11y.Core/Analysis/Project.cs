@@ -71,7 +71,9 @@ public sealed partial class Project
     private readonly Dictionary<string, HashSet<string>> _versions = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="replaced">這些檔案（相對路徑）用這個內容，不讀硬碟上的（自動修先在記憶體裡驗）。</param>
-    public static Project Load(string root, IReadOnlyList<string> exclude, IReadOnlyDictionary<string, string>? treatAs = null, IReadOnlyDictionary<string, string>? replaced = null)
+    /// <param name="labelNames">收專案 C# 裡以 Label 結尾的名字（<see cref="CodeNamesLabel"/>）。只有自動修用得到；
+    ///   <c>audit</c>、<c>walk</c> 不收，那段比對就不會跑在被稽核的 C# 上。</param>
+    public static Project Load(string root, IReadOnlyList<string> exclude, IReadOnlyDictionary<string, string>? treatAs = null, IReadOnlyDictionary<string, string>? replaced = null, bool labelNames = true)
     {
         var gaps = new ScanGaps();
         var files = XamlFiles.Enumerate(root, XamlFiles.XamlExtensions, exclude, gaps);
@@ -146,6 +148,7 @@ public sealed partial class Project
             Themes = FindThemes(list, rels, appDirs),
             Gaps = gaps,
         };
+        if (labelNames) project._labelNames = new(StringComparer.OrdinalIgnoreCase);
         var mentioned = project.ReadClasses(root, exclude);
         project.Link(mentioned);
         return project;
@@ -275,6 +278,7 @@ public sealed partial class Project
             FilesScanned = list.Count,
             TreatAs = treatAs ?? new Dictionary<string, string>(),
             Themes = FindThemes(list, [.. list.Select(l => l.File)], []),
+            _labelNames = new(StringComparer.OrdinalIgnoreCase),     // 沒有 C#：跟以前一樣是空的
         };
         project.Link(new HashSet<string>());
         return project;
@@ -456,8 +460,8 @@ public sealed partial class Project
                 var code = CSharp.Strip(text, keepStrings: false);
                 if (code.Contains("IsEnabled", StringComparison.Ordinal) || code.Contains("Visibility", StringComparison.Ordinal))
                     foreach (Match m in OpensRegex().Matches(code)) _codeOpens.Add((m.Groups["n"].Value, m.Groups["p"].Value));
-                if (code.Contains("abel", StringComparison.Ordinal))
-                    foreach (Match m in LabelNameRegex().Matches(code)) _labelNames.Add(m.Value);
+                if (_labelNames is { } labels && code.Contains("abel", StringComparison.Ordinal))
+                    foreach (Match m in LabelNameRegex().Matches(code)) labels.Add(m.Value);
                 built.Add((file, code));
                 _wpfGlobalUsing |= code.Contains("global using System.Windows", StringComparison.Ordinal) && !code.Contains("global using System.Windows.Forms", StringComparison.Ordinal);
                 try { Code.Read(code); }
@@ -761,10 +765,13 @@ public sealed partial class Project
         Styles.ChainsOf(e).Any(c => c.Styles.Any(s => s.OwnTriggerProperties.Contains(property)));
 
     private readonly HashSet<(string, string)> _codeOpens = [];
-    private readonly HashSet<string> _labelNames = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>null = 載入時沒要（<c>labelNames: false</c>）。</summary>
+    private HashSet<string>? _labelNames;
 
     /// <summary>專案的 C# 裡有叫這個名字的東西（自動修要取的名字一律以 Label 或 Label＋數字結尾）。</summary>
-    public bool CodeNamesLabel(string name) => _labelNames.Contains(name);
+    /// <remarks>⚠ 沒收的專案問它就丟例外，不回 false：回 false 會讓自動修取到一個跟 C# 撞名的名字。</remarks>
+    public bool CodeNamesLabel(string name) =>
+        (_labelNames ?? throw new InvalidOperationException("this project was loaded without labelNames")).Contains(name);
 
     /// <summary>ToolTipService.SetToolTip(btn, …)。</summary>
     public bool CodeTips(XElement e)
@@ -1113,6 +1120,12 @@ public sealed partial class Project
         var files = new List<string>();
         try
         {
+            // ⚠ 排除清單刻意是空的（--exclude 與設定檔的 exclude 都不套）：exclude 說的是「哪些 XAML 不判」，
+            //   不是「哪些專案檔不算」。這裡回答的是「被判的 XAML 跑在哪一版函式庫上」，而呼叫端要**每一個**找到的版本都是量過的那一版
+            //   才照表判。版本常寫在別的資料夾（另一個專案檔、Directory.Packages.props），所以看整個 repo；
+            //   套上 exclude 的話，排掉一個裝了別的版本的資料夾，那個版本就從答案裡消失、沒量過的版本被照表判
+            //   （2026-12-26 資安掃描第三段把這一行列成「跟 XAML 不一致」，答案是刻意的）。
+            //   連結照樣不跟（Enumerate 自己擋）。
             foreach (var ext in (ReadOnlySpan<string>)[".csproj", ".vbproj", ".props", ".targets", ".config"])
                 files.AddRange(XamlFiles.Enumerate(Root, ext, [])
                     .Where(f => ext != ".config" || Path.GetFileName(f).Equals("packages.config", StringComparison.OrdinalIgnoreCase)));
