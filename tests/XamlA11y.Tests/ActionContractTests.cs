@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace XamlA11y.Tests;
@@ -146,6 +147,213 @@ public class ActionContractTests
         var release = Read(".github/workflows/release.yml");
         Assert.Equal(2, Regex.Matches(release, Regex.Escape("-p:Version=\"$XA_VERSION\"")).Count);   // build 與 pack
         Assert.Equal(3, Regex.Matches(release, Regex.Escape("XA_VERSION: ${{ steps.version.outputs.version }}")).Count);
+    }
+
+    /// <summary>
+    /// working-directory 路上有連結（2026-12-26，照 XamlContrast 2.6.1 的 F205）：PR 可以把那個資料夾（或上面任何一層）換成連結，
+    /// 整次稽核就從連結的目標開始，而 CLI 啟動時目前目錄已經是解析過的路徑，看不出來 —— 所以只有 Action 這一格查得到。
+    /// 拒絕：step 自己不失敗、exit=2 交給最後的 Enforce gate；註記要在 ::stop-commands:: 之前才會生效。
+    /// </summary>
+    [FolderLinkFact]
+    public void AWorkingDirectoryThroughALinkIsRefusedBeforeTheAuditRuns()
+    {
+        const string Error = "::error title=XamlA11y::working-directory goes through a symbolic link or junction (app)";
+        var linked = RunStep("Run audit", new() { ["working-directory"] = "app/sub" }, prepareTemp: temp =>
+        {
+            var workspace = Path.GetDirectoryName(temp)!;
+            Directory.CreateDirectory(Path.Combine(workspace, "real", "sub"));
+            Assert.True(FolderLink.Make(Path.Combine(workspace, "app"), Path.Combine(workspace, "real")), "could not create a folder link");
+        });
+        Assert.True(linked.Exit == 0, linked.ToString());   // step 自己不失敗：exit=2 交給最後的 Enforce gate
+        Assert.Contains(Error, linked.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("::stop-commands::", linked.Stdout, StringComparison.Ordinal);   // 稽核根本沒跑
+        Assert.Equal("", linked.Calls);
+        Assert.Equal("exit=2\n", linked.Output);
+
+        var real = RunStep("Run audit", new() { ["working-directory"] = "app/sub" }, prepareTemp: temp =>
+            Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(temp)!, "app", "sub")));
+        Assert.DoesNotContain("::error", real.Stdout, StringComparison.Ordinal);
+        Assert.Equal("exit=0\n", real.Output);
+
+        var dot = RunStep("Run audit");   // 預設 "."
+        Assert.DoesNotContain("::error", dot.Stdout, StringComparison.Ordinal);
+        Assert.Equal("exit=0\n", dot.Output);
+    }
+
+    /// <summary>
+    /// working-directory 寫成 workspace 底下的絕對路徑（github.workspace 加 /app）也要查；Windows 上前綴不分大小寫。
+    /// 照字面比前綴會被 ..、重複斜線繞過，所以逐段走、.. 退一層（XamlContrast 提交後的安全審查抓了兩輪，這裡一開始就照最後那一版）。
+    /// </summary>
+    [FolderLinkFact]
+    public void AnAbsoluteWorkingDirectoryInsideTheWorkspaceIsCheckedToo()
+    {
+        using var ws = new Folder();
+        Directory.CreateDirectory(Path.Combine(ws.Root, "real", "sub"));
+        using var link = new FolderLink(Path.Combine(ws.Root, "app"), Path.Combine(ws.Root, "real"));
+        Assert.True(link.Made, "could not create a folder link");
+        var abs = Path.Combine(ws.Root, "app", "sub");
+        var env = new Dictionary<string, string> { ["GITHUB_WORKSPACE"] = ws.Root };
+        if (OperatingSystem.IsWindows()) { env["RUNNER_OS"] = "Windows"; abs = abs.ToUpperInvariant(); }
+
+        var linked = RunStep("Run audit", new() { ["working-directory"] = abs }, jobEnv: env);
+        Assert.Contains("::error title=XamlA11y::working-directory goes through a symbolic link or junction (app)", linked.Stdout,
+            StringComparison.OrdinalIgnoreCase);   // 路徑照輸入的寫法印（Windows 上那一段是大寫）
+        Assert.Equal("exit=2\n", linked.Output);
+
+        // 照字面寫得不一樣、走到的是同一個連結：.. 繞回來、重複的斜線、. 那一段
+        foreach (var shape in new[] { "real/../app/sub", "real//..//app//sub", "./app/./sub", Path.Combine(ws.Root, "real", "..", "app", "sub") })
+        {
+            var r = RunStep("Run audit", new() { ["working-directory"] = shape }, jobEnv: env);
+            Assert.True(r.Output == "exit=2\n", $"{shape}:\n{r}");
+        }
+
+        var real = RunStep("Run audit", new() { ["working-directory"] = Path.Combine(ws.Root, "real", "sub") }, jobEnv: env);
+        Assert.DoesNotContain("::error", real.Stdout, StringComparison.Ordinal);
+        Assert.Equal("exit=0\n", real.Output);
+
+        using var elsewhere = new Folder();   // 真的在 workspace 外面：不歸這一格管
+        var outside = RunStep("Run audit", new() { ["working-directory"] = elsewhere.Root }, jobEnv: env);
+        Assert.Equal("exit=0\n", outside.Output);
+    }
+
+    /// <summary>
+    /// step 寫了 `working-directory:` 的話，runner 在腳本開始之前就切進那個資料夾，上面那道連結檢查變成「先用、後查」
+    /// （連結指到網路分享時，Windows runner 在檢查之前就連出去了；XamlContrast 2.6.0 發版後的自動安全審查抓到的）。
+    /// 這裡的 harness 不照 `working-directory:` 切資料夾，所以先後在行為上跑不出差別 —— 只能釘住寫法：
+    /// Run audit 不准有那一行，資料夾由腳本在檢查之後自己 cd 進去。
+    /// </summary>
+    [Fact]
+    public void TheAuditStepEntersTheWorkingDirectoryOnlyAfterTheLinkCheck()
+    {
+        Assert.DoesNotMatch(new Regex(@"^      working-directory:", RegexOptions.Multiline), Step("Run audit"));
+        var script = RunScript("Run audit");
+        var check = script.IndexOf("if [ -L \"$p\" ]", StringComparison.Ordinal);
+        var enter = script.IndexOf("cd -- \"$XA_WORKDIR\"", StringComparison.Ordinal);
+        Assert.True(check > 0 && enter > check, "the cd into working-directory must come after the link walk");
+
+        string? pwd = null;
+        var real = RunStep("Run audit", new() { ["working-directory"] = "app/sub" },
+            prepareTemp: temp => Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(temp)!, "app", "sub")),
+            inspectTemp: temp => pwd = File.ReadAllText(Path.Combine(temp, "xa-pwd")).Trim());
+        Assert.Equal("exit=0\n", real.Output);
+        Assert.EndsWith("/app/sub", pwd, StringComparison.Ordinal);   // 稽核照舊在 working-directory 裡跑
+
+        var missing = RunStep("Run audit", new() { ["working-directory"] = "no/such/folder" });
+        Assert.True(missing.Exit == 0, missing.ToString());   // 同連結那一格：step 不失敗，exit=2 交給 Enforce gate
+        Assert.Contains("::error title=XamlA11y::working-directory does not exist or cannot be entered", missing.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("::stop-commands::", missing.Stdout, StringComparison.Ordinal);
+        Assert.Equal("exit=2\n", missing.Output);
+    }
+
+    /// <summary>一個 step（`    - name: …`）到下一個 step 之間的內容。</summary>
+    private static string Step(string name)
+    {
+        var m = Regex.Match(Read("action.yml"), $@"^    - name: {Regex.Escape(name)}\n(?<body>(?:(?!    - name: ).*\n)*)", RegexOptions.Multiline);
+        Assert.True(m.Success, $"action.yml has no step `{name}`");
+        return m.Groups["body"].Value;
+    }
+
+    /// <summary>step 的 `run: |` 內容（去掉 8 格縮排）。</summary>
+    private static string RunScript(string step)
+    {
+        var m = Regex.Match(Step(step), @"^      run: \|\n(?<body>(?:(?:        .*)?\n)*)", RegexOptions.Multiline);
+        Assert.True(m.Success, $"step `{step}` has no run: | block");
+        return string.Join("\n", m.Groups["body"].Value.Split('\n').Select(l => l.Length >= 8 ? l[8..] : l.TrimStart()));
+    }
+
+    /// <summary>action.yml 每個 input 的預設值（沒寫是空字串）。</summary>
+    private static Dictionary<string, string> InputDefaults()
+    {
+        var yaml = Read("action.yml");
+        var block = yaml[yaml.IndexOf("inputs:", StringComparison.Ordinal)..yaml.IndexOf("\nruns:", StringComparison.Ordinal)];
+        var result = new Dictionary<string, string>();
+        string? current = null;
+        foreach (var line in block.Split('\n'))
+        {
+            if (Regex.Match(line, @"^  ([a-z][a-z-]*):\s*$") is { Success: true } input) result[current = input.Groups[1].Value] = "";
+            else if (current is not null && Regex.Match(line, @"^    default:\s*'(.*)'\s*$") is { Success: true } d) result[current] = d.Groups[1].Value;
+        }
+        return result;
+    }
+
+    /// <summary>bash：Linux/macOS 用 PATH 上的；Windows 用 Git Bash（從 PATH 上的 git.exe 反推，避開 System32 的 WSL 啟動器）。照 XamlContrast。</summary>
+    private static string BashPath()
+    {
+        if (!OperatingSystem.IsWindows()) return "bash";
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            if (File.Exists(Path.Combine(dir, "git.exe")))
+                foreach (var relative in new[] { @"..\bin", "", @"..\..\bin" }) // Git\cmd、Git\bin、Git\mingw64\bin
+                    if (Path.GetFullPath(Path.Combine(dir, relative, "bash.exe")) is var bash && File.Exists(bash)) return bash;
+        var fallback = Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? @"C:\Program Files", "Git", "bin", "bash.exe");
+        return File.Exists(fallback) ? fallback : throw new InvalidOperationException("Git Bash not found; this test needs it");
+    }
+
+    private sealed record StepRun(int Exit, string Stdout, string Stderr, string Output, string Calls)
+    {
+        public override string ToString() => $"exit {Exit}\n--- stdout\n{Stdout}\n--- stderr\n{Stderr}\n--- calls\n{Calls}";
+    }
+
+    /// <summary>
+    /// 用 runner 的方式（bash -eo pipefail）跑一個 step 的 run 區塊（照 XamlContrast 的 harness）。env 照那個 step 的 env: 區塊給：
+    /// 沒指定的 input 用 action.yml 的預設值。xamla11y 換成 stub：參數一行一筆記到 $RUNNER_TEMP/calls、目前目錄記到 $RUNNER_TEMP/xa-pwd、回 0。
+    /// workspace 是一個新的暫存資料夾（GITHUB_WORKSPACE 與 bash 的起始目錄），$RUNNER_TEMP 是它底下的 _temp。
+    /// ⚠ harness 不照 step 的 `working-directory:` 切資料夾 —— 所以那一行在不在由 <see cref="TheAuditStepEntersTheWorkingDirectoryOnlyAfterTheLinkCheck"/> 看寫法。
+    /// <paramref name="jobEnv"/>：呼叫端在 workflow／job 層設的環境變數（composite 的 step 會繼承）。
+    /// <paramref name="inspectTemp"/>：bash 結束之後、暫存目錄刪掉之前看一眼 $RUNNER_TEMP。
+    /// </summary>
+    private static StepRun RunStep(string step, Dictionary<string, string>? inputs = null, Action<string>? prepareTemp = null,
+        Action<string>? inspectTemp = null, Dictionary<string, string>? jobEnv = null)
+    {
+        var values = InputDefaults();
+        foreach (var (k, v) in inputs ?? []) values[k] = v;
+
+        using var dir = new Folder();
+        try
+        {
+            string Unix(string p) => p.Replace('\\', '/');
+            var temp = Directory.CreateDirectory(Path.Combine(dir.Root, "_temp")).FullName;
+            var output = Path.Combine(temp, "github_output");
+            File.WriteAllText(output, "");
+            const string Stub = """
+                xamla11y() { printf '%s|' "$@" >> "$RUNNER_TEMP/calls"; printf '\n' >> "$RUNNER_TEMP/calls"; pwd > "$RUNNER_TEMP/xa-pwd"; return 0; }
+
+                """;
+            var script = Path.Combine(temp, "step.sh");
+            File.WriteAllText(script, Stub + RunScript(step));
+            prepareTemp?.Invoke(temp);
+
+            var psi = new ProcessStartInfo(BashPath())
+            {
+                WorkingDirectory = dir.Root,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8, // 中文 Windows 的預設是 Big5
+                StandardErrorEncoding = System.Text.Encoding.UTF8,
+                UseShellExecute = false,
+            };
+            foreach (var a in new[] { "--noprofile", "--norc", "-eo", "pipefail", Unix(script) }) psi.ArgumentList.Add(a);
+            psi.Environment["RUNNER_TEMP"] = Unix(temp);
+            psi.Environment["GITHUB_OUTPUT"] = Unix(output);
+            psi.Environment["HOME"] = Unix(dir.Root);
+            psi.Environment["GITHUB_WORKSPACE"] = dir.Root; // 跑測試的 runner 自己的那個不能漏進來
+            foreach (var (k, v) in jobEnv ?? []) psi.Environment[k] = v;
+            foreach (Match m in Regex.Matches(Step(step), @"^        (?<v>[A-Z_]+): \$\{\{ inputs\.(?<i>[a-z-]+) \}\}$", RegexOptions.Multiline))
+                psi.Environment[m.Groups["v"].Value] = values[m.Groups["i"].Value];
+            using var p = Process.Start(psi)!;
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            Assert.True(p.WaitForExit(30_000), "bash did not finish within 30 seconds");
+            inspectTemp?.Invoke(temp);
+            var calls = Path.Combine(temp, "calls");
+            return new StepRun(p.ExitCode, stdout.Result, stderr.Result, File.ReadAllText(output).Replace("\r\n", "\n"),
+                File.Exists(calls) ? File.ReadAllText(calls).Replace("\r\n", "\n") : "");
+        }
+        finally
+        {
+            // Windows 上整棵樹一起刪的時候碰到 junction 會被拒絕存取（見 FolderLink），先單獨拆掉
+            foreach (var d in Directory.EnumerateDirectories(dir.Root))
+                if (new DirectoryInfo(d).LinkTarget is not null) Directory.Delete(d);
+        }
     }
 
     /// <summary>

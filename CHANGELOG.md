@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Upgrading
+- **Action 的 `working-directory` 不再經過 checkout 裡的連結**：那個資料夾、或它上面任何一層落在 checkout 裡的，是符號連結或 junction →
+  `::error` 點名是哪一段、不跑稽核、exit 2（由最後的 Enforce gate 擋，中間幾步照「CLI exit 2、沒有報告」的路走）。
+  **升級要做的事**：`working-directory` 經過連結的，改寫成真的資料夾。checkout 外面的連結照跟（那是跑的機器自己的）。
+- **`working-directory` 不存在或進不去，現在是 `::error` 加 exit 2**（跟連結同一條路），不再是 runner 自己讓那一步失敗。
+
+### Security
+- 上面那一條是**先查、再進去**：Run audit 那一步不再寫 `working-directory:`（寫了的話 runner 在腳本開始之前就切進那個資料夾 ——
+  經過連結，而且連結指到網路分享時，Windows runner 在任何檢查之前就已經連出去、交出機器的憑證）。現在從 workspace 開始、逐段問 `-L`，
+  查完才自己 `cd`。照 XamlContrast 2.6.1 的同一個修正。沒有連結的 `working-directory` 什麼都沒變。
+
 ## [0.8.0] - 2026-12-26
 
 ### Upgrading

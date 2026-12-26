@@ -270,7 +270,7 @@ steps:
 | 輸入 | 預設 | |
 |---|---|---|
 | `root` | `.` | 要掃的資料夾 |
-| `working-directory` | `.` | `root`、`config`、`baseline` 相對於它 |
+| `working-directory` | `.` | `root`、`config`、`baseline` 相對於它；不經過 checkout 裡的符號連結或 junction 進去，進去之前就先查（exit 2） |
 | `version` | 跟這一版 Action 一起發的那一版 | 要裝的工具版本；新版工具可能改變判定，所以預設不跟著 NuGet 走 |
 | `config` | root 裡的檔 | `xamla11y.config.json`；checkout 裡的符號連結不跟（exit 2） |
 | `baseline` | | 進 repo 的 baseline；checkout 裡的符號連結不跟（exit 2） |
