@@ -2099,7 +2099,7 @@ Orca 念出不同的字也改不了「沒有名稱就報」這條。哪天要再
 
 1. build `prototype/AvaloniaMacBridge` 與 `prototype/AvaloniaWinBridge`（同上一節）。
 2. `node prototype/AvaloniaWinBridge/nvda-avalonia.mjs <guidepup 的 node_modules> <macprobe.exe> <winuia.exe> <輸出.json> en`。
-   NVDA 已經在跑就 exit 2；視窗叫不到前景 exit 3；焦點跑掉 exit 4。NVDA 啟動時彈出的「設定」會被關掉（本來就開著的不動）。
+   NVDA 已經在跑就 exit 2；視窗叫不到前景 exit 3；焦點跑掉 exit 4。NVDA 啟動時彈出的「設定」由 `prototype/reader-popups.ps1` 關掉（本來就開著的不動，坑 156）。
 3. 跑完 `git diff` 看念法有沒有變。
 
 ⚠ **第一次跑，一則 Windows 通知被念進其中一站**（那一站的字變成通知的內容，而那是使用者的私人訊息）。那一次整份丟掉重跑；
@@ -2159,6 +2159,7 @@ Narrator 沒有自動化 API（guidepup 不支援）。試過、不行的：**�
    Narrator 已經在跑 exit 2；視窗叫不到前景 exit 3；焦點跑掉 exit 4；Narrator 沒起來 exit 5；**念到通知 exit 6、什麼都不寫**。
    ⚠ **結束時用 Narrator 自己的快捷鍵關它（Insert+Esc），再查一次程序還在不在**；還在就在 stderr 大聲說、不回 0（寫完了是 exit 7）——
    `Kill()` 會被拒（權限），以前的 `try { $p.Kill() } catch {}` 把錯吞掉，Narrator 開了一整天。跑完一定看一眼 stderr。
+   Narrator 啟動時跳出來的「朗讀程式」首頁由 `prototype/reader-popups.ps1` 縮小（關掉的話 Narrator 會跟著結束），做了什麼印在 stderr（`reader-popups: minimised …`，坑 156）。
 4. 跑完 `git diff` 看念法有沒有變（`pid` 每次不同）。
 
 ⚠ **念到通知就停，不要手改紀錄**：第一次試跑，一站混進了 Windows 通知（那次是 Claude app 自己的通知標題）。那種內容不能進 repo，
@@ -2545,6 +2546,7 @@ MAUI、Xamarin.Forms」，並寫出理由（名稱規則是對真的 WPF 視窗�
 | 121 | **測試裡有三處牆鐘預算的餘裕窄到會自己紅**（原本這一條寫「12 處」，**那是誇大的，見下面**） | 2026-12-17 在 main（`af5455c`）上重驗時跑出 1 筆失敗、**我沒抓到是哪一條**（輸出導到 `/dev/null` 只留 `tail -1`）。之後連續 13 次全綠，所以差點就寫成「偶發、不明」結案。 ⚠ **追出來了**：`Assert.True(clock.Elapsed < TimeSpan.FromSeconds(N))` 這個形狀當時有 12 處（`node` 掃 `tests/` 數的）。拿 trx 的逐筆時間對預算算餘裕，**真正窄的只有三處**：`RobustnessTests.Many_siblings_are_not_quadratic`（2.57s／10s）、`FixTests.Many_fields_are_not_quadratic`（7.32s／30s）、`WalkTests.Doubling_without_stops_ends`（5.75s／30s）；**其餘九處是 16～5000 倍**。 ⚠⚠ **這一條原本的標題寫「12 個牆鐘預算，是會隨機紅的閘門」，那句話不對**：同一次加壓（120 個負載行程、套件 10s → 74s）只有**兩條**紅，九處一條都沒動。把餘裕 5000 倍的跟 1.8 倍的寫成同一回事，等於把下一個人推去改九個沒問題的地方 —— 跟 #68 那個「基準值 24」是同一種錯（**拿數量當訊號**）。 ⚠ **實際壓出來過**：20 核，開 40 個吃 CPU 的迴圈 → 套件 10s 變 20s、全綠，但 `Many_siblings` 只剩 **1.8 倍**餘裕；開 120 個 → `FixTests.cs:412`（30.97s）與 `RobustnessTests.cs:68`（33.31s）**兩條同時紅**，錯誤訊息就是那串 Elapsed。原本那次只紅 1 筆，對得上「慢得比較少、只有餘裕最小的那條中槍」（**但無法證明**，那次的輸出沒留）。 ⚠ **CI 從來沒紅過**（main 最近 8 次 run 全部 `attempt=1`），所以它只在本機、只在機器忙的時候開火 —— 最容易被當成雜訊的形狀。 ⚠ 跟坑 104 同一條（隨機變紅的閘門會被關掉，憲法第 4 條），差別是 104 看得見所以拿掉了，這三處藏在「跑得夠快」的日子裡。 ⚠ **修法見下面「不看時鐘怎麼守複雜度」那一節**（2026-12-17 做完）：兩條複雜度的改成比成長的次方（`Kit.Growth`），兩條走訪的直接拿掉時鐘（上限釘死、輸出已經在斷言了），剩八處照舊並把餘裕寫下來。 ⚠ 查的過程另外踩到兩個：**Git Bash 的 `grep -c $'\r'` 對純 LF 的檔案照樣回行數**（我因此判斷錯換行方向，拿 node 做「還原」把 `CliTests.cs` 寫成 `\r\r\n`，大了 327 位元組；有備份所以沒進任何 commit —— **判斷換行要用大小比**，`tr -d '\r'` 之後大小一樣 = 本來就是 LF）；以及 **`dotnet build … \| grep error; echo $?` 讀到的是 grep 的退出碼**，我因此以為建置過了、其實跑的是舊的 binary，四條測試「紅」了半天（坑 103 第三次）。 ⚠ 最大的教訓還是：**跑測試不要把輸出丟掉**。第一次失敗如果留了 `--logger trx` 或整份輸出，這一整輪都不必做。 | 2026-12-17 加壓實測（trx 逐筆時間 ＋ 40／120 個負載行程 ＋ 兩個變異） |
 | 154 | **MAUI 的 `x:` 是 2009 那個命名空間，`Markup.NameOf` 只認 2006 的** | MAUI 元素的 `x:Name` 一律讀成沒有，於是 `Project.CodeSets` 那幾道「code-behind 改了它／處理了按鍵」的門在 MAUI 上**從來沒開過** —— 名稱那一輪就在，沒有一條測試會紅，因為測試頁沒寫 `x:Name`。是寫鍵盤那一支的 code-behind 測試才發現（坑 133 的同一個形狀，換一個框架又踩一次）。`NameOf` 現在兩個都認；變異驗過 | MAUI 其餘七組 |
 | 155 | **拿 `ActualWidth` 當點得到的範圍，結論整個反過來** | 第八輪量到「10 寬格子裡 CheckBox 排出來 120」，於是寫「格子卡不住下限」、讓下限擺在 `Slot` 之後、`AtLeast` 下限到位就回 true —— **而 10 寬的格子把超出去的那一段裁掉，只點得到 10**。`<CheckBox Width="20"/>` 在 10 寬格子裡一直被發通過證明，是假綠燈。同一輪的「Button 20 寬也沒被卡成 10」也是同一個錯。坑 125／126 的同一家族：**量的那個數字要是使用者碰得到的那個**。改量 hit test 之後四個框架四種答案，見「格子會不會裁掉點得到的範圍」 | 2026-12-24 四個框架的 hit test |
+| 156 | **螢幕閱讀器一啟動，Windows 自己開的視窗就搶走前景，三支量測腳本一站都沒量就停手（exit 4）** | NVDA 會開「設定 > 協助工具」、Narrator 會開「朗讀程式」首頁（約 10 秒後還會再跳一次）。`nvda.mjs`、`nvda-avalonia.mjs` 原本的做法是「`SystemSettings.exe` 啟動前不在、啟動後在，就 taskkill 它」—— **而 `SystemSettings.exe` 在背景掛著（暫停）很常見**，那道判斷永遠不成立，於是每一下 Tab 都送進設定視窗：靜態那份 87 案錄到 0 案、走訪 28 案錄到 0 案，**exit 0、檔案照寫**（看起來是跑完了）。`narrator-avalonia.ps1` 根本沒處理首頁，exit 4。⚠ 改成 `prototype/reader-popups.ps1`（`reader-popups.mjs` 包給兩支 node 用）：啟動閱讀器**之前**先記下已經開著的視窗，之後只關新冒出來、背後程序是 `SystemSettings` 或 `NarratorQuickStart` 的 `ApplicationFrameWindow`（看 CoreWindow 子視窗的程序，**不看標題** —— 標題是在地化的「設定」「朗讀程式」）。「設定」送 WM_CLOSE；**「朗讀程式」首頁只縮小、不關** —— 關掉它 Narrator 兩秒後就跟著結束（實測），腳本就以「Narrator 沒起來」exit 5。不殺程序、不改「啟動時顯示首頁」的設定。⚠ **關掉閱讀器時「設定」會再跳一次**（約 3 秒後），所以三支腳本都在閱讀器關掉之後多盯 4 秒才停 —— 第一版停得太早，那個視窗留在前景，下一次跑把它當成使用者自己開的、不動它，結果探針視窗叫不到前景（exit 3）。⚠ 「錄到 0 案、exit 0」是坑 98 的形狀：`nvda.mjs` 寫檔前不檢查錄到幾案，所以比對凍結檔才看得出來（整份 `zh`／`en` 變 null）| 2026-12-26 重跑 NVDA、Narrator |
 | 153 | **MAUI 的選單項目與格子不交 AutomationId，照 id 找探針會把「念得出來」量成「不在」** | 右鍵選單的六個項目都寫了 `AutomationId`，凍結檔一開始全是 `peer|…|absent` —— 而傾印裡它們明明在、名稱都對。改成照順序記（`menu|`），探針上的 id 拿掉，不然「不在」那一列是假話 | MAUI 第二輪 |
 | 152 | **用嵌入 API 量 MAUI，工具列與選單列根本畫不出來** | 第一輪的視窗是 `ToPlatformEmbedded` 轉出來的元素，第二輪放 `ToolbarItem` 進去，一個節點都沒有，看起來像「工具列項目不在樹上」。換成 `MauiWinUIApplication` ＋ NavigationPage 才有 —— **量不到要先懷疑儀器**（坑 125 同一類） | MAUI 第二輪 |
 | 151 | **MAUI 的 BasedOn 只限深度、不限分支** | 同一個鍵可以有好幾份樣式（不同檔），一路 BasedOn 下去是 k^10 —— 坑 25 又一次，提交後的自動安全審查抓到的。一次 `Why` 共用一份走過的樣式。⚠ 測試第一版 5 份 × 10 層，舊寫法 2 秒跑完、**照樣綠**；10 份才會卡住（變異驗過）。**守複雜度的測試要先讓它在壞掉的版本上真的紅** | MAUI 那一輪 |
