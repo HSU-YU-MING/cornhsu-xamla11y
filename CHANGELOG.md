@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-26
 
 ### Upgrading
 - **`recording` 的 baseline 鍵帶整個組合，0.6 寫的要重寫。** 鍵的第二段從 `recording:<情境>` 變成
