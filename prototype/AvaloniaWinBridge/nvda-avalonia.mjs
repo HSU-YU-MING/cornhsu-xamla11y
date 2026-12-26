@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
+import { watchReaderPopups } from '../reader-popups.mjs';
 
 const [modules, probeExe, winuia, out = 'nvda-avalonia.json', lang] = process.argv.slice(2);
 if (!modules || !probeExe || !winuia) { console.error('usage: nvda-avalonia.mjs <guidepup modules> <macprobe.exe> <winuia.exe> [out.json] [lang]'); process.exit(2); }
@@ -20,7 +21,6 @@ const { nvda } = createRequire(path.join(path.resolve(modules), 'x.js'))('@guide
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const running = name => execFileSync('tasklist', ['/FI', `IMAGENAME eq ${name}`, '/NH'], { encoding: 'utf8' }).toLowerCase().includes(name.toLowerCase());
 if (running('nvda.exe')) { console.error('NVDA is already running; close it first'); process.exit(2); }
-const settingsWereOpen = running('SystemSettings.exe');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nvda-avalonia-'));
 const peers = path.join(dir, 'peers.txt');
@@ -35,20 +35,24 @@ const focus = () => {
 };
 const front = () => { try { execFileSync(winuia, ['front', pid], { stdio: 'ignore' }); } catch { /* 下一輪再試 */ } };
 let nvdaUp = false;
+let stopPopups = () => {};
 const stop = async (code, why) => {
   if (why) console.error(why);
   if (nvdaUp) { try { await nvda.stop(); } catch { /* 沒起來就算了 */ } }
+  // 關掉閱讀器時 Windows 會再開一次「設定」（約 3 秒後）：多盯 4 秒再停，不然它留在前景，下一次跑會被當成使用者自己開的
+  await sleep(4000);
+  stopPopups();
   fs.writeFileSync(peers + '.quit', '');
   await sleep(1500);
   try { host.kill(); } catch { /* 已經關了 */ }
   process.exit(code);
 };
 
+// NVDA 啟動時 Windows 會開「設定 > 協助工具」搶焦點：啟動前先叫 reader-popups 盯著（本來就開著的不動）
+stopPopups = await watchReaderPopups();
 await nvda.start();
 nvdaUp = true;
-await sleep(2500);
-// NVDA 啟動時 Windows 常彈出「設定」搶焦點；本來就開著的不要關
-if (!settingsWereOpen && running('SystemSettings.exe')) { try { execFileSync('taskkill', ['/IM', 'SystemSettings.exe', '/F'], { stdio: 'ignore' }); } catch { /* 沒關掉也沒差 */ } }
+await sleep(3000);
 for (let i = 0; i < 6 && focus().pid !== pid; i++) { front(); await sleep(900); }
 if (focus().pid !== pid) await stop(3, 'the probe window did not get the foreground (click it and run again)');
 

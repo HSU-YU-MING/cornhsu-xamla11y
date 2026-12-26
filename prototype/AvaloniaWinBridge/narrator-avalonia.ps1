@@ -24,6 +24,8 @@ param(
 #   7 written, but Narrator could not be turned off (it says so on stderr; turn it off by hand), 9 exception.
 # Any other code is kept when Narrator cannot be turned off; the stderr warning is printed either way.
 # Turn on Do Not Disturb first: Narrator reads notifications aloud and they land in the copied phrase.
+# Narrator Home opens when Narrator starts and takes the foreground (exit 4 after 0 stops, 2026-12-26):
+# ../reader-popups.ps1 is started before Narrator and minimises it (closing it turns Narrator off); what it did is listed on stderr.
 $ErrorActionPreference = 'Stop'
 if (-not [IO.Path]::IsPathRooted($Out)) { $Out = Join-Path (Get-Location).Path $Out }
 Add-Type -AssemblyName System.Windows.Forms
@@ -65,6 +67,8 @@ $probe = Start-Process $ProbeExe -PassThru
 $t0 = Get-Date
 $stops = New-Object System.Collections.Generic.List[object]
 $dropped = 0
+$popups = $null
+$popupsOut = Join-Path $dir 'popups.txt'
 
 function Stop-Narrator {
   # Kill() is refused (Narrator runs with more rights than this script), and the old try/catch swallowed that and
@@ -89,6 +93,11 @@ function Stop-All($code, $why) {
     [Console]::Error.WriteLine('')
     if ($code -eq 0) { $code = 7 }
   }
+  # Turning a reader off opens Settings again (about 3 s later): keep reader-popups.ps1 running 4 s more, or that window
+  # stays in front and the next run takes it for one the user had open.
+  if ($popups -and -not $popups.HasExited) { Start-Sleep 4 }
+  try { if ($popups -and -not $popups.HasExited) { $popups.Kill() } } catch {}
+  if (Test-Path $popupsOut) { foreach ($l in Get-Content $popupsOut) { if ($l -like 'closed *' -or $l -like 'minimised *') { [Console]::Error.WriteLine("reader-popups: $l") } } }
   Set-Content "$peers.quit" ''
   Start-Sleep 2
   try { if (-not $probe.HasExited) { $probe.Kill() } } catch {}
@@ -102,6 +111,12 @@ for ($i = 0; $i -lt 120 -and -not (Test-Path "$peers.ready"); $i++) { Start-Slee
 if (-not (Test-Path "$peers.ready")) { Stop-All 3 'macprobe did not get ready' }
 $probePid = [int](Get-Content "$peers.ready").Trim()
 
+$popupsScript = Join-Path (Split-Path $PSScriptRoot -Parent) 'reader-popups.ps1'
+$popups = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $popupsOut `
+  -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$popupsScript`"", '-ParentPid', "$PID")
+function Test-PopupsReady { (Test-Path $popupsOut) -and ((Get-Content $popupsOut -Raw) -match 'ready') }
+for ($i = 0; $i -lt 60 -and -not (Test-PopupsReady); $i++) { Start-Sleep -Milliseconds 250 }
+if (-not (Test-PopupsReady)) { Stop-All 9 'reader-popups.ps1 did not get ready' }
 Start-Process "$env:WINDIR\System32\Narrator.exe"
 Start-Sleep 7
 if (@(Get-Process | Where-Object { $_.StartTime -ge $t0 -and $_.ProcessName -eq 'Narrator' }).Count -eq 0) { Stop-All 5 'Narrator did not start' }
