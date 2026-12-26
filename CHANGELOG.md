@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.8.0] - 2026-12-26
 
 ### Upgrading
 - **明寫的 `--config`／`--baseline` 不再經過範圍裡的連結**（Action 的 `config`／`baseline` 輸入同一條）：檔案自己、或往上任何一層資料夾，
