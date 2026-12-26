@@ -296,12 +296,14 @@ The numbers, project by project: [docs/verification.md](https://github.com/HSU-Y
 | `--title <text>` | heading of the HTML report; the default is the name of the folder |
 | `--only <file\|folder>` | report only these; a `.xaml` in place of the folder does the same. Styles and resources are still read from the whole project |
 | `--msbuild` | MSBuild diagnostics for the Visual Studio error list: `XA0001` gated, `XA0002` not gated, `XA0003` not trustworthy |
-| `--baseline`, `--write-baseline <file>` | only fail on new findings. Keys contain no line numbers |
+| `--baseline`, `--write-baseline <file>` | only fail on new findings. Keys contain no line numbers. `--baseline` reads at most 1 MiB (about 5,000 findings) |
 | `--prune-baseline` | drop what is no longer found from the baseline. Writing it again would also accept what is new |
 | `--fail-on fail\|warn` | lowest severity that fails the run |
 | `--min-coverage <0-100>` | exit 3 below this resolution |
 | `--config <file>` | default `xamla11y.config.json` in the root — [schema](https://github.com/HSU-YU-MING/cornhsu-xamla11y/blob/main/docs/config-schema.md) |
 | `--exclude <text>` | skip paths that contain this |
+
+`--config` and `--baseline` are not read through a symbolic link or junction that sits inside the folder being checked, the current folder or the git checkout (exit 2, naming the link): there a pull request could swap the file for a link. A link outside all three is followed. The config file in the root is never read through a link.
 
 Exit codes: **0** pass · **1** findings at or above `--fail-on` · **2** usage, config or input error ·
 **3** result not trustworthy.
@@ -340,8 +342,8 @@ place, the JSON, Markdown and HTML reports are uploaded as an artifact, and the 
 | `root` | `.` | folder to scan |
 | `working-directory` | `.` | `root`, `config` and `baseline` are relative to it |
 | `version` | the tool released with this action version | tool version to install; a newer tool can change the verdict, so the default does not follow NuGet |
-| `config` | file in root | `xamla11y.config.json` |
-| `baseline` | | committed baseline file |
+| `config` | file in root | `xamla11y.config.json`; not read through a symbolic link inside the checkout (exit 2) |
+| `baseline` | | committed baseline file; not read through a symbolic link inside the checkout (exit 2) |
 | `fail-on` | `fail` | `fail` or `warn` |
 | `min-coverage` | config, else `60` | |
 | `comment` | `true` | post the report on the PR |

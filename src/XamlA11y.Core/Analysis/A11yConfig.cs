@@ -61,13 +61,9 @@ public sealed class A11yConfig
         string text;
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var buffer = new byte[MaxBytes + 1];
-            var read = 0;
-            for (int n; read < buffer.Length && (n = stream.Read(buffer, read, buffer.Length - read)) > 0;) read += n;
-            if (read > MaxBytes) return (null, [new Problem(path, $"is larger than {MaxBytes / 1024 / 1024} MiB, so it was not read")]);
-            using var reader = new StreamReader(new MemoryStream(buffer, 0, read), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            text = reader.ReadToEnd();
+            // 讀法跟 audit 的 baseline 共用（SmallFile）
+            if (SmallFile.Read(path, MaxBytes) is not { } small) return (null, [new Problem(path, $"is larger than {MaxBytes / 1024 / 1024} MiB, so it was not read")]);
+            text = small;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (null, [new Problem(path, $"cannot be read: {ex.Message}")]); }
         return Parse(text, path);

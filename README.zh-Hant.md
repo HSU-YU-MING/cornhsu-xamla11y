@@ -229,12 +229,14 @@ Android（TalkBack）、iOS 與 Mac Catalyst（VoiceOver）上 MAUI 走的是別
 | `--title <字>` | HTML 報告的標題，預設是資料夾的名字 |
 | `--only <檔\|資料夾>` | 只報這些；直接給 `.xaml` 也一樣。樣式與資源照樣從整個專案讀 |
 | `--msbuild` | MSBuild 診斷：`XA0001` 擋下的、`XA0002` 不擋的、`XA0003` 結果不可信 |
-| `--baseline`、`--write-baseline <檔>` | 只擋新增的。鍵不含行號 |
+| `--baseline`、`--write-baseline <檔>` | 只擋新增的。鍵不含行號。`--baseline` 最多讀 1 MiB（約 5,000 筆） |
 | `--prune-baseline` | 把 baseline 裡已經沒有的拿掉。重寫一次會連新的一起記成已知 |
 | `--fail-on fail\|warn` | 擋到哪個嚴重度 |
 | `--min-coverage <0-100>` | 可解析率低於它就 exit 3 |
 | `--config <檔>` | 預設 root 裡的 `xamla11y.config.json`（[欄位](docs/config-schema.md)） |
 | `--exclude <字>` | 路徑含這個字的跳過 |
+
+`--config` 與 `--baseline` 不經過落在被檢查的資料夾、目前資料夾或 git checkout 裡的符號連結或 junction 讀（exit 2，說是哪一個）：在那裡 PR 可以把檔案換成連結。三者外面的連結照跟。root 裡那份設定檔一律不經過連結讀。
 
 退出碼：**0** 通過 · **1** 有 `--fail-on` 以上的 · **2** 用法、設定或輸入錯誤 · **3** 結果不可信。
 
@@ -270,8 +272,8 @@ steps:
 | `root` | `.` | 要掃的資料夾 |
 | `working-directory` | `.` | `root`、`config`、`baseline` 相對於它 |
 | `version` | 跟這一版 Action 一起發的那一版 | 要裝的工具版本；新版工具可能改變判定，所以預設不跟著 NuGet 走 |
-| `config` | root 裡的檔 | `xamla11y.config.json` |
-| `baseline` | | 進 repo 的 baseline |
+| `config` | root 裡的檔 | `xamla11y.config.json`；checkout 裡的符號連結不跟（exit 2） |
+| `baseline` | | 進 repo 的 baseline；checkout 裡的符號連結不跟（exit 2） |
 | `fail-on` | `fail` | `fail` 或 `warn` |
 | `min-coverage` | 設定檔，沒有就 `60` | |
 | `comment` | `true` | 貼 PR 留言 |

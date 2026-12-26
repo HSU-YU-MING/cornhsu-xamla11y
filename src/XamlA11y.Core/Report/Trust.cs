@@ -9,7 +9,7 @@ public static class Trust
 {
     /// <summary>
     /// 看得懂的方言（WPF）至少要佔全部 XAML 檔這麼多（%），不然 exit 3。
-    /// 跟 --min-coverage 擋的是不同的事，理由寫在 <see cref="Why(AuditResult, double, Lang)"/> 裡。
+    /// 跟 --min-coverage 擋的是不同的事，理由寫在 <see cref="Why(AuditResult, double, Lang, bool)"/> 裡。
     /// ⚠ XamlFit 有同一個常數（CommonOptions.MinAnalysedShare），值要一樣 ——
     ///   同一個 repo 在兩支工具上該得到同一種「這不是我能回答的專案」。
     /// </summary>
@@ -17,7 +17,7 @@ public static class Trust
 
     /// <summary>
     /// 一個 XAML 都沒讀到、或讀到的全都讀不懂：回那一句；不是這兩種回 null。
-    /// <c>audit</c> 的 <see cref="Why(AuditResult, double, Lang)"/> 與 <c>fix</c> 共用這兩句，免得兩邊說法漂開。
+    /// <c>audit</c> 的 <see cref="Why(AuditResult, double, Lang, bool)"/> 與 <c>fix</c> 共用這兩句，免得兩邊說法漂開。
     /// </summary>
     public static string? NothingRead(int files, int parseErrors, Lang lang) =>
         files == 0 ? lang.T("no .xaml or .axaml files found — result is not trustworthy", "找不到 .xaml 或 .axaml 檔，結果不可信")
@@ -34,9 +34,12 @@ public static class Trust
     }
 
     /// <summary>不可信的原因；可信回 null。</summary>
-    public static string? Why(AuditResult r, double minCoverage, Lang lang)
+    /// <param name="minCoverageFromConfig">門檻是設定檔的 <c>minCoverage</c> 給的：句子講設定檔，不講 <c>--min-coverage</c>
+    ///   （使用者沒打那個旗標，照字面去命令列找會找不到；資安掃描第三段的文件與程式不一致第 3 項）。</param>
+    public static string? Why(AuditResult r, double minCoverage, Lang lang, bool minCoverageFromConfig = false)
     {
         var inv = CultureInfo.InvariantCulture;
+        var (gateEn, gateZh) = minCoverageFromConfig ? ("the config file's minCoverage", "設定檔的 minCoverage") : ("--min-coverage", " --min-coverage");
         string Say(string en, string zh) => lang.T(en + " — result is not trustworthy", zh + "，結果不可信");
         // ⚠ 兩種副檔名都講出來。只說 .xaml 的時候，一個 Avalonia 專案（全是 .axaml）的使用者
         //   會以為工具沒去找 —— 而事實上找了、那裡真的沒有，兩種情形的下一步完全不同
@@ -162,14 +165,14 @@ public static class Trust
         if (r.ParseErrors.Count == r.Files) return NothingRead(r.Files, r.ParseErrors.Count, lang);
         var wpf = analysed;
         if (minCoverage > 0 && 100.0 * (wpf - r.ParseErrors.Count) / wpf < minCoverage)
-            return Say(string.Create(inv, $"{r.ParseErrors.Count} of {wpf} XAML file(s) could not be parsed, above what --min-coverage {minCoverage:0.#}% allows"), string.Create(inv, $"{wpf} 個 XAML 檔有 {r.ParseErrors.Count} 個讀不懂，超過 --min-coverage {minCoverage:0.#}% 容許的"));
+            return Say(string.Create(inv, $"{r.ParseErrors.Count} of {wpf} XAML file(s) could not be parsed, above what {gateEn} {minCoverage:0.#}% allows"), string.Create(inv, $"{wpf} 個 XAML 檔有 {r.ParseErrors.Count} 個讀不懂，超過{gateZh} {minCoverage:0.#}% 容許的"));
         // 全部關掉：沒有東西被檢查，不是通過
         if (!r.On.Any()) return Say("every rule is turned off — nothing was checked", "每一種都關掉了，等於沒檢查");
         if (r.Candidates == 0) return Say("no interactive elements found", "沒有互動元件");
         // 全部卡住才是「沒看到」；全部都是執行期的資料（名稱綁定）不是專案改得了的，也不是工具漏看
         if (minCoverage > 0 && r.Judged == 0 && r.Blocked > 0) return Say("not one element could be judged", "沒有一個元件判得出來");
         return r.Resolution < minCoverage
-            ? Say(string.Create(inv, $"resolution {r.Resolution:F1}% is below --min-coverage {minCoverage:0.#}%"), string.Create(inv, $"可解析率 {r.Resolution:F1}% 低於 --min-coverage {minCoverage:0.#}%"))
+            ? Say(string.Create(inv, $"resolution {r.Resolution:F1}% is below {gateEn} {minCoverage:0.#}%"), string.Create(inv, $"可解析率 {r.Resolution:F1}% 低於{gateZh} {minCoverage:0.#}%"))
             : null;
     }
 }

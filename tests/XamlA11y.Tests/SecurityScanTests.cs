@@ -356,14 +356,17 @@ public sealed class SecurityScanTests
     [SymlinkFact]
     public void A_linked_config_file_in_the_folder_is_not_followed()
     {
-        // F23：預設的設定檔在掃描根裡（PR 放得進來），連結不跟。--config 是跑的人自己指的，照舊。
+        // F23：預設的設定檔在掃描根裡（PR 放得進來），連結不跟。
+        // ⚠ 這一條以前接著斷言「--config 指同一個連結照讀」。2026-12-26 起不是了（維護者定的，攻擊面分析 F103）：
+        //   明寫的 --config 落在掃描根裡的連結一樣 exit 2，範圍外面的才照跟（AttackSurfaceTests）。
         using var outside = new Folder().Add("secret.json", "{ \"rules\": { \"missing-name\": \"off\" } }");
         using var f = Kit.Bad();
         File.CreateSymbolicLink(f.At("xamla11y.config.json"), outside.At("secret.json"));
         var r = f.Run("audit", f.Root);
         Assert.Equal(2, r.Exit);
         Assert.Contains("symbolic link", r.Err, StringComparison.Ordinal);
-        Assert.NotEqual(2, f.Run("audit", f.Root, "--config", f.At("xamla11y.config.json")).Exit);
+        Assert.Equal(2, f.Run("audit", f.Root, "--config", f.At("xamla11y.config.json")).Exit);
+        Assert.NotEqual(2, f.Run("audit", f.Root, "--config", outside.At("secret.json")).Exit);
     }
 
     [FolderLinkFact]

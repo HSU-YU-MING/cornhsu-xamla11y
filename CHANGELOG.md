@@ -3,6 +3,36 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Upgrading
+- **明寫的 `--config`／`--baseline` 不再經過範圍裡的連結**（Action 的 `config`／`baseline` 輸入同一條）：檔案自己、或往上任何一層資料夾，
+  是落在**被檢查的資料夾、目前目錄、或 git checkout** 裡的符號連結或 junction → exit 2，訊息點名是哪一個連結。
+  以前 `--config` 是「跑的人自己指的，照舊跟連結」—— 但在 CI 上那個檔是 PR 送得進來的，連結可以把它換成 runner 上的任何檔。
+  三個範圍**外面**的連結照跟（指到共用的設定資料夾是正常用法）。根目錄那份 `xamla11y.config.json` 本來就不跟連結，沒變。
+  判斷連結用的是寫報告那一條（`Links.OnTheWay`），不是另一套規則。紀錄入口的範圍是畫面檔的資料夾。
+  **升級要做的事**：repo 裡用連結指到別處的 baseline 或設定檔，改成真的檔案，或從範圍外面的路徑指它。
+- **`audit --baseline` 最多讀 1 MiB**（跟設定檔同一個上限），超過 → exit 2（`cannot read baseline: the baseline is larger than 1 MiB, so it was not read`）。
+  量過語料：一筆約 150～210 位元組，1 MiB 約 5,000 筆；最大的 dnspy 1,692 筆是 346 KB。以前整份讀進記憶體，連到一個不會結束的檔就讀到行程死掉。
+  `--write-baseline` 寫出超過 1 MiB 的檔時照寫、exit 0，但印一句說下一次 `--baseline` 會拒絕它。紀錄入口的 baseline 照舊 8 MiB。
+
+### Fixed
+- **`--prune-baseline` 清得掉 WinUI／UWP、Avalonia、.NET MAUI 的條目**：以前只把 WPF 的檔算「讀過」，其餘三個框架的條目只要檔還在就永遠清不掉 ——
+  修好的那一筆之後又改回來，會被舊條目當成已知債蓋住。只點名、不跑規則的（Xamarin.Forms）照舊不清。
+- **exit 3 的理由講對門檻是誰給的**：`minCoverage` 從設定檔來的時候，訊息說「設定檔的 minCoverage」，不再說 `--min-coverage`（使用者根本沒給那個旗標）。
+- **`recording` 的輸出不寫進連結的資料夾**：`--json`、`--write-baseline`、清過的 baseline 跟 `audit` 走同一個寫法（目前目錄底下經過連結的資料夾 → exit 2）。以前紀錄入口自己寫一份，沒有這道檢查。
+
+### Security
+- 上面三條（明寫輸入的連結、baseline 的大小上限、紀錄入口的輸出資料夾）是 2026-12-26 攻擊面分析的結果。
+- `fix` 才收集 C# 裡以 Label 結尾的名字（自動修取新名字時避開撞名用的）；`audit`、`walk` 不再對被稽核的 C# 跑那段比對。輸出與退出碼不變。
+
+### Docs
+- `SECURITY.md` 那一列講清楚什麼不跟、什麼照跟，並多一列輸入大小的上限。
+- `docs/config-schema.md`：`minCoverage` 另外兩個用處（讀不懂的檔佔多少、一個元素都判不了）、`exclude` 不套用在讀套件版本的專案檔上（以及為什麼）、
+  `recording` 只讀 `rules`、`standard`、`level`、`language`。`docs/recordings.md` 同一句。
+- `action.yml` 那段註解：`fail-on` 留空是內建的 fail（設定檔沒有這個欄位），不是「交給設定檔」。
+- `docs/audit-2026-12-24-surface.md`：`version` 留空裝的是跟這一版 Action 一起發的工具（0.7.0 起），不是最新版；紀錄入口現在也印 `baseline not written`。
+
 ## [0.7.0] - 2026-12-26
 
 ### Upgrading

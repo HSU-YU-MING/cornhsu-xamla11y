@@ -10,7 +10,8 @@ What is left is that it parses input it does not trust: people run it in CI, on 
 |---|---|
 | External entities, entity expansion | DTDs are refused; such a file is a parse error |
 | Deep nesting, cyclic styles, cyclic resources, cyclic `LabeledBy` | depth limits; a file nested more than 512 levels is a parse error |
-| Symlinks and junctions | not followed, neither directories nor single files |
+| Symlinks and junctions | inside the scanned folder: not followed, neither directories nor single files (the scanned root itself, `xamla11y.config.json` in it, project files, `.git`). Paths you name: `--config` and `--baseline` (the Action's `config` and `baseline`) stop the run with exit 2 when the file, or a folder on the way to it, is a link inside the scanned folder, the current folder or the git checkout; a link outside all three is followed. Outputs (reports, `--write-baseline`, `fix --write`, the pruned baseline, `recording --json`) are not written into a folder reached through a link below the current folder, and a link at the output path itself is replaced, not written through |
+| Input size | `xamla11y.config.json` and an `audit --baseline` are read up to 1 MiB, recording inputs up to 8 MiB; larger is exit 2 |
 | Text from XAML in a CI log | control characters, Unicode line separators and bidirectional overrides are escaped; `##vso[` and `##[` are defused. In the action the output is also inside `::stop-commands::` |
 | Text from XAML in a PR comment | always inside a code span, so links, images, mentions and HTML stay text. The comment is cut at whole lines |
 | Regular expressions over repository text | fixed patterns with a time limit where they read code; names taken from XAML are escaped before use |

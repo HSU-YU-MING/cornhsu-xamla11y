@@ -57,7 +57,7 @@
 白名單：`fix` 只收 `--write --guess --only --exclude --config --lang --standard --level`（其餘回 `belongs to 'xamla11y audit'`）；`walk` 只收 `--exclude --config --lang --standard --level`；`recording` 只收上表打勾的；`audit` 沒有白名單，靠 `--write`／`--guess`／三個紀錄旗標各自擋。
 
 `audit` 自己的互斥（全部 exit 2）：`--baseline` 與 `--write-baseline`；`--write-baseline` 與任何報告旗標或 `--msbuild`；`--only` 與 `--write-baseline`／`--prune-baseline`。
-`recording` 的互斥（exit 2）：`--write-baseline` 與 `--baseline`／`--json`；任一輸出路徑等於任一輸入檔（`an output path would overwrite a recording input`）。⚠ `audit` **沒有**這一道（見稽核回報）。
+`recording` 的互斥（exit 2）：`--write-baseline` 與 `--baseline`／`--json`；任一輸出路徑等於任一輸入檔（`an output path would overwrite a recording input`）。⚠ `audit` 寫這份文件時**沒有**這一道（見稽核回報）；0.7.0 補上了（`an output path would overwrite an audit input`）。
 
 優先序：旗標 > 設定檔 > 內建預設（`Setup.Load`）。
 
@@ -151,7 +151,7 @@ audit 直接覆寫輸出檔；recording 先寫同資料夾的 `.xamla11y-<guid>.
 7. `--min-coverage` > 0、一處都沒判定（`Judged == 0`），而且有卡住的（`Blocked > 0`；全部都是「不判」的話落到下一條）。
 8. 可解析率低於 `--min-coverage`。
 
-紀錄入口：有採集失敗，或一處都沒判定。`--write-baseline` 在不可信時不寫檔（audit 印 `baseline not written`；recording 不印這一句，只回 3）。
+紀錄入口：有採集失敗，或一處都沒判定。`--write-baseline` 在不可信時不寫檔，兩個入口都印 `baseline not written`、回 3（recording 0.7.0 起才印這一句）。
 
 ## 8. 讀的檔、寫的檔、環境變數
 
@@ -160,7 +160,7 @@ audit 直接覆寫輸出檔；recording 先寫同資料夾的 `.xamla11y-<guid>.
 - `*.resw`（WinUI 的 `x:Uid`），歸屬看往上最近的 `.csproj`／`.vbproj`／`.vcxproj`。
 - `*.csproj`、`*.vbproj`、`*.props`、`*.targets`、`packages.config`（套件版本）；**根往上每一層資料夾**的 `Directory.Packages.props`、`Directory.Build.props`。
 - MAUI 檔往上最近的專案檔的 `TargetFramework(s)`。
-- `xamla11y.config.json`（或 `--config`）、`--baseline`。
+- `xamla11y.config.json`（或 `--config`）、`--baseline`。兩個都最多 1 MiB（`audit --baseline` 的上限 2026-12-26 才加；紀錄入口的 baseline 是 8 MiB）。明寫的 `--config`／`--baseline` 自己或上層資料夾是連結、而連結落在掃描根、目前目錄或 git checkout 裡 → exit 2（2026-12-26 起；以前照跟）。
 - `.git`（根與它的每一層上層：`HEAD`、`commondir`、loose ref、`packed-refs` 小於 20 MB；網路路徑與連結不碰）—— 只在要寫 `--json`／`--html` 時。
 - recording：三個輸入檔每個最多 8 MiB。
 
@@ -176,7 +176,7 @@ audit 直接覆寫輸出檔；recording 先寫同資料夾的 `.xamla11y-<guid>.
 |---|---|---|
 | `root` | `.` | 不能有換行；不能以 `-` 開頭；之後以 `-- "$XA_ROOT"` 傳 |
 | `working-directory` | `.` | 不能有換行 |
-| `version` | `''`（最新版） | 不能有換行 |
+| `version` | `''`（跟這一版 Action 一起發的那一版工具，寫死在 `action.yml`；0.7.0 起，不是 NuGet 上最新的） | 不能有換行 |
 | `config` | `''` | 不能有換行；不能以 `-` 開頭 |
 | `baseline` | `''` | 不能有換行；不能以 `-` 開頭 |
 | `fail-on` | `''` | `''`、`fail`、`warn`（大小寫敏感） |

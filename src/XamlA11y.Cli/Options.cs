@@ -19,6 +19,9 @@ internal sealed class Options
     public readonly List<string> Screens = [];
     public Severity FailOn = Severity.Fail;
     public double MinCoverage = 60;
+
+    /// <summary><see cref="MinCoverage"/> 是設定檔的 <c>minCoverage</c> 給的（<c>Setup.Load</c> 設）：exit 3 的那句話不能說是 <c>--min-coverage</c>。</summary>
+    public bool MinCoverageFromConfig;
     public bool MsBuild, PruneBaseline, Write, Guess;
     public readonly List<string> Exclude = [];
 

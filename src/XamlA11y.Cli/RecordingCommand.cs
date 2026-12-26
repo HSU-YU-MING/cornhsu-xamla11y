@@ -88,7 +88,9 @@ internal static class RecordingCommand
             if (opts.Config is null && folders.Length > 1 && folders.Any(f => File.Exists(Path.Combine(f, A11yConfig.DefaultFileName))))
                 return Error($"the --screen files are in different folders and at least one has {A11yConfig.DefaultFileName}; give --config <file> so every screen is judged with the same settings");
             opts.Root = folders[0];
-            if (Setup.Load(opts, stderr) is not { } setup) return 2;
+            // 明寫的 --baseline 跟 audit 同一條（Setup.LinkedInput）：被檢查的範圍是每一份畫面檔的資料夾。--config 在 Setup.Load 裡問
+            if (opts.Baseline is not null && Setup.LinkedInput("--baseline", opts.Baseline, folders) is { } linked) return Error(linked);
+            if (Setup.Load(opts, stderr, folders) is not { } setup) return 2;
             ScreenFingerprint expected;
             ScenarioExpectations scenario;
             using (var fingerprint = Open(fingerprintPath)) expected = ScreenRecording.ReadFingerprint(fingerprint);
@@ -189,20 +191,11 @@ internal static class RecordingCommand
         throw new InvalidDataException("recording inputs must be at most 8 MiB each");
     }
 
-    private static void Write(string path, string content)
-    {
-        var destination = Path.GetFullPath(path);
-        var temp = Path.Combine(Path.GetDirectoryName(destination)!, $".xamla11y-{Guid.NewGuid():N}.tmp");
-        using var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        try
-        {
-            using (var writer = new StreamWriter(file)) writer.Write(content);
-            File.Move(temp, destination, overwrite: true);
-        }
-        finally
-        {
-            file.Dispose();
-            if (File.Exists(temp)) File.Delete(temp);
-        }
-    }
+    /// <summary>
+    /// 走 <see cref="Output.Write"/>，跟 audit、fix 同一條路：目的地的資料夾（目前目錄往下那一路）有一段是連結就不寫（exit 2）。
+    /// ⚠ 以前這裡自己寫一份「暫存檔再換上去」，少了資料夾那一道：PR 把 <c>reports/</c> 換成連到別處的連結，
+    ///   <c>--json reports/a11y.json</c> 就寫到別處去（資安掃描 F102）。不要再寫第二份。
+    ///   位元組跟以前一樣（StreamWriter 預設是沒有 BOM 的 UTF-8）。
+    /// </summary>
+    private static void Write(string path, string content) => Output.Write(path, new System.Text.UTF8Encoding(false).GetBytes(content));
 }
