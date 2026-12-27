@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### 共用畫面格式
+- 副本換成上游第 1.12 條那一版：`combination.platform` 多收 `linux`，控制項可以帶 `enabled`（量的時候停不停用）。
+  這支工具讀到 `enabled` 就略過（名稱、字寬、資源查找跟能不能按無關），判定不變；沒有這兩樣的畫面資料結果完全相同。
+
 ### Upgrading
 - **Action 的 `working-directory` 不再經過 checkout 裡的連結**：那個資料夾、或它上面任何一層落在 checkout 裡的，是符號連結或 junction →
   `::error` 點名是哪一段、不跑稽核、exit 2（由最後的 Enforce gate 擋，中間幾步照「CLI exit 2、沒有報告」的路走）。
