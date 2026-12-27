@@ -233,6 +233,18 @@ stdout 逐字相同，`The_three_ways_to_name_a_recording_print_the_same_thing` 
 - 測試：`A_baseline_written_for_one_theme_does_not_silence_another`、`Several_screens_write_and_prune_one_baseline_per_combination`、
   `A_baseline_without_the_combination_is_refused_with_a_reason`。鍵改回只有情境 → 前兩條紅（變異驗過）。
 
+## Action 的 Run audit：**不准寫 `working-directory:`**（2026-12-26，照 XamlContrast 2.6.1）
+
+寫了的話 runner 在腳本開始之前就切進那個資料夾 —— PR 可以把它（或上面任何一層）換成連結，連結指到網路分享時，
+Windows runner 在任何檢查之前就已經連出去、交出憑證。所以那一步從 workspace 開始跑：先從 `$GITHUB_WORKSPACE` 往內對
+working-directory 逐段問 `[ -L ]`（`''`、`.` 略過、`..` 退一層；絕對路徑從自己的根走；只問落在 workspace 裡的那幾段；
+Windows、macOS 比前綴不分大小寫），查完才 `cd`。連結或進不去 → `::error`、`exit=2` 寫進 output、step 本身 `exit 0`，
+由最後的 Enforce gate 擋（留言、註記、SARIF 看不到報告檔就跳過）。註記排在 `::stop-commands::` 之前才會生效。
+整段照 XamlContrast 的 action.yml，改一邊要看另一邊。
+`ActionContractTests` 的三條守著：`AWorkingDirectoryThroughALinkIsRefusedBeforeTheAuditRuns`、`AnAbsoluteWorkingDirectoryInsideTheWorkspaceIsCheckedToo`、
+`TheAuditStepEntersTheWorkingDirectoryOnlyAfterTheLinkCheck`（harness 不照 `working-directory:` 切資料夾，所以先後只能釘寫法）。
+變異驗過：放回那一行、`cd` 搬到檢查前面、拿掉 `-L`，各至少紅一條。
+
 ## `dotnet format` 是 CI 的一關（2026-12-10 起）
 
 **送 PR 前跑一次 `dotnet format XamlA11y.slnx`**，不然會為了縮排來回一趟。XamlContrast 從一開始

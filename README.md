@@ -340,7 +340,7 @@ place, the JSON, Markdown and HTML reports are uploaded as an artifact, and the 
 | Input | Default | |
 |---|---|---|
 | `root` | `.` | folder to scan |
-| `working-directory` | `.` | `root`, `config` and `baseline` are relative to it |
+| `working-directory` | `.` | `root`, `config` and `baseline` are relative to it; not entered through a symbolic link or junction inside the checkout, and checked before the step enters it (exit 2) |
 | `version` | the tool released with this action version | tool version to install; a newer tool can change the verdict, so the default does not follow NuGet |
 | `config` | file in root | `xamla11y.config.json`; not read through a symbolic link inside the checkout (exit 2) |
 | `baseline` | | committed baseline file; not read through a symbolic link inside the checkout (exit 2) |
