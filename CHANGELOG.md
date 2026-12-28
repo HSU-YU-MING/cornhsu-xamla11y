@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.10.0] - 2026-12-28
 
 ### Added
 - **只查名字的情境不再因為缺鍵盤紀錄而 exit 3。** 情境清單的 `requiredRules.XamlA11y` 寫了、而且沒有點名任何鍵盤規則
