@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **只查名字的情境不再因為缺鍵盤紀錄而 exit 3。** 情境清單的 `requiredRules.XamlA11y` 寫了、而且沒有點名任何鍵盤規則
+  （`task-node-unreachable`、`dialog-focus-not-restored`）時，沒有完整鍵盤操作的紀錄只判名字，鍵盤那一半跳過，
+  主控台印「鍵盤沒判」、JSON 報告多 `summary.keyboardNotRequired`。鍵盤操作是完整的照樣判；沒寫 `requiredRules` 照舊嚴格。
+  ZeroCel 接進打包時回報的（2026-12-28）：選單開著時按 Tab 就會關，那種畫面錄不到鍵盤操作。共用格式不用改。
+
 ## [0.9.0] - 2026-12-28
 
 ### 共用畫面格式

@@ -233,6 +233,23 @@ stdout 逐字相同，`The_three_ways_to_name_a_recording_print_the_same_thing` 
 - 測試：`A_baseline_written_for_one_theme_does_not_silence_another`、`Several_screens_write_and_prune_one_baseline_per_combination`、
   `A_baseline_without_the_combination_is_refused_with_a_reason`。鍵改回只有情境 → 前兩條紅（變異驗過）。
 
+## 只查名字的情境：`requiredRules` 沒點名鍵盤就跳過鍵盤那一半（2026-12-28）
+
+ZeroCel 接進打包時回報：選單開著的畫面按 Tab 就會關，錄不到鍵盤操作，而 0.9 對每一個 required node 記「操作不完整」的
+採集失敗 → 整份 exit 3。`ScenarioExpectations.RequiredRules` 那時候只解析、驗名字，**程式其他地方一次都沒用到**。
+
+現在 `Auditor.Run`：`requiredRules.XamlA11y` 非空、而且沒有一條的 `Group` 是 `keyboard` → 操作不完整時不記採集失敗，
+`RecordingResult.KeyboardNotRequired` 是 true，主控台印「鍵盤沒判」、JSON 有 `summary.keyboardNotRequired`。
+「必要節點清單是空的」那一筆也只在要鍵盤時記（那是可達性的前提，名字不靠它）。
+
+- ⚠ **沒寫 `requiredRules` = 全部都要**，照舊嚴格。不要把「沒寫」讀成「只查名字」—— 那會讓每一份忘了寫清單的紀錄靜靜少判一半。
+- ⚠ **鍵盤操作是完整的照樣判**：只查名字的意思是「缺了不算失敗」，不是「有了也不看」。
+- ⚠ **跳過一定要說出來**：沒判不能讀成「鍵盤沒問題」（憲法第 2 條）。
+- 共用格式一個字都沒改（`requiredRules` 本來就在情境清單裡）。
+- 測試：`A_names_only_scenario_does_not_need_a_keyboard_sequence`（四種清單 × 沒有操作／操作不完整）、
+  `A_names_only_scenario_still_judges_the_keyboard_when_the_sequence_is_complete`。變異驗過兩個方向：
+  判斷永遠回「要鍵盤」→ 1 條紅；點名了鍵盤也當成只查名字 → 5 條紅。
+
 ## Action 的 Run audit：**不准寫 `working-directory:`**（2026-12-26，照 XamlContrast 2.6.1）
 
 寫了的話 runner 在腳本開始之前就切進那個資料夾 —— PR 可以把它（或上面任何一層）換成連結，連結指到網路分享時，

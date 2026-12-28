@@ -61,6 +61,45 @@ public sealed class RecordingTests
         Assert.Contains(result.Decisions, d => d.Verdict == Verdict.CaptureFailed && d.Evidence.ExpectedNode == "primary");
     }
 
+    /// <summary>只查名字的情境（ZeroCel 接進打包時回報，2026-12-28）：選單開著時按 Tab 就會關，那種畫面錄不到鍵盤操作。
+    /// 情境清單的 <c>requiredRules.XamlA11y</c> 寫了、而且一條鍵盤規則都沒點名 → 缺鍵盤紀錄不是採集失敗，但報告要說鍵盤沒判。
+    /// 點名了任何一條鍵盤規則、或根本沒寫 → 照舊嚴格（沒寫一律是嚴格的那一邊）。</summary>
+    [Theory]
+    [InlineData(new[] { "recorded-missing-name" }, false)]
+    [InlineData(new[] { "recorded-missing-name", "task-node-unreachable" }, true)]
+    [InlineData(new[] { "recorded-missing-name", "dialog-focus-not-restored" }, true)]
+    [InlineData(new string[0], true)]
+    public void A_names_only_scenario_does_not_need_a_keyboard_sequence(string[] rules, bool keyboardRequired)
+    {
+        var r = Read("missing-name");
+        var expectations = Expectations() with { RequiredRules = rules };
+        foreach (var recording in new[] { r with { Operation = null }, r with { Operation = r.Operation! with { State = "incomplete" } } })
+        {
+            var result = Auditor.Run(recording, Expected(), expectations);
+            Assert.Equal(new[] { "recorded-missing-name" }, result.Findings.Select(f => f.Kind.Slug));
+            Assert.Equal(!keyboardRequired, result.KeyboardNotRequired);
+            Assert.Equal(keyboardRequired, Trust.Why(result, Lang.En) is not null);
+            Assert.Equal(keyboardRequired, result.Decisions.Any(d => d.Check == "operation"));
+
+            var console = new StringWriter();
+            RecordingReport.Print(console, result, new HashSet<string>(), Lang.En);
+            Assert.Equal(!keyboardRequired, console.ToString().Contains("Keyboard not judged"));
+            var zh = new StringWriter();
+            RecordingReport.Print(zh, result, new HashSet<string>(), Lang.ZhHant);
+            Assert.Equal(!keyboardRequired, zh.ToString().Contains("鍵盤沒判"));
+            var json = JsonNode.Parse(RecordingReport.Create(result, new HashSet<string>(), "0.0.0", 0, null))!;
+            Assert.Equal(!keyboardRequired, json["summary"]!["keyboardNotRequired"]!.GetValue<bool>());
+        }
+    }
+
+    [Fact]
+    public void A_names_only_scenario_still_judges_the_keyboard_when_the_sequence_is_complete()
+    {
+        var result = Auditor.Run(Read("unreachable"), Expected(), Expectations() with { RequiredRules = ["recorded-missing-name"] });
+        Assert.False(result.KeyboardNotRequired);
+        Assert.Contains(result.Findings, f => f.Kind.Slug == "task-node-unreachable");
+    }
+
     [Fact]
     public void Missing_focus_after_closing_cannot_establish_a_wrong_return()
     {

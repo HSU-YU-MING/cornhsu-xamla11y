@@ -26,6 +26,12 @@ public sealed record RecordingResult(string Scenario, ScreenFingerprint Fingerpr
     public int Judged => Decisions.Count(d => d.Verdict == Verdict.Pass || d.Finding is not null);
     public int ResolutionDenominator => Judged;
     public IReadOnlyList<Finding> Findings => [.. Decisions.Select(d => d.Finding).OfType<Finding>()];
+
+    /// <summary>鍵盤那一半沒判，因為情境清單的 <c>requiredRules.XamlA11y</c> 寫了、而且沒有點名任何鍵盤的規則
+    /// （只查名字的情境：選單開著時按 Tab 就會關，那種畫面錄不到鍵盤操作）。這時缺鍵盤紀錄不算採集失敗。
+    /// 沒寫 <c>requiredRules</c> 時鍵盤照舊必要 —— 沒寫一律是嚴格的那一邊（共用格式的情境清單）。
+    /// 報告一定印出這件事：沒判不能讀成「鍵盤沒問題」。</summary>
+    public bool KeyboardNotRequired { get; init; }
 }
 
 internal sealed class RecordingContext(ScreenRecording recording, AuditOptions options)
@@ -38,7 +44,12 @@ internal sealed class RecordingContext(ScreenRecording recording, AuditOptions o
     public IReadOnlyList<RecordedStep> Steps { get; } = recording.Operation?.Steps ?? [];
     private readonly string?[] _lastSuccessful = LastSuccessful(recording.Operation?.Steps);
 
-    public RecordingResult Finish() => new(_scenario, recording.Fingerprint, options.Scope, _decisions, _off, recording.Combination.Key);
+    public RecordingResult Finish() => new(_scenario, recording.Fingerprint, options.Scope, _decisions, _off, recording.Combination.Key)
+    {
+        KeyboardNotRequired = KeyboardNotRequired
+    };
+
+    public bool KeyboardNotRequired { get; set; }
     public bool Enabled(Kind kind) => !_off.Contains(kind.Slug);
 
     public OperationEvidence At(string? expected, int index)
