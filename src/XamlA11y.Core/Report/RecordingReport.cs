@@ -12,6 +12,9 @@ public static class RecordingReport
     {
         output.WriteLine(lang.T("Recording: ", "操作紀錄：") + Safe(r.Scenario, lang));
         output.WriteLine(lang.T($"{r.Judged} judged, {r.CaptureFailed} capture failure(s)", $"已判定 {r.Judged} 處，採集失敗 {r.CaptureFailed} 處"));
+        if (r.KeyboardNotRequired)
+            output.WriteLine(lang.T("Keyboard not judged: the recording has no complete keyboard sequence and requiredRules.XamlA11y names no keyboard rule (names only).",
+                "鍵盤沒判：這份紀錄沒有完整的鍵盤操作，而 requiredRules.XamlA11y 沒有點名任何鍵盤規則（只查名字）。"));
         foreach (var (title, count, kinds) in Summary.Groups(r.Findings, lang))
             output.WriteLine($"  {title}: {count} ({kinds})");
         foreach (var d in r.Decisions.Where(d => d.Verdict != Verdict.Pass))
@@ -47,6 +50,7 @@ public static class RecordingReport
                 judged = r.Judged,
                 resolutionDenominator = r.ResolutionDenominator,
                 captureFailed = r.CaptureFailed,
+                keyboardNotRequired = r.KeyboardNotRequired,
                 blocked = 0,
                 notJudged = 0,
                 groups = Kinds.Groups.ToDictionary(g => g.Id, g => r.Findings.Count(f => f.Kind.Group == g.Id), StringComparer.Ordinal),

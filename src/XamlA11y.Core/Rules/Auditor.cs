@@ -66,7 +66,8 @@ public static class Auditor
                 ctx.Missing("focus-measurement", "The focus image has no visible positive control or settled capture.", last with { ExpectedNode = control.Id });
         }
 
-        if (!hasRequired)
+        var keyboardRequired = KeyboardRequired(expectations);
+        if (!hasRequired && keyboardRequired)
             ctx.Missing(Checks.TaskReachability, "The required node list is empty or invalid.", last);
 
         if (recording.Operation is { State: "complete", Wait.Completed: true }
@@ -75,6 +76,11 @@ public static class Auditor
             if (hasRequired) TaskReachabilityRule.Check(ctx, required, steps);
             DialogFocusRule.Check(ctx, steps);
         }
+        else if (!keyboardRequired)
+        {
+            // 情境清單明寫了要哪些規則、而且一條鍵盤的都沒有：只查名字。缺鍵盤紀錄不是採集失敗，但要說出來。
+            ctx.KeyboardNotRequired = true;
+        }
         else
         {
             foreach (var expectedNode in hasRequired ? required : new string?[] { null })
@@ -82,6 +88,11 @@ public static class Auditor
         }
 
         return ctx.Finish();
+
+        // 沒寫 requiredRules.XamlA11y（空的）= 全部都要，嚴格的那一邊。
+        static bool KeyboardRequired(ScenarioExpectations expectations) =>
+            expectations.RequiredRules.Count == 0
+            || expectations.RequiredRules.Any(rule => Kinds.BySlug(rule)?.Group == "keyboard");
 
         static bool StepObserved(RecordedStep step) => step.State == "observed" && step.Succeeded.HasValue
             && step.FocusBefore.ObservedId is not null && step.FocusAfter.ObservedId is not null
