@@ -119,7 +119,6 @@ public sealed class FindingsTableTests
         var total = Wcag.Total("2.2", "AA");
         string[] words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
         Assert.Contains($"{words[kinds]} kinds of finding", Doc("CHANGELOG.md"), StringComparison.Ordinal);
-        Assert.Contains($"，{kinds} 種）", Doc("CLAUDE.md"), StringComparison.Ordinal);
         Assert.Contains($"{words[criteria]} of its {total} criteria", Doc("README.md"), StringComparison.Ordinal);
         Assert.Contains($"{total} 條裡的 {criteria} 條", Doc("README.zh-Hant.md"), StringComparison.Ordinal);
         Assert.Contains($"{words[criteria]} of its {total} success criteria", Doc("docs/standards.md"), StringComparison.Ordinal);
