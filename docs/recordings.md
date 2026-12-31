@@ -202,7 +202,7 @@ file, so nothing can cross-check it — counted, never a pass), `runs`/`twotexts
 
 `--colours` adds the `colourMeasurement` section (shared format 1.10). What a static scan can read is the colour a style
 declares; what this measures is the colour that ends up on the screen. Those differ, and the difference is the whole
-point: ZeroCel reported a screen on 2026-11-25 where XamlContrast passed all 757 pairs while the running app showed
+point: an external trial user reported a screen on 2026-11-25 where XamlContrast passed all 757 pairs while the running app showed
 black text on a purple field at 2.66:1. The tool had not miscalculated — it was grading a colour that never got painted.
 
 The background is read from a capture taken with the text hidden, sampled inside the text's own bounds. Hiding means

@@ -11,6 +11,5 @@ Code: `dotnet test XamlA11y.slnx`. A change to a rule needs a case in `prototype
 A change to how the screen exporter reads names, focus, colour, text or resource lookups also needs
 `uiaoracle check-export` without a WRONG. CI runs those fixed cases too, on a Windows runner, so a pull request
 does not have to be taken on trust — but run it locally first, because the CI failure tells you much less.
-`CLAUDE.md` (Chinese) lists the traps.
 
 English or 中文, whichever is easier.

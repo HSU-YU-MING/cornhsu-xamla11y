@@ -61,7 +61,7 @@ public sealed class RecordingTests
         Assert.Contains(result.Decisions, d => d.Verdict == Verdict.CaptureFailed && d.Evidence.ExpectedNode == "primary");
     }
 
-    /// <summary>只查名字的情境（ZeroCel 接進打包時回報，2026-12-28）：選單開著時按 Tab 就會關，那種畫面錄不到鍵盤操作。
+    /// <summary>只查名字的情境（外部試用者接進打包時回報，2026-12-28）：選單開著時按 Tab 就會關，那種畫面錄不到鍵盤操作。
     /// 情境清單的 <c>requiredRules.XamlA11y</c> 寫了、而且一條鍵盤規則都沒點名 → 缺鍵盤紀錄不是採集失敗，但報告要說鍵盤沒判。
     /// 點名了任何一條鍵盤規則、或根本沒寫 → 照舊嚴格（沒寫一律是嚴格的那一邊）。</summary>
     [Theory]
